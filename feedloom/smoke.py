@@ -232,7 +232,7 @@ def run_smoke() -> None:
                 return result.stdout
 
             preview = run_cli(opml_db_path, "opml", "import", str(opml_sample))
-            if "机器学习周刊" not in preview or "待添加" not in preview:
+            if "机器学习周刊" not in preview or "尚未添加" not in preview:
                 raise RuntimeError("OPML 预览未显示示例订阅")
             if "https://example.com/machine-learning.xml" in run_cli(opml_db_path, "list"):
                 raise RuntimeError("OPML 预览不应修改本地订阅")
