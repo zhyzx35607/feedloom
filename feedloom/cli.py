@@ -37,11 +37,25 @@ def _parser() -> argparse.ArgumentParser:
     )
     import_opml.add_argument("file", help="OPML 文件路径")
     import_opml.add_argument(
-        "--yes", "-y", action="store_true", help="跳过交互确认，直接导入预览中的新订阅"
+        "--yes", "--confirm", "-y", dest="yes", action="store_true",
+        help="确认并导入预览中的新订阅",
     )
 
     export_opml = commands.add_parser("export-opml", help="导出 OPML 订阅清单")
     export_opml.add_argument(
+        "--output", "-o", help="输出文件路径；省略时输出到终端"
+    )
+
+    opml = commands.add_parser("opml", help="管理 OPML 订阅清单")
+    opml_commands = opml.add_subparsers(dest="opml_command", required=True)
+    opml_import = opml_commands.add_parser("import", help="预览并导入 OPML 订阅")
+    opml_import.add_argument("file", help="OPML 文件路径")
+    opml_import.add_argument(
+        "--confirm", "--yes", "-y", dest="yes", action="store_true",
+        help="确认并导入预览中的新订阅",
+    )
+    opml_export = opml_commands.add_parser("export", help="导出 OPML 订阅清单")
+    opml_export.add_argument(
         "--output", "-o", help="输出文件路径；省略时输出到终端"
     )
 
@@ -131,7 +145,9 @@ def main(argv: list[str] | None = None) -> int:
                 f"{feed.get('title') or feed.get('url', '')}\t{feed.get('url', '')}"
             )
         return 0
-    if args.command == "import-opml":
+    if args.command == "import-opml" or (
+        args.command == "opml" and args.opml_command == "import"
+    ):
         source = Path(args.file).expanduser()
         try:
             parsed = parse_opml(source.read_text(encoding="utf-8-sig"))
@@ -175,7 +191,9 @@ def main(argv: list[str] | None = None) -> int:
             )
         print(f"已导入 {len(new_feeds)} 个订阅源。")
         return 0
-    if args.command == "export-opml":
+    if args.command == "export-opml" or (
+        args.command == "opml" and args.opml_command == "export"
+    ):
         opml = to_opml(store.feeds())
         if args.output:
             target = Path(args.output).expanduser()

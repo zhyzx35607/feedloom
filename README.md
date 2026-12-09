@@ -36,7 +36,7 @@ export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
 uv run python -m feedloom web
 ```
 
-然后在浏览器打开 <http://127.0.0.1:8000>。网页可浏览订阅源和文章、搜索内容、更新订阅并生成简报，也可预览并确认导入 OPML、导出订阅清单，以及将文章加入稍后阅读清单，按主题整理并导出。
+然后在浏览器打开 <http://127.0.0.1:8000>。网页可浏览订阅源和文章、搜索内容、更新订阅并生成简报，也可预览并确认导入 OPML、导出订阅清单。文章列表和展开的详情页均可将文章加入稍后阅读清单；清单支持按主题和未读状态筛选、标记已读、移除文章及导出 Markdown。
 
 ### 创建专题简报
 
@@ -51,7 +51,7 @@ uv run python -m feedloom remove https://feeds.bbci.co.uk/news/world/rss.xml
 
 ## 导入与导出 OPML
 
-导入前先预览文件中的订阅标题、地址和分类。预览不会修改本地订阅；确认后再加上 `--confirm`，Feedloom 会添加尚未订阅的地址并跳过重复项：
+导入前先预览文件中的订阅标题、地址和分类。预览不会修改本地订阅；确认后加上 `--confirm`，Feedloom 会添加尚未订阅的地址并跳过重复项：
 
 ```sh
 export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
@@ -65,7 +65,7 @@ uv run python -m feedloom opml import subscriptions.opml --confirm
 uv run python -m feedloom opml export --output 我的订阅.opml
 ```
 
-也可以在网页顶部选择「导入 OPML」，选取 `.opml` 或 `.xml` 文件后检查预览并勾选要添加的订阅，再选择「确认添加所选订阅」。重复地址会跳过并显示结果。选择「导出 OPML」可下载当前订阅清单。OPML 中的嵌套文件夹会作为订阅分类保留。
+OPML 中的嵌套文件夹会作为订阅分类保留。网页顶部也提供「导入 OPML」和「导出 OPML」入口：选择文件后可检查预览并勾选要添加的订阅，再确认导入；重复地址会跳过并显示结果。
 
 ## 命令
 
@@ -75,11 +75,9 @@ uv run python -m feedloom opml export --output 我的订阅.opml
 | --- | --- |
 | `add <订阅地址>` | 添加 RSS/Atom 订阅源 |
 | `remove <地址或标识>` | 移除订阅源 |
-| `import-opml <文件> [--yes]` | 预览 OPML 中的订阅；确认后批量添加，`--yes`（或 `-y`）可跳过交互确认 |
-| `export-opml [-o 文件]` | 导出订阅为 OPML；省略文件时输出到终端 |
 | `update [地址或标识]` | 更新指定订阅源；省略参数时更新全部订阅 |
 | `list` | 列出已保存的订阅源 |
-| `opml import <文件>` | 预览 OPML 中的订阅；添加 `--confirm` 后确认导入新订阅 |
+| `opml import <文件> [--confirm]` | 预览 OPML 中的订阅；添加 `--confirm` 后确认导入新订阅 |
 | `opml export [-o 文件]` | 导出订阅为 OPML；省略文件时输出到终端 |
 | `articles [--feed 标识] [--search 关键词]` | 浏览文章，并按订阅源或关键词筛选 |
 | `queue add <文章标识> [--topic 主题]` | 将文章加入稍后阅读清单 |
@@ -100,25 +98,6 @@ uv run python -m feedloom brief --output 每日简报.md --audio 每日简报.wa
 ```
 
 音频依赖已安装并可用的本机语音合成程序，例如 Linux 上的 `espeak-ng` 或 `espeak`，以及 macOS 上的 `say`。具体可用语言和音频格式由本机引擎决定。未安装语音合成程序时，Markdown 导出仍可正常使用。
-
-## OPML 订阅清单
-
-从其他阅读器导出的 OPML 文件可先预览，再确认导入。命令会显示待添加的订阅；直接按提示确认，或用 `--yes` 在脚本中直接确认：
-
-```sh
-export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
-uv run python -m feedloom import-opml 订阅.opml
-uv run python -m feedloom import-opml 订阅.opml --yes
-```
-
-导出当前订阅清单，省略 `-o` 时会将 OPML 写到终端：
-
-```sh
-export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
-uv run python -m feedloom export-opml -o Feedloom-订阅.opml
-```
-
-OPML 中的分组目录会保存为分类路径，导出时还原为目录层级。网页阅读器页首提供“导入 OPML”和“导出 OPML”入口：选择文件后可查看订阅名称、地址、分类及已存在项，再勾选并确认导入。运行 `uv run python -m feedloom web` 后即可使用。
 
 ## 稍后阅读清单
 
