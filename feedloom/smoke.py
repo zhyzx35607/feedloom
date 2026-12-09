@@ -57,15 +57,24 @@ def _start_web(db_path: Path, port: int) -> subprocess.Popen:
 
 
 def _wait_for_web(process: subprocess.Popen, url: str) -> None:
-    for _ in range(50):
+    timeout = 15
+    deadline = time.monotonic() + timeout
+    last_error: OSError | URLError | None = None
+    while True:
         if process.poll() is not None:
             raise RuntimeError(f"网页应用提前退出，状态码：{process.returncode}")
         try:
             _request(url)
             return
-        except (OSError, URLError):
-            time.sleep(0.1)
-    raise RuntimeError("网页应用未能在限定时间内启动")
+        except (OSError, URLError) as exc:
+            last_error = exc
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(0.1, remaining))
+    raise RuntimeError(
+        f"网页应用未能在 {timeout} 秒内启动；最后一次请求失败：{last_error}"
+    )
 
 
 def _stop_web(process: subprocess.Popen) -> None:
