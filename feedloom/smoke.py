@@ -1,4 +1,4 @@
-"""使用仓库样例验证订阅、网页阅读清单及 Markdown 导出。"""
+"""使用仓库样例验证 OPML、订阅、网页阅读清单及导出。"""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 
 from .briefing import generate_briefing
 from .store import Store
+from .subscription_opml import parse_opml
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -89,8 +90,11 @@ def _stop_web(process: subprocess.Popen) -> None:
 
 def run_smoke() -> None:
     sample = ROOT / "examples" / "sample-feed.xml"
+    opml_sample = ROOT / "examples" / "sample-subscriptions.opml"
     if not sample.is_file():
         raise RuntimeError(f"找不到本地样例订阅：{sample}")
+    if not opml_sample.is_file():
+        raise RuntimeError(f"找不到本地样例 OPML：{opml_sample}")
     payload = sample.read_bytes()
 
     class Handler(BaseHTTPRequestHandler):
@@ -111,14 +115,50 @@ def run_smoke() -> None:
     try:
         with tempfile.TemporaryDirectory(prefix=".feedloom-smoke-", dir=ROOT) as directory:
             db_path = Path(directory) / "feedloom.json"
-            feed_url = f"http://127.0.0.1:{feed_server.server_port}/sample-feed.xml"
-            for command in ("add", feed_url), ("update",):
-                subprocess.run(
-                    [sys.executable, "-m", "feedloom", "--db", str(db_path), *command],
+            opml_db_path = Path(directory) / "subscriptions.json"
+
+            def run_cli(database: Path, *args: str) -> str:
+                result = subprocess.run(
+                    [sys.executable, "-m", "feedloom", "--db", str(database), *args],
                     cwd=ROOT,
                     check=True,
-                    stdout=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
                 )
+                return result.stdout
+
+            preview = run_cli(opml_db_path, "opml", "import", str(opml_sample))
+            if "机器学习周刊" not in preview or "待添加" not in preview:
+                raise RuntimeError("OPML 预览未显示示例订阅")
+            if "https://example.com/machine-learning.xml" in run_cli(opml_db_path, "list"):
+                raise RuntimeError("OPML 预览不应修改本地订阅")
+            run_cli(opml_db_path, "opml", "import", str(opml_sample), "--confirm")
+
+            # A fresh CLI process confirms persistence before exporting the list.
+            listing = run_cli(opml_db_path, "list")
+            expected_feeds = {
+                "https://example.com/machine-learning.xml": "科技 / 人工智能",
+                "https://example.org/local-reading.xml": "",
+            }
+            for url, category in expected_feeds.items():
+                if url not in listing:
+                    raise RuntimeError(f"重启后的订阅列表缺少地址：{url}")
+                matching_line = next(line for line in listing.splitlines() if url in line)
+                if category not in matching_line:
+                    raise RuntimeError(f"重启后的订阅列表分类不一致：{url}")
+            opml_export_path = Path(directory) / "subscriptions.opml"
+            run_cli(opml_db_path, "opml", "export", "--output", str(opml_export_path))
+            exported_feeds = {
+                entry["url"]: entry.get("category", "")
+                for entry in parse_opml(opml_export_path.read_bytes())
+            }
+            if any(exported_feeds.get(url) != category for url, category in expected_feeds.items()):
+                raise RuntimeError("OPML 导出后的订阅地址或分类与样例不一致")
+
+            feed_url = f"http://127.0.0.1:{feed_server.server_port}/sample-feed.xml"
+            for command in ("add", feed_url), ("update",):
+                run_cli(db_path, *command)
 
             store = Store(db_path)
             articles = store.articles()

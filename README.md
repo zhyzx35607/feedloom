@@ -5,12 +5,13 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、�
 ## 功能
 
 - 添加、移除和更新 RSS/Atom 订阅源，订阅与文章保存在本机。
+- 预览并导入 OPML 订阅清单，也可将现有订阅导出为常见阅读器可识别的 OPML 文件。
 - 在简洁的网页界面中按来源阅读文章，并搜索标题和正文。
 - 从文章列表或详情页将文章加入稍后阅读清单，按主题和未读状态筛选、标记已读或移除文章。
 - 将阅读清单导出为 Markdown，包含文章标题、摘要和原文链接。
 - 从已保存的文章生成简体中文每日简报，导出为 Markdown。
 - 可选调用本机语音合成引擎生成简报音频；Feedloom 不会把文章发送到在线语音服务。
-- 提供本地样例端到端冒烟命令，验证订阅抓取、网页清单操作、应用重启和 Markdown 导出。
+- 提供本地样例端到端冒烟命令，验证 OPML 导入导出、订阅抓取、网页清单操作、应用重启和 Markdown 导出。
 
 ## 安装与快速开始
 
@@ -34,7 +35,7 @@ export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
 uv run python -m feedloom web
 ```
 
-然后在浏览器打开 <http://127.0.0.1:8000>。网页可浏览订阅源和文章、搜索内容、更新订阅并生成简报，也可将文章加入稍后阅读清单，按主题整理并导出。
+然后在浏览器打开 <http://127.0.0.1:8000>。网页可浏览订阅源和文章、搜索内容、更新订阅并生成简报，也可预览并确认导入 OPML、导出订阅清单，以及将文章加入稍后阅读清单，按主题整理并导出。
 
 移除订阅时，可传入添加时使用的订阅地址或列表中显示的标识：
 
@@ -42,6 +43,24 @@ uv run python -m feedloom web
 export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
 uv run python -m feedloom remove https://feeds.bbci.co.uk/news/world/rss.xml
 ```
+
+## 导入与导出 OPML
+
+导入前先预览文件中的订阅标题、地址和分类。预览不会修改本地订阅；确认后再加上 `--confirm`，Feedloom 会添加尚未订阅的地址并跳过重复项：
+
+```sh
+export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
+uv run python -m feedloom opml import subscriptions.opml
+uv run python -m feedloom opml import subscriptions.opml --confirm
+```
+
+导出当前全部订阅。指定 `-o` 可写入文件，省略时将 OPML 内容输出到终端：
+
+```sh
+uv run python -m feedloom opml export --output 我的订阅.opml
+```
+
+也可以在网页顶部选择「导入 OPML」，选取 `.opml` 或 `.xml` 文件后检查预览并勾选要添加的订阅，再选择「确认添加所选订阅」。重复地址会跳过并显示结果。选择「导出 OPML」可下载当前订阅清单。OPML 中的嵌套文件夹会作为订阅分类保留。
 
 ## 命令
 
@@ -53,6 +72,8 @@ uv run python -m feedloom remove https://feeds.bbci.co.uk/news/world/rss.xml
 | `remove <地址或标识>` | 移除订阅源 |
 | `update [地址或标识]` | 更新指定订阅源；省略参数时更新全部订阅 |
 | `list` | 列出已保存的订阅源 |
+| `opml import <文件>` | 预览 OPML 中的订阅；添加 `--confirm` 后确认导入新订阅 |
+| `opml export [-o 文件]` | 导出订阅为 OPML；省略文件时输出到终端 |
 | `articles [--feed 标识] [--search 关键词]` | 浏览文章，并按订阅源或关键词筛选 |
 | `queue add <文章标识> [--topic 主题]` | 将文章加入稍后阅读清单 |
 | `queue list [--topic 主题] [--unread-only]` | 按主题查看清单，可仅查看未读文章 |
@@ -62,7 +83,7 @@ uv run python -m feedloom remove https://feeds.bbci.co.uk/news/world/rss.xml
 | `brief --output <文件>` | 生成简报并导出为 Markdown |
 | `brief --audio <文件>` | 在本机语音引擎可用时同时导出音频 |
 | `web [--host 主机] [--port 端口]` | 启动网页阅读器，默认仅监听本机 `127.0.0.1:8000` |
-| `smoke` | 使用本地样例订阅验证抓取、简报生成和 Markdown 导出 |
+| `smoke` | 使用本地样例验证 OPML 导入导出、订阅抓取和网页阅读清单 |
 
 例如，同时生成 Markdown 和音频：
 

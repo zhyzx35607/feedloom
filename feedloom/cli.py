@@ -31,6 +31,20 @@ def _parser() -> argparse.ArgumentParser:
 
     commands.add_parser("list", help="列出订阅源")
 
+    opml = commands.add_parser("opml", help="导入或导出 OPML 订阅清单")
+    opml_commands = opml.add_subparsers(dest="opml_command", required=True)
+
+    opml_import = opml_commands.add_parser("import", help="预览或导入 OPML 订阅清单")
+    opml_import.add_argument("file", help="OPML 文件路径")
+    opml_import.add_argument(
+        "--confirm", action="store_true", help="确认并添加预览中的新订阅"
+    )
+
+    opml_export = opml_commands.add_parser("export", help="导出现有订阅为 OPML 文件")
+    opml_export.add_argument(
+        "--output", "-o", help="输出文件路径；省略时输出到终端"
+    )
+
     articles = commands.add_parser("articles", help="列出文章，可按来源和关键词筛选")
     articles.add_argument("--feed", help="订阅源 ID")
     articles.add_argument("--search", help="搜索标题与正文")
@@ -74,7 +88,7 @@ def _parser() -> argparse.ArgumentParser:
     web.add_argument("--host", default="127.0.0.1", help="监听地址（默认 127.0.0.1）")
     web.add_argument("--port", type=int, default=8000, help="监听端口（默认 8000）")
 
-    commands.add_parser("smoke", help="用本地样例验证网页阅读清单和 Markdown 导出")
+    commands.add_parser("smoke", help="用本地样例验证 OPML 导入导出和网页阅读清单")
     return parser
 
 
@@ -84,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         from .smoke import run_smoke
 
         run_smoke()
-        print("冒烟验证通过：样例文章已入队、标记已读，并在网页应用重启后导出 Markdown。")
+        print("冒烟验证通过：OPML 已导入、重启读取并导出；网页阅读清单也已完成验证。")
         return 0
 
     store = Store(args.db)
@@ -112,8 +126,79 @@ def main(argv: list[str] | None = None) -> int:
         if not feeds:
             print("还没有订阅源。使用 `feedloom add <网址>` 添加一个。")
         for feed in feeds:
-            print(f"{feed.get('id', '')}\t{feed.get('title') or feed.get('url', '')}\t{feed.get('url', '')}")
+            print(
+                f"{feed.get('id', '')}\t{feed.get('category') or '未分类'}\t"
+                f"{feed.get('title') or feed.get('url', '')}\t{feed.get('url', '')}"
+            )
         return 0
+    if args.command == "opml":
+        from .subscription_opml import export_opml, parse_opml
+
+        if args.opml_command == "import":
+            source = Path(args.file).expanduser()
+            try:
+                entries = parse_opml(source.read_bytes())
+            except (OSError, UnicodeError, ValueError) as exc:
+                print(f"无法读取 OPML 文件：{exc}", file=sys.stderr)
+                return 1
+
+            existing_urls = {feed.get("url", "") for feed in store.feeds()}
+            seen_urls: set[str] = set()
+            pending: list[dict[str, str]] = []
+            print("状态\t分类\t标题\t订阅地址")
+            for entry in entries:
+                url = entry["url"]
+                if url in existing_urls:
+                    status = "已存在"
+                elif url in seen_urls:
+                    status = "文件内重复"
+                else:
+                    status = "待添加"
+                    pending.append(entry)
+                seen_urls.add(url)
+                print(
+                    f"{status}\t{entry.get('category') or '未分类'}\t"
+                    f"{entry.get('title') or url}\t{url}"
+                )
+
+            if not pending:
+                print("没有需要添加的新订阅。")
+                return 0
+            if not args.confirm:
+                print(
+                    f"预览完成：{len(pending)} 个新订阅待添加。"
+                    f"确认后运行：feedloom --db {store.path} opml import {source} --confirm"
+                )
+                return 0
+
+            try:
+                for entry in pending:
+                    store.add_feed(
+                        entry["url"],
+                        title=entry.get("title"),
+                        category=entry.get("category"),
+                    )
+            except ValueError as exc:
+                print(f"导入 OPML 失败：{exc}", file=sys.stderr)
+                return 1
+            print(f"已导入 {len(pending)} 个订阅源。")
+            return 0
+
+        if args.opml_command == "export":
+            feeds = store.feeds()
+            opml_text = export_opml(feeds)
+            if args.output:
+                target = Path(args.output).expanduser()
+                try:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(opml_text, encoding="utf-8")
+                except OSError as exc:
+                    print(f"无法写入 OPML 文件：{exc}", file=sys.stderr)
+                    return 1
+                print(f"已导出 {len(feeds)} 个订阅源：{target}")
+            else:
+                sys.stdout.write(opml_text)
+            return 0
     if args.command == "articles":
         found = store.articles(feed_id=args.feed, query=args.search, limit=args.limit)
         for article in found:

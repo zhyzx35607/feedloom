@@ -98,7 +98,12 @@ class Store:
             if os.path.exists(name):
                 os.unlink(name)
 
-    def add_feed(self, url: str, title: str | None = None) -> dict:
+    def add_feed(
+        self,
+        url: str,
+        title: str | None = None,
+        category: str | None = None,
+    ) -> dict:
         with self._synchronized():
             url = url.strip()
             parts = urlsplit(url)
@@ -106,11 +111,13 @@ class Store:
                 raise ValueError("订阅地址必须是有效的 http:// 或 https:// URL")
             identifier = _feed_id(url)
             feed = self._feeds.get(identifier)
+            selected_category = (category or "").strip()
             if feed is None:
                 feed = {
                     "id": identifier,
                     "url": url,
                     "title": (title or "").strip() or url,
+                    "category": selected_category,
                     "site_url": "",
                     "added_at": _now(),
                     "updated_at": "",
@@ -118,6 +125,8 @@ class Store:
                 self._feeds[identifier] = feed
             elif title and title.strip():
                 feed["title"] = title.strip()
+            if feed is not None and selected_category:
+                feed["category"] = selected_category
             self._save()
             return dict(feed)
 
