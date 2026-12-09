@@ -1,0 +1,246 @@
+"""端到端验证网页 OPML 迁移和本地订阅抓取。"""
+
+from __future__ import annotations
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+from feedloom.store import Store
+from feedloom.subscription_opml import parse_opml
+
+
+ROOT = Path(__file__).resolve().parent.parent
+RSS_DOCUMENT = '''<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <title>本地测试订阅</title><link>http://127.0.0.1/</link>
+  <item><title>本地抓取文章</title><link>http://127.0.0.1/article</link>
+    <description>由本地 HTTP 服务提供。</description>
+    <pubDate>Tue, 01 Dec 2026 12:00:00 +0000</pubDate>
+  </item>
+</channel></rss>'''.encode("utf-8")
+
+
+def _free_port() -> int:
+    with socket.socket() as connection:
+        connection.bind(("127.0.0.1", 0))
+        return connection.getsockname()[1]
+
+
+def _request(url: str, method: str = "GET", payload: dict | None = None) -> bytes:
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    request = Request(url, data=data, headers=headers, method=method)
+    with urlopen(request, timeout=5) as response:
+        return response.read()
+
+
+def _json_request(url: str, method: str = "GET", payload: dict | None = None) -> dict:
+    return json.loads(_request(url, method, payload).decode("utf-8"))
+
+
+def _rss_handler(document: bytes) -> type[BaseHTTPRequestHandler]:
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+            self.send_response(200)
+            self.send_header("Content-Type", "application/rss+xml; charset=utf-8")
+            self.send_header("Content-Length", str(len(document)))
+            self.end_headers()
+            self.wfile.write(document)
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    return Handler
+
+
+def _start_web(database: Path, port: int) -> subprocess.Popen:
+    return subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "feedloom",
+            "--db",
+            str(database),
+            "web",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+        ],
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def _wait_for_web(process: subprocess.Popen, url: str) -> None:
+    deadline = time.monotonic() + 15
+    last_error: OSError | URLError | None = None
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"网页应用提前退出，状态码：{process.returncode}")
+        try:
+            _request(url)
+            return
+        except (OSError, URLError) as exc:
+            last_error = exc
+        time.sleep(0.1)
+    raise RuntimeError(f"网页应用未能启动：{last_error}")
+
+
+def _stop_web(process: subprocess.Popen) -> None:
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
+
+
+class OpmlTransferSmokeTests(unittest.TestCase):
+    def test_web_import_refresh_export_and_fresh_store_import(self) -> None:
+        rss_server = ThreadingHTTPServer(("127.0.0.1", 0), _rss_handler(RSS_DOCUMENT))
+        rss_thread = threading.Thread(target=rss_server.serve_forever, daemon=True)
+        rss_thread.start()
+        rss_base = f"http://127.0.0.1:{rss_server.server_port}"
+        feeds = [
+            {
+                "url": f"{rss_base}/rss/ai.xml",
+                "title": "人工智能动态",
+                "category": "每周阅读 / 科技",
+            },
+            {
+                "url": f"{rss_base}/rss/security.xml",
+                "title": "安全动态",
+                "category": "每周阅读 / 科技",
+            },
+            {
+                "url": f"{rss_base}/rss/research.atom",
+                "title": "研究论文",
+                "category": "每周阅读 / 研究",
+            },
+        ]
+        expected = {feed["url"]: feed["category"] for feed in feeds}
+        opml = f'''<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0"><head><title>迁移样例</title></head><body>
+  <outline text="每周阅读">
+    <outline text="科技">
+      <outline type="rss" text="人工智能动态" xmlUrl="{feeds[0]['url']}" />
+      <outline type="rss" text="安全动态" xmlUrl="{feeds[1]['url']}" />
+    </outline>
+    <outline text="研究">
+      <outline type="rss" text="研究论文" xmlUrl="{feeds[2]['url']}" />
+    </outline>
+  </outline>
+</body></opml>'''
+
+        try:
+            with tempfile.TemporaryDirectory(prefix="feedloom-opml-e2e-") as temporary_directory:
+                root = Path(temporary_directory)
+                first_database = root / "原应用" / "feedloom.json"
+                Store(first_database).add_feed(
+                    feeds[0]["url"],
+                    title=feeds[0]["title"],
+                    category=feeds[0]["category"],
+                )
+
+                first_port = _free_port()
+                first_process = _start_web(first_database, first_port)
+                try:
+                    first_url = f"http://127.0.0.1:{first_port}"
+                    _wait_for_web(first_process, first_url)
+                    with urlopen(first_url, timeout=5) as response:
+                        page = response.read().decode("utf-8")
+                    self.assertIn("导入 OPML", page)
+                    self.assertIn("确认导入所选订阅", page)
+
+                    preview = _json_request(
+                        f"{first_url}/api/opml/preview",
+                        "POST",
+                        {"xml": opml},
+                    )["feeds"]
+                    self.assertEqual(
+                        [(item["url"], item["category"], item["exists"]) for item in preview],
+                        [
+                            (feeds[0]["url"], feeds[0]["category"], True),
+                            (feeds[1]["url"], feeds[1]["category"], False),
+                            (feeds[2]["url"], feeds[2]["category"], False),
+                        ],
+                    )
+
+                    # The request represents the three rows selected in the preview.
+                    imported = _json_request(
+                        f"{first_url}/api/opml/import",
+                        "POST",
+                        {"feeds": preview},
+                    )
+                    self.assertEqual(imported, {"added": 2, "skipped": 1})
+                    listed = _json_request(f"{first_url}/api/feeds")["feeds"]
+                    self.assertEqual(
+                        {feed["url"]: feed["category"] for feed in listed}, expected
+                    )
+
+                    refreshed = _json_request(f"{first_url}/api/refresh", "POST", {})
+                    self.assertEqual(refreshed["updated"], 3)
+                    self.assertEqual(refreshed["new_articles"], 3)
+                    self.assertEqual(refreshed["errors"], [])
+                    articles = _json_request(f"{first_url}/api/articles")["articles"]
+                    self.assertEqual(len(articles), 3)
+                    self.assertEqual(
+                        {article["title"] for article in articles}, {"本地抓取文章"}
+                    )
+
+                    with urlopen(f"{first_url}/subscriptions.opml", timeout=5) as response:
+                        exported_opml = response.read().decode("utf-8")
+                    exported = parse_opml(exported_opml)
+                    self.assertEqual(
+                        {feed["url"]: feed["category"] for feed in exported}, expected
+                    )
+                finally:
+                    _stop_web(first_process)
+
+                second_database = root / "新应用" / "feedloom.json"
+                second_port = _free_port()
+                second_process = _start_web(second_database, second_port)
+                try:
+                    second_url = f"http://127.0.0.1:{second_port}"
+                    _wait_for_web(second_process, second_url)
+                    imported_preview = _json_request(
+                        f"{second_url}/api/opml/preview",
+                        "POST",
+                        {"xml": exported_opml},
+                    )["feeds"]
+                    self.assertTrue(all(not feed["exists"] for feed in imported_preview))
+                    self.assertEqual(
+                        _json_request(
+                            f"{second_url}/api/opml/import",
+                            "POST",
+                            {"feeds": imported_preview},
+                        ),
+                        {"added": 3, "skipped": 0},
+                    )
+                    reimported = _json_request(f"{second_url}/api/feeds")["feeds"]
+                    self.assertEqual(
+                        {feed["url"]: feed["category"] for feed in reimported}, expected
+                    )
+                finally:
+                    _stop_web(second_process)
+        finally:
+            rss_server.shutdown()
+            rss_server.server_close()
+            rss_thread.join(timeout=5)
+
+
+if __name__ == "__main__":
+    unittest.main()

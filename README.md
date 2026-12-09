@@ -57,12 +57,12 @@ uv run python -m feedloom remove https://feeds.bbci.co.uk/news/world/rss.xml
 
 ## 导入与导出 OPML
 
-导入前先预览文件中的订阅标题、地址和分类。预览不会修改本地订阅；确认后加上 `--confirm`，Feedloom 会添加尚未订阅的地址并跳过重复项：
+仓库提供了包含三条订阅、两层分组的 [OPML 导入示例](examples/opml_transfer/subscriptions.opml)。在网页中点击「导入 OPML」并选择该文件，可预览订阅地址和分组，勾选要导入的项目后确认。也可以先用命令行预览文件，再加上 `--confirm` 导入尚未订阅的地址：
 
 ```sh
 export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
-uv run python -m feedloom opml import subscriptions.opml
-uv run python -m feedloom opml import subscriptions.opml --confirm
+uv run python -m feedloom opml import examples/opml_transfer/subscriptions.opml
+uv run python -m feedloom opml import examples/opml_transfer/subscriptions.opml --confirm
 ```
 
 导出当前全部订阅。指定 `-o` 可写入文件，省略时将 OPML 内容输出到终端：
