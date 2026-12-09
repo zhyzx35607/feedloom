@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Feedloom 示例订阅清单</title>
+  </head>
+  <body>
+    <outline text="科技" title="科技">
+      <outline text="人工智能" title="人工智能">
+        <outline type="rss" text="机器学习周刊" title="机器学习周刊"
+          xmlUrl="https://example.com/machine-learning.xml"
+          htmlUrl="https://example.com/machine-learning" />
+      </outline>
+    </outline>
+    <outline type="rss" text="本地阅读" title="本地阅读"
+      xmlUrl="https://example.org/local-reading.xml"
+      htmlUrl="https://example.org/local-reading" />
+  </body>
+</opml>

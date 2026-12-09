@@ -35,7 +35,7 @@ export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
 uv run python -m feedloom web
 ```
 
-然后在浏览器打开 <http://127.0.0.1:8000>。网页可浏览订阅源和文章、搜索内容、更新订阅并生成简报，也可将文章加入稍后阅读清单，按主题整理并导出。
+然后在浏览器打开 <http://127.0.0.1:8000>。网页可浏览订阅源和文章、搜索内容、更新订阅并生成简报，也可预览并确认导入 OPML、导出订阅清单，以及将文章加入稍后阅读清单，按主题整理并导出。
 
 移除订阅时，可传入添加时使用的订阅地址或列表中显示的标识：
 
@@ -43,6 +43,24 @@ uv run python -m feedloom web
 export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
 uv run python -m feedloom remove https://feeds.bbci.co.uk/news/world/rss.xml
 ```
+
+## 导入与导出 OPML
+
+导入前先预览文件中的订阅标题、地址和分类。预览不会修改本地订阅；确认后再加上 `--confirm`，Feedloom 会添加尚未订阅的地址并跳过重复项：
+
+```sh
+export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
+uv run python -m feedloom opml import subscriptions.opml
+uv run python -m feedloom opml import subscriptions.opml --confirm
+```
+
+导出当前全部订阅。指定 `-o` 可写入文件，省略时将 OPML 内容输出到终端：
+
+```sh
+uv run python -m feedloom opml export --output 我的订阅.opml
+```
+
+也可以在网页顶部选择「导入 OPML」，选取 `.opml` 或 `.xml` 文件后检查预览并勾选要添加的订阅，再选择「确认添加所选订阅」。重复地址会跳过并显示结果。选择「导出 OPML」可下载当前订阅清单。OPML 中的嵌套文件夹会作为订阅分类保留。
 
 ## 命令
 
@@ -56,6 +74,8 @@ uv run python -m feedloom remove https://feeds.bbci.co.uk/news/world/rss.xml
 | `export-opml [-o 文件]` | 导出订阅为 OPML；省略文件时输出到终端 |
 | `update [地址或标识]` | 更新指定订阅源；省略参数时更新全部订阅 |
 | `list` | 列出已保存的订阅源 |
+| `opml import <文件>` | 预览 OPML 中的订阅；添加 `--confirm` 后确认导入新订阅 |
+| `opml export [-o 文件]` | 导出订阅为 OPML；省略文件时输出到终端 |
 | `articles [--feed 标识] [--search 关键词]` | 浏览文章，并按订阅源或关键词筛选 |
 | `queue add <文章标识> [--topic 主题]` | 将文章加入稍后阅读清单 |
 | `queue list [--topic 主题] [--unread-only]` | 按主题查看清单，可仅查看未读文章 |

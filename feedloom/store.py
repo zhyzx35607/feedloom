@@ -119,6 +119,7 @@ class Store:
                 raise ValueError("订阅地址必须是有效的 http:// 或 https:// URL")
             identifier = _feed_id(url)
             feed = self._feeds.get(identifier)
+            selected_category = (category or "").strip()
             if feed is None:
                 feed = {
                     "id": identifier,

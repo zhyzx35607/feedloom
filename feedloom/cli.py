@@ -126,7 +126,10 @@ def main(argv: list[str] | None = None) -> int:
         if not feeds:
             print("还没有订阅源。使用 `feedloom add <网址>` 添加一个。")
         for feed in feeds:
-            print(f"{feed.get('id', '')}\t{feed.get('title') or feed.get('url', '')}\t{feed.get('url', '')}")
+            print(
+                f"{feed.get('id', '')}\t{feed.get('category') or '未分类'}\t"
+                f"{feed.get('title') or feed.get('url', '')}\t{feed.get('url', '')}"
+            )
         return 0
     if args.command == "import-opml":
         source = Path(args.file).expanduser()
