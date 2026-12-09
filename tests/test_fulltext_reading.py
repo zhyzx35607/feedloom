@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from feedloom.fulltext_reading import fetch_and_save
+from feedloom.fulltext_reading import extract_article, fetch_and_save
 from feedloom.store import Store
 
 
@@ -44,6 +44,18 @@ class ArticleHandler(BaseHTTPRequestHandler):
 
 
 class FulltextReadingTest(unittest.TestCase):
+    def test_legacy_charset_and_navigation_login_notice(self) -> None:
+        page = """<!doctype html><html><head><meta charset="gbk"><title>公开文章</title></head><body>
+        <nav>请登录继续阅读其他会员文章</nav><main><h1>编码正常的文章标题</h1>
+        <p>这是一段使用 GBK 编码的公开文章正文，长度足够供 Feedloom 识别，页面导航中的登录提示不应阻止正文提取。</p>
+        <p>第二段内容用于确认提取结果仍保留文章的完整段落结构和中文文字。</p>
+        </main></body></html>"""
+        extracted = extract_article(page.encode("gbk"))
+
+        self.assertEqual(extracted["title"], "编码正常的文章标题")
+        self.assertIn("第二段内容", extracted["text"])
+        self.assertNotIn("请登录继续阅读", extracted["text"])
+
     def test_public_article_is_cleaned_cached_and_summary_survives_failure(self) -> None:
         server = ThreadingHTTPServer(("127.0.0.1", 0), ArticleHandler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)

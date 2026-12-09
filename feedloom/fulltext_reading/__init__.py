@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import html
 import http.client
 import ipaddress
@@ -20,11 +21,13 @@ _BLOCK_TAGS = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "block
 _ALLOWED_TAGS = {"p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "pre", "code", "strong", "b", "em", "i", "del", "s", "mark", "sub", "sup", "br", "hr"}
 _JUNK_HINTS = re.compile(r"(?:^|[-_\s])(ad|ads|advert|advertisement|sponsor(?:ed)?|promo|cookie|social|share|related|comments?|sidebar|navigation|menu|subscribe)(?:$|[-_\s])", re.I)
 _WALL_HINTS = re.compile(
-    r"(?:请登录(?:后|以)?(?:继续)?阅读|登录后继续阅读|订阅后(?:继续)?阅读|付费后(?:继续)?阅读|购买后继续阅读|"
-    r"subscribe to continue reading|sign in to continue reading|log in to read|subscriber[- ]only|"
+    r"(?:请登录(?:后|以)?(?:继续)?(?:阅读|查看)|登录后(?:继续)?阅读|订阅后(?:继续)?阅读|付费后(?:继续)?阅读|购买后继续阅读|"
+    r"subscribe to continue reading|sign in to (?:continue reading|read)|log in to (?:read|continue)|subscriber[- ]only|"
     r"this article is for subscribers|premium content|members only)",
     re.I,
 )
+_HTML_CHARSET = re.compile(rb"<meta\b[^>]*\bcharset\s*=\s*[\"']?\s*([\w.-]+)", re.I)
+_XML_ENCODING = re.compile(rb"^\s*<\?xml\b[^>]*\bencoding\s*=\s*[\"']\s*([\w.-]+)", re.I)
 
 
 @dataclass
@@ -188,18 +191,35 @@ def _render_children(children: list[_Node | str]) -> str:
     return "".join(rendered)
 
 
-def extract_article(page: bytes, fallback_title: str = "") -> dict[str, str]:
+def _decode_page(page: bytes, declared_charset: str | None = None) -> str:
+    if page.startswith(codecs.BOM_UTF8):
+        return page.decode("utf-8-sig", errors="replace")
+
+    charset = declared_charset
+    if not charset:
+        declaration = _HTML_CHARSET.search(page[:4096]) or _XML_ENCODING.search(page[:256])
+        if declaration:
+            charset = declaration.group(1).decode("ascii", errors="ignore")
+    if charset:
+        try:
+            return page.decode(codecs.lookup(charset).name, errors="replace")
+        except (LookupError, UnicodeError):
+            pass
+    return page.decode("utf-8", errors="replace")
+
+
+def extract_article(
+    page: bytes, fallback_title: str = "", *, charset: str | None = None
+) -> dict[str, str]:
     """从 HTML 中提取标题、段落和基础排版，返回安全的 HTML 与纯文本。"""
-    source = page.decode("utf-8", errors="replace")
+    source = _decode_page(page, charset)
     document = _Document()
     document.feed(source)
     document.close()
     try:
-        raw_text = _text(document.root)
-        if _WALL_HINTS.search(raw_text):
-            raise ValueError("页面提示登录或订阅后才能阅读，Feedloom 不会绕过访问限制。")
-
         content = _candidate(document.root)
+        if _WALL_HINTS.search(_text(content)):
+            raise ValueError("页面提示登录或订阅后才能阅读，Feedloom 不会绕过访问限制。")
         title_node = next(
             (node for node in _walk(content) if node.tag == "h1" and not _is_junk(node) and _text(node)),
             None,
@@ -355,10 +375,15 @@ def fetch_and_save(
             content_type = response.headers.get_content_type()
             if content_type not in {"text/html", "application/xhtml+xml"}:
                 return {"ok": False, "article": article, "message": "原文链接没有返回网页正文，原摘要仍可阅读。"}
+            charset = response.headers.get_content_charset()
             page = response.read(5_000_001)
         if len(page) > 5_000_000:
             return {"ok": False, "article": article, "message": "原文网页超过 5 MB，暂不提取，原摘要仍可阅读。"}
-        extracted = extract_article(page, article.get("title", ""))
+        extracted = extract_article(
+            page,
+            article.get("title", ""),
+            charset=charset,
+        )
         saved = store.save_fulltext(article_id, extracted["title"], extracted["html"], extracted["text"])
         return {"ok": True, "article": saved, "message": "全文已获取并保存，可离线阅读。"}
     except urllib.error.HTTPError as exc:

@@ -18,7 +18,7 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、�
 
 ## 安装与快速开始
 
-需要 Python 3.11 或更高版本，以及 [uv](https://docs.astral.sh/uv/)。
+需要 Python 3.11 或更高版本，以及 [uv](https://docs.astral.sh/uv/)。尚未安装 uv 时，可先运行 `python3 -m pip install uv`。
 
 在仓库根目录执行：
 
@@ -27,8 +27,6 @@ export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
 uv sync
 uv run python -m feedloom add https://feeds.bbci.co.uk/news/world/rss.xml
 uv run python -m feedloom update
-uv run python -m feedloom list
-uv run python -m feedloom brief --output 每日简报.md
 ```
 
 启动网页阅读器：
@@ -38,7 +36,7 @@ export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
 uv run python -m feedloom web
 ```
 
-然后在浏览器打开 <http://127.0.0.1:8000>。网页可浏览订阅源和文章、搜索内容、更新订阅并生成简报，也可预览并确认导入 OPML、导出订阅清单。文章列表和展开的详情页均可将文章加入稍后阅读清单；清单支持按主题和未读状态筛选、标记已读、移除文章及导出 Markdown。
+浏览器打开 <http://127.0.0.1:8000> 即可查看订阅文章。网页可浏览订阅源和文章、搜索内容、更新订阅并生成简报，也可预览并确认导入 OPML、导出订阅清单。文章列表和展开的详情页均可将文章加入稍后阅读清单；清单支持按主题和未读状态筛选、标记已读、移除文章及导出 Markdown。
 
 ### 获取文章全文
 
@@ -140,6 +138,7 @@ uv run python -m feedloom queue export --topic "科技" --unread-only --output �
 export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
 uv sync
 uv run python -m feedloom smoke
+uv run python -m unittest tests.test_fulltext_reading_smoke -v
 uv run python -m unittest discover -s tests -v
 ```
 

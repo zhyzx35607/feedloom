@@ -117,7 +117,9 @@ def _parser() -> argparse.ArgumentParser:
         "--output", "-o", help="写入指定文件；省略时输出到终端"
     )
 
-    web = commands.add_parser("web", help="启动网页阅读界面")
+    web = commands.add_parser(
+        "web", help="启动网页阅读界面，可在文章详情获取公开网页全文"
+    )
     web.add_argument("--host", default="127.0.0.1", help="监听地址（默认 127.0.0.1）")
     web.add_argument("--port", type=int, default=8000, help="监听端口（默认 8000）")
 
