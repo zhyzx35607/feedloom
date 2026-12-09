@@ -5,12 +5,13 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、�
 ## 功能
 
 - 添加、移除和更新 RSS/Atom 订阅源，订阅与文章保存在本机。
+- 从 OPML 文件预览并确认批量导入 RSS/Atom 订阅，也可将现有订阅导出为 OPML，便于在阅读器之间迁移。
 - 在简洁的网页界面中按来源阅读文章，并搜索标题和正文。
 - 从文章列表或详情页将文章加入稍后阅读清单，按主题和未读状态筛选、标记已读或移除文章。
 - 将阅读清单导出为 Markdown，包含文章标题、摘要和原文链接。
 - 从已保存的文章生成简体中文每日简报，导出为 Markdown。
 - 可选调用本机语音合成引擎生成简报音频；Feedloom 不会把文章发送到在线语音服务。
-- 提供本地样例端到端冒烟命令，验证订阅抓取、网页清单操作、应用重启和 Markdown 导出。
+- 提供本地样例端到端冒烟命令，验证 OPML 导入、重启读取与导出，以及网页清单操作和 Markdown 导出。
 
 ## 安装与快速开始
 
@@ -51,6 +52,8 @@ uv run python -m feedloom remove https://feeds.bbci.co.uk/news/world/rss.xml
 | --- | --- |
 | `add <订阅地址>` | 添加 RSS/Atom 订阅源 |
 | `remove <地址或标识>` | 移除订阅源 |
+| `import-opml <文件> [--yes]` | 预览 OPML 中的订阅；确认后批量添加，`--yes`（或 `-y`）可跳过交互确认 |
+| `export-opml [-o 文件]` | 导出订阅为 OPML；省略文件时输出到终端 |
 | `update [地址或标识]` | 更新指定订阅源；省略参数时更新全部订阅 |
 | `list` | 列出已保存的订阅源 |
 | `articles [--feed 标识] [--search 关键词]` | 浏览文章，并按订阅源或关键词筛选 |
@@ -62,7 +65,7 @@ uv run python -m feedloom remove https://feeds.bbci.co.uk/news/world/rss.xml
 | `brief --output <文件>` | 生成简报并导出为 Markdown |
 | `brief --audio <文件>` | 在本机语音引擎可用时同时导出音频 |
 | `web [--host 主机] [--port 端口]` | 启动网页阅读器，默认仅监听本机 `127.0.0.1:8000` |
-| `smoke` | 使用本地样例订阅验证抓取、简报生成和 Markdown 导出 |
+| `smoke` | 使用本地样例验证 OPML 导入、重启读取、导出，以及简报和 Markdown 清单 |
 
 例如，同时生成 Markdown 和音频：
 
@@ -72,6 +75,25 @@ uv run python -m feedloom brief --output 每日简报.md --audio 每日简报.wa
 ```
 
 音频依赖已安装并可用的本机语音合成程序，例如 Linux 上的 `espeak-ng` 或 `espeak`，以及 macOS 上的 `say`。具体可用语言和音频格式由本机引擎决定。未安装语音合成程序时，Markdown 导出仍可正常使用。
+
+## OPML 订阅清单
+
+从其他阅读器导出的 OPML 文件可先预览，再确认导入。命令会显示待添加的订阅；直接按提示确认，或用 `--yes` 在脚本中直接确认：
+
+```sh
+export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
+uv run python -m feedloom import-opml 订阅.opml
+uv run python -m feedloom import-opml 订阅.opml --yes
+```
+
+导出当前订阅清单，省略 `-o` 时会将 OPML 写到终端：
+
+```sh
+export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
+uv run python -m feedloom export-opml -o Feedloom-订阅.opml
+```
+
+OPML 中的分组目录会保存为分类路径，导出时还原为目录层级。网页阅读器页首提供“导入 OPML”和“导出 OPML”入口：选择文件后可查看订阅名称、地址、分类及已存在项，再勾选并确认导入。运行 `uv run python -m feedloom web` 后即可使用。
 
 ## 稍后阅读清单
 

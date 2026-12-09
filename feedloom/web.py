@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlparse
 
 from .briefing import briefing_articles, generate_briefing
 from .feeds import refresh
+from .subscription_opml import parse_opml, to_opml, url_identity, valid_feed_url
 from .store import Store
 
 
@@ -43,19 +44,21 @@ aside,.panel{background:#fff;border:1px solid var(--line);border-radius:12px}.si
 .articles{display:grid;gap:12px}.article{padding:17px 19px}.article h2{font-size:18px;line-height:1.4;margin:0 0 6px}.article h2 a{color:inherit;text-decoration:none}.article h2 a:hover{color:var(--green)}.meta{font-size:12px;color:var(--muted);margin-bottom:10px}.summary{margin:0;color:#39494f;white-space:pre-wrap;overflow-wrap:anywhere}.empty{padding:28px;text-align:center;color:var(--muted)}
 .brief{display:none;margin-top:20px;padding:18px}.brief h2{font-size:17px;margin:0 0 12px}.brief .article h3{font-size:16px;margin:0 0 7px}.brief pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;margin:10px 0 0;color:#29383e}.brief details{margin-top:12px}.brief .download{margin-top:14px}
 .queue-action,.queue-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.queue-topic{width:min(230px,100%);flex:1}.queue-action button,.queue-actions button,.detail-link{padding:7px 10px;font-size:13px}.article-detail{margin-top:11px;border-top:1px solid var(--line);padding-top:10px}.article-detail summary{color:var(--green);cursor:pointer;font-size:14px}.article-detail .summary{margin-top:9px}.article-detail .full-content{margin-top:9px;color:#39494f;white-space:pre-wrap;overflow-wrap:anywhere}.topic-label{display:inline-block;margin:0 8px 7px 0;padding:2px 8px;border-radius:999px;background:var(--pale);color:var(--green);font-size:12px}.queue-status{color:var(--muted);font-size:13px}.queue-filter{display:flex;align-items:center;gap:7px;color:#405158;font-size:14px}.queue-filter input{width:auto;flex:none}
+.opml-panel{padding:16px;margin:0 0 14px}.opml-panel h2{font-size:17px;margin:0 0 8px}.opml-list{display:grid;gap:7px;max-height:300px;overflow:auto;margin:12px 0}.opml-item{display:flex;gap:9px;align-items:flex-start;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:13px;overflow-wrap:anywhere}.opml-item input{margin-top:4px}.opml-item small{display:block;color:var(--muted)}.opml-actions{display:flex;gap:8px;flex-wrap:wrap}
 main.queue-mode{grid-template-columns:minmax(0,1fr)}
 @media(max-width:700px){header{align-items:flex-start;flex-direction:column}main{grid-template-columns:1fr;margin-top:15px;padding:0 12px}.sidebar{padding:12px}.feed-list{display:flex;overflow-x:auto}.feed{flex:0 0 auto;max-width:190px}.tools{flex-wrap:wrap}.tools input{flex-basis:100%}}
 </style>
 </head>
 <body>
-<header><div><h1>Feedloom 阅读简报</h1><p>把订阅源里的新文章整理到一处</p></div><div class="actions"><button class="secondary" id="briefBtn">生成每日简报</button><button id="refreshBtn">更新订阅源</button></div></header>
+<header><div><h1>Feedloom 阅读简报</h1><p>把订阅源里的新文章整理到一处</p></div><div class="actions"><input id="opmlFile" type="file" accept=".opml,.xml,text/xml,application/xml" hidden><button class="secondary" id="opmlImportBtn" type="button">导入 OPML</button><a class="download" href="/subscriptions.opml" download="feedloom-subscriptions.opml">导出 OPML</a><button class="secondary" id="briefBtn">生成每日简报</button><button id="refreshBtn">更新订阅源</button></div></header>
 <main>
 <aside class="sidebar"><h2>订阅源</h2><div class="feed-list" id="feeds"><div class="feed">正在加载…</div></div></aside>
-<section class="content"><nav class="navigation" aria-label="阅读导航"><button class="active" id="articlesTab" type="button">订阅文章</button><button class="secondary" id="queueTab" type="button">稍后阅读</button></nav><p class="notice" id="notice" aria-live="polite"></p><section id="articleView"><div class="tools"><input id="search" type="search" placeholder="搜索文章标题和正文…" aria-label="搜索文章标题和正文"><button class="secondary" id="clearBtn">清除筛选</button></div><div class="articles" id="articles"></div><section class="brief panel" id="brief"><h2>每日简报</h2><div class="articles" id="briefArticles"></div><details><summary>查看 Markdown 文本</summary><pre id="briefText"></pre></details><a class="download" href="/brief.md" download="feedloom-brief.md">下载 Markdown</a></section></section><section id="queueView" hidden><div class="tools"><select id="queueTopic" aria-label="按主题筛选"><option value="">全部主题</option></select><label class="queue-filter"><input id="unreadOnly" type="checkbox">只看未读</label><a class="download" id="queueExport" href="/queue.md" download="feedloom-reading-queue.md">导出 Markdown</a></div><div class="articles" id="queueArticles"></div></section></section>
+<section class="content"><section class="panel opml-panel" id="opmlPanel" hidden><h2>导入 OPML 订阅</h2><p class="notice" id="opmlSummary"></p><div class="opml-list" id="opmlList"></div><div class="opml-actions"><button id="opmlConfirm" type="button">确认导入所选订阅</button><button class="secondary" id="opmlCancel" type="button">取消</button></div></section><nav class="navigation" aria-label="阅读导航"><button class="active" id="articlesTab" type="button">订阅文章</button><button class="secondary" id="queueTab" type="button">稍后阅读</button></nav><p class="notice" id="notice" aria-live="polite"></p><section id="articleView"><div class="tools"><input id="search" type="search" placeholder="搜索文章标题和正文…" aria-label="搜索文章标题和正文"><button class="secondary" id="clearBtn">清除筛选</button></div><div class="articles" id="articles"></div><section class="brief panel" id="brief"><h2>每日简报</h2><div class="articles" id="briefArticles"></div><details><summary>查看 Markdown 文本</summary><pre id="briefText"></pre></details><a class="download" href="/brief.md" download="feedloom-brief.md">下载 Markdown</a></section></section><section id="queueView" hidden><div class="tools"><select id="queueTopic" aria-label="按主题筛选"><option value="">全部主题</option></select><label class="queue-filter"><input id="unreadOnly" type="checkbox">只看未读</label><a class="download" id="queueExport" href="/queue.md" download="feedloom-reading-queue.md">导出 Markdown</a></div><div class="articles" id="queueArticles"></div></section></section>
 </main>
 <script>
 const feedsNode=document.querySelector('#feeds'), articlesNode=document.querySelector('#articles'), briefArticlesNode=document.querySelector('#briefArticles'), searchNode=document.querySelector('#search'), noticeNode=document.querySelector('#notice'), queueArticlesNode=document.querySelector('#queueArticles');
 let selectedFeed='';
+let opmlPreview=[];
 async function api(url,options){const response=await fetch(url,options);const data=response.status===204?{}:await response.json();if(!response.ok)throw new Error(data.error||'请求失败');return data}
 function say(text){noticeNode.textContent=text}
 function makeQueueForm(article){const form=document.createElement('form');form.className='queue-action';form.dataset.articleId=article.id;form.dataset.inQueue=article.in_queue?'true':'false';const topic=document.createElement('input');topic.className='queue-topic';topic.name='topic';topic.value=article.in_queue?(article.topic||'未分类'):'未分类';topic.placeholder='主题';topic.setAttribute('aria-label','稍后阅读主题');const button=document.createElement('button');button.type='submit';button.textContent=article.in_queue?'更新主题':'加入稍后阅读';form.append(topic,button);return form}
@@ -69,6 +72,12 @@ async function loadQueueTopics(){const data=await api('/api/queue');const select
 async function loadQueue(){try{await loadQueueTopics();updateExportLink();const data=await api('/api/queue?'+queueParams());queueArticlesNode.replaceChildren();if(!data.articles.length){const empty=document.createElement('div');empty.className='panel empty';empty.textContent='这个阅读清单目前没有文章。';queueArticlesNode.append(empty);return}for(const article of data.articles){const card=document.createElement('article');card.className='panel article';const topic=document.createElement('span');topic.className='topic-label';topic.textContent=article.topic||'未分类';const title=document.createElement('h2');title.textContent=article.title||'（无标题）';const meta=document.createElement('div');meta.className='meta';meta.textContent=[article.feed_title,article.published].filter(Boolean).join(' · ');const body=document.createElement('p');body.className='summary';body.textContent=article.summary||article.content||'';const status=document.createElement('p');status.className='queue-status';status.textContent=article.read_at?'已读':'未读';const actions=document.createElement('div');actions.className='queue-actions';addOriginalLink(actions,article);if(!article.read_at){const read=document.createElement('button');read.type='button';read.className='secondary';read.dataset.action='read';read.dataset.articleId=article.id;read.textContent='标记已读';actions.append(read)}const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.dataset.action='remove';remove.dataset.articleId=article.id;remove.textContent='移出清单';actions.append(remove);card.append(topic,title,meta,body,status,actions);queueArticlesNode.append(card)}}catch(error){say(error.message)}}
 function showView(view){const queue=view==='queue';document.querySelector('#articleView').hidden=queue;document.querySelector('#queueView').hidden=!queue;document.querySelector('#articlesTab').classList.toggle('active',!queue);document.querySelector('#articlesTab').classList.toggle('secondary',queue);document.querySelector('#queueTab').classList.toggle('active',queue);document.querySelector('#queueTab').classList.toggle('secondary',!queue);document.querySelector('main').classList.toggle('queue-mode',queue);document.querySelector('.sidebar').hidden=queue;if(queue)loadQueue()}
 document.querySelector('#refreshBtn').onclick=async event=>{const button=event.currentTarget;button.disabled=true;say('正在抓取订阅源…');try{const result=await api('/api/refresh',{method:'POST'});say(`更新完成：处理 ${result.updated} 个订阅源，新增 ${result.new_articles} 篇文章。${result.errors?.length?' 有 '+result.errors.length+' 个订阅源失败。':''}`);await loadFeeds();await loadArticles()}catch(error){say('更新失败：'+error.message)}finally{button.disabled=false}};
+const opmlPanel=document.querySelector('#opmlPanel'),opmlFile=document.querySelector('#opmlFile'),opmlList=document.querySelector('#opmlList'),opmlSummary=document.querySelector('#opmlSummary');
+function closeOpml(){opmlPanel.hidden=true;opmlFile.value='';opmlPreview=[];opmlList.replaceChildren()}
+document.querySelector('#opmlImportBtn').onclick=()=>opmlFile.click();
+opmlFile.onchange=async()=>{const file=opmlFile.files?.[0];if(!file)return;try{say('正在读取 OPML 文件…');const data=await api('/api/opml/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({xml:await file.text()})});opmlPreview=data.feeds||[];opmlList.replaceChildren();for(let index=0;index<opmlPreview.length;index++){const feed=opmlPreview[index],label=document.createElement('label');label.className='opml-item';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.dataset.index=String(index);checkbox.checked=!feed.exists;const detail=document.createElement('span');detail.textContent=feed.title||feed.url;const meta=document.createElement('small');meta.textContent=[feed.url,feed.category,feed.exists?'已存在':''].filter(Boolean).join(' · ');detail.append(meta);label.append(checkbox,detail);opmlList.append(label)}const newCount=opmlPreview.filter(feed=>!feed.exists).length;opmlSummary.textContent=`发现 ${opmlPreview.length} 个订阅，其中 ${newCount} 个尚未添加。请确认要导入的项目。`;opmlPanel.hidden=false;say('OPML 预览已就绪。')}catch(error){say('无法预览 OPML：'+error.message)}};
+document.querySelector('#opmlCancel').onclick=()=>{closeOpml();say('已取消 OPML 导入。')};
+document.querySelector('#opmlConfirm').onclick=async event=>{const button=event.currentTarget,selected=[...opmlList.querySelectorAll('input:checked')].map(input=>opmlPreview[Number(input.dataset.index)]);if(!selected.length){say('请先选择要导入的订阅。');return}button.disabled=true;try{const result=await api('/api/opml/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({feeds:selected})});closeOpml();await loadFeeds();say(`OPML 导入完成：新增 ${result.added} 个订阅，跳过 ${result.skipped} 个已存在订阅。`)}catch(error){say('导入失败：'+error.message)}finally{button.disabled=false}};
 document.querySelector('#briefBtn').onclick=async event=>{const button=event.currentTarget;button.disabled=true;say('正在生成简报…');try{const result=await api('/api/brief',{method:'POST'});document.querySelector('#briefText').textContent=result.markdown;renderBriefArticles(result.articles);document.querySelector('#brief').style.display='block';say('简报已生成，可逐篇加入稍后阅读或下载 Markdown。')}catch(error){say('生成失败：'+error.message)}finally{button.disabled=false}};
 document.addEventListener('submit',async event=>{if(!event.target.matches('.queue-action'))return;event.preventDefault();const form=event.target;const button=form.querySelector('button');const articleId=form.dataset.articleId;const topic=form.elements.topic.value.trim()||'未分类';button.disabled=true;try{await api('/api/queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:articleId,topic})});for(const sibling of document.querySelectorAll('.queue-action')){if(sibling.dataset.articleId!==articleId)continue;sibling.dataset.inQueue='true';sibling.elements.topic.value=topic;sibling.querySelector('button').textContent='更新主题'}say(form.dataset.inQueue==='true'?'阅读清单主题已更新。':'文章已加入稍后阅读。');if(!document.querySelector('#queueView').hidden)await loadQueue()}catch(error){say('加入失败：'+error.message)}finally{button.disabled=false}});
 queueArticlesNode.addEventListener('click',async event=>{const button=event.target.closest('button[data-action]');if(!button)return;button.disabled=true;try{const action=button.dataset.action;const url=action==='read'?'/api/queue/read':'/api/queue?article_id='+encodeURIComponent(button.dataset.articleId);await api(url,{method:action==='read'?'POST':'DELETE',...(action==='read'?{headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:button.dataset.articleId})}:{})});say(action==='read'?'文章已标记为已读。':'文章已移出稍后阅读。');await loadQueue()}catch(error){say(error.message)}finally{button.disabled=false}});
@@ -111,6 +120,16 @@ def serve(host: str = "127.0.0.1", port: int = 8000, db_path: str | None = None)
             if parsed.path == "/api/feeds":
                 self._json(200, {"feeds": store.feeds()})
                 return
+            if parsed.path == "/subscriptions.opml":
+                body = to_opml(store.feeds(), title="Feedloom 订阅清单").encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/xml; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="feedloom-subscriptions.opml"')
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if parsed.path == "/api/articles":
                 params = parse_qs(parsed.query)
                 feed_id = (params.get("feed") or [None])[0]
@@ -140,6 +159,65 @@ def serve(host: str = "127.0.0.1", port: int = 8000, db_path: str | None = None)
 
         def do_POST(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
             path = urlparse(self.path).path
+            if path == "/api/opml/preview":
+                payload = self._json_body()
+                xml_text = payload.get("xml") if payload else None
+                if not isinstance(xml_text, str) or not xml_text.strip():
+                    self._json(400, {"error": "请提供 OPML 文件内容"})
+                    return
+                try:
+                    feeds = parse_opml(xml_text)
+                    existing = {url_identity(feed["url"]) for feed in store.feeds()}
+                    self._json(200, {"feeds": [{**feed, "exists": url_identity(feed["url"]) in existing} for feed in feeds]})
+                except (ValueError, UnicodeError) as exc:
+                    self._json(400, {"error": str(exc)})
+                return
+            if path == "/api/opml/import":
+                payload = self._json_body()
+                feeds = payload.get("feeds") if payload else None
+                if not isinstance(feeds, list) or not feeds:
+                    self._json(400, {"error": "请求内容中缺少待导入订阅"})
+                    return
+                candidates = []
+                try:
+                    for feed in feeds:
+                        if not isinstance(feed, dict):
+                            raise ValueError("待导入订阅格式无效")
+                        url = str(feed.get("url") or "").strip()
+                        if not valid_feed_url(url):
+                            raise ValueError(f"无效订阅地址：{url}")
+                        candidates.append((
+                            url,
+                            str(feed.get("title") or "").strip(),
+                            str(feed.get("category") or "").strip(),
+                            str(feed.get("site_url") or "").strip(),
+                            str(feed.get("type") or "").strip(),
+                        ))
+                except ValueError as exc:
+                    self._json(400, {"error": str(exc)})
+                    return
+                added = 0
+                skipped = 0
+                existing = {url_identity(feed["url"]) for feed in store.feeds()}
+                try:
+                    for url, title, category, site_url, feed_type in candidates:
+                        identity = url_identity(url)
+                        if identity in existing:
+                            skipped += 1
+                            continue
+                        store.add_feed(
+                            url,
+                            title=title or None,
+                            category=category or None,
+                            site_url=site_url or None,
+                            feed_type=feed_type or None,
+                        )
+                        existing.add(identity)
+                        added += 1
+                    self._json(200, {"added": added, "skipped": skipped})
+                except ValueError as exc:
+                    self._json(400, {"error": str(exc)})
+                return
             if path == "/api/queue":
                 payload = self._json_body()
                 if payload is None:

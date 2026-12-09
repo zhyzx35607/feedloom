@@ -11,7 +11,9 @@ from datetime import datetime, timezone
 from fcntl import LOCK_EX, LOCK_UN, flock
 from pathlib import Path
 from threading import RLock, local
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
+
+from .subscription_opml import valid_feed_url
 
 
 def _now() -> str:
@@ -59,6 +61,11 @@ class Store:
             or not isinstance(self._reading_queue, dict)
         ):
             raise ValueError(f"本地数据文件格式无效: {self.path}")
+        for feed in self._feeds.values():
+            if isinstance(feed, dict):
+                feed.setdefault("category", "")
+                feed.setdefault("site_url", "")
+                feed.setdefault("type", "rss")
 
     @contextmanager
     def _synchronized(self):
@@ -98,11 +105,17 @@ class Store:
             if os.path.exists(name):
                 os.unlink(name)
 
-    def add_feed(self, url: str, title: str | None = None) -> dict:
+    def add_feed(
+        self,
+        url: str,
+        title: str | None = None,
+        category: str | None = None,
+        site_url: str | None = None,
+        feed_type: str | None = None,
+    ) -> dict:
         with self._synchronized():
             url = url.strip()
-            parts = urlsplit(url)
-            if parts.scheme not in {"http", "https"} or not parts.netloc:
+            if not valid_feed_url(url):
                 raise ValueError("订阅地址必须是有效的 http:// 或 https:// URL")
             identifier = _feed_id(url)
             feed = self._feeds.get(identifier)
@@ -111,13 +124,21 @@ class Store:
                     "id": identifier,
                     "url": url,
                     "title": (title or "").strip() or url,
-                    "site_url": "",
+                    "category": (category or "").strip(),
+                    "site_url": (site_url or "").strip(),
+                    "type": (feed_type or "rss").strip().casefold() or "rss",
                     "added_at": _now(),
                     "updated_at": "",
                 }
                 self._feeds[identifier] = feed
             elif title and title.strip():
                 feed["title"] = title.strip()
+            if category is not None:
+                feed["category"] = category.strip()
+            if site_url is not None:
+                feed["site_url"] = site_url.strip()
+            if feed_type is not None and feed_type.strip():
+                feed["type"] = feed_type.strip().casefold()
             self._save()
             return dict(feed)
 
@@ -147,7 +168,15 @@ class Store:
     def feeds(self) -> list[dict]:
         with self._synchronized():
             return sorted(
-                (dict(feed) for feed in self._feeds.values()),
+                (
+                    {
+                        "category": "",
+                        "site_url": "",
+                        "type": "rss",
+                        **feed,
+                    }
+                    for feed in self._feeds.values()
+                ),
                 key=lambda feed: (feed.get("title", "").casefold(), feed.get("url", "")),
             )
 

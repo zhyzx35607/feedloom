@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .briefing import generate_briefing
 from .feeds import refresh
+from .subscription_opml import parse_opml, to_opml, url_identity
 from .store import Store
 
 
@@ -30,6 +31,19 @@ def _parser() -> argparse.ArgumentParser:
     update.add_argument("url", nargs="?", help="订阅源网址；省略时更新全部")
 
     commands.add_parser("list", help="列出订阅源")
+
+    import_opml = commands.add_parser(
+        "import-opml", help="预览并导入 OPML 订阅清单"
+    )
+    import_opml.add_argument("file", help="OPML 文件路径")
+    import_opml.add_argument(
+        "--yes", "-y", action="store_true", help="跳过交互确认，直接导入预览中的新订阅"
+    )
+
+    export_opml = commands.add_parser("export-opml", help="导出 OPML 订阅清单")
+    export_opml.add_argument(
+        "--output", "-o", help="输出文件路径；省略时输出到终端"
+    )
 
     articles = commands.add_parser("articles", help="列出文章，可按来源和关键词筛选")
     articles.add_argument("--feed", help="订阅源 ID")
@@ -74,7 +88,7 @@ def _parser() -> argparse.ArgumentParser:
     web.add_argument("--host", default="127.0.0.1", help="监听地址（默认 127.0.0.1）")
     web.add_argument("--port", type=int, default=8000, help="监听端口（默认 8000）")
 
-    commands.add_parser("smoke", help="用本地样例验证网页阅读清单和 Markdown 导出")
+    commands.add_parser("smoke", help="用本地样例验证 OPML、网页阅读清单和导出")
     return parser
 
 
@@ -84,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         from .smoke import run_smoke
 
         run_smoke()
-        print("冒烟验证通过：样例文章已入队、标记已读，并在网页应用重启后导出 Markdown。")
+        print("冒烟验证通过：OPML 已往返核对，样例文章已入队、标记已读，并在网页应用重启后导出 Markdown。")
         return 0
 
     store = Store(args.db)
@@ -113,6 +127,60 @@ def main(argv: list[str] | None = None) -> int:
             print("还没有订阅源。使用 `feedloom add <网址>` 添加一个。")
         for feed in feeds:
             print(f"{feed.get('id', '')}\t{feed.get('title') or feed.get('url', '')}\t{feed.get('url', '')}")
+        return 0
+    if args.command == "import-opml":
+        source = Path(args.file).expanduser()
+        try:
+            parsed = parse_opml(source.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as exc:
+            print(f"无法读取 OPML 文件：{exc}", file=sys.stderr)
+            return 1
+
+        existing_urls = {url_identity(feed.get("url", "")) for feed in store.feeds()}
+        new_feeds = [feed for feed in parsed if url_identity(feed.get("url", "")) not in existing_urls]
+        print(f"OPML 包含 {len(parsed)} 个订阅源，其中 {len(new_feeds)} 个尚未添加：")
+        for feed in new_feeds:
+            title = feed.get("title") or feed.get("url", "")
+            category = feed.get("category")
+            category_text = f"（分类：{category}）" if category else ""
+            print(f"  + {title}{category_text}\n    {feed.get('url', '')}")
+        skipped = len(parsed) - len(new_feeds)
+        if skipped:
+            print(f"将跳过已存在的 {skipped} 个订阅源。")
+        if not new_feeds:
+            print("没有需要导入的新订阅源。")
+            return 0
+
+        confirmed = args.yes
+        if not confirmed:
+            try:
+                answer = input(f"确认添加这 {len(new_feeds)} 个订阅源？[y/N] ").strip().casefold()
+            except EOFError:
+                answer = ""
+            confirmed = answer in {"y", "yes", "是"}
+        if not confirmed:
+            print("已取消导入。")
+            return 0
+
+        for feed in new_feeds:
+            store.add_feed(
+                feed["url"],
+                title=feed.get("title"),
+                category=feed.get("category"),
+                site_url=feed.get("site_url"),
+                feed_type=feed.get("type"),
+            )
+        print(f"已导入 {len(new_feeds)} 个订阅源。")
+        return 0
+    if args.command == "export-opml":
+        opml = to_opml(store.feeds())
+        if args.output:
+            target = Path(args.output).expanduser()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(opml, encoding="utf-8")
+            print(f"订阅清单已导出：{target}")
+        else:
+            sys.stdout.write(opml)
         return 0
     if args.command == "articles":
         found = store.articles(feed_id=args.feed, query=args.search, limit=args.limit)
