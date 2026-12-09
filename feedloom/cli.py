@@ -40,11 +40,41 @@ def _parser() -> argparse.ArgumentParser:
     brief.add_argument("--output", "-o", help="Markdown 输出文件；省略时打印到终端")
     brief.add_argument("--audio", help="可选：将简报合成为本机音频文件")
 
+    queue = commands.add_parser("queue", help="管理稍后阅读清单")
+    queue_commands = queue.add_subparsers(dest="queue_command", required=True)
+
+    queue_add = queue_commands.add_parser("add", help="将文章加入主题清单")
+    queue_add.add_argument("article_id", help="文章 ID，可从 articles 命令查看")
+    queue_add.add_argument(
+        "--topic", default="未分类", help="主题名称（默认：未分类）"
+    )
+
+    queue_list = queue_commands.add_parser("list", help="查看稍后阅读文章")
+    queue_list.add_argument("--topic", help="只查看指定主题")
+    queue_list.add_argument(
+        "--unread-only", action="store_true", help="只显示未读文章"
+    )
+
+    queue_read = queue_commands.add_parser("read", help="将文章标记为已读")
+    queue_read.add_argument("article_id", help="文章 ID")
+
+    queue_remove = queue_commands.add_parser("remove", help="从稍后阅读清单移除文章")
+    queue_remove.add_argument("article_id", help="文章 ID")
+
+    queue_export = queue_commands.add_parser("export", help="导出 Markdown 阅读清单")
+    queue_export.add_argument("--topic", help="只导出指定主题")
+    queue_export.add_argument(
+        "--unread-only", action="store_true", help="只导出未读文章"
+    )
+    queue_export.add_argument(
+        "--output", "-o", help="写入指定文件；省略时输出到终端"
+    )
+
     web = commands.add_parser("web", help="启动网页阅读界面")
     web.add_argument("--host", default="127.0.0.1", help="监听地址（默认 127.0.0.1）")
     web.add_argument("--port", type=int, default=8000, help="监听端口（默认 8000）")
 
-    commands.add_parser("smoke", help="用本地样例执行抓取、简报和 Markdown 导出冒烟验证")
+    commands.add_parser("smoke", help="用本地样例验证网页阅读清单和 Markdown 导出")
     return parser
 
 
@@ -54,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
         from .smoke import run_smoke
 
         run_smoke()
-        print("冒烟验证通过：本地样例已抓取，简报已生成并导出为 Markdown。")
+        print("冒烟验证通过：样例文章已入队、标记已读，并在网页应用重启后导出 Markdown。")
         return 0
 
     store = Store(args.db)
@@ -87,13 +117,54 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "articles":
         found = store.articles(feed_id=args.feed, query=args.search, limit=args.limit)
         for article in found:
-            print(f"{article.get('title', '（无标题）')}\n{article.get('link', '')}\n")
+            title = article.get("title", "（无标题）")
+            link = article.get("link", "")
+            print(f"[{article.get('id', '')}] {title}\n{link}\n")
             summary = article.get("summary") or article.get("content", "")
             if summary:
                 print(f"{summary[:400]}\n")
         if not found:
             print("没有找到文章。可先运行 `feedloom update` 抓取订阅源。")
         return 0
+    if args.command == "queue":
+        if args.queue_command == "add":
+            store.add_to_queue(args.article_id, topic=args.topic)
+            print(f"已加入稍后阅读：文章 {args.article_id}（主题：{args.topic}）")
+            return 0
+        if args.queue_command == "list":
+            entries = store.list_queue(topic=args.topic, unread_only=args.unread_only)
+            if not entries:
+                print("阅读清单为空。")
+                return 0
+            for entry in entries:
+                status = "已读" if entry.get("read_at") else "未读"
+                title = entry.get("title", "（无标题）")
+                topic = entry.get("topic", "未分类")
+                print(f"[{status}] [{entry.get('id', '')}] {title}（{topic}）")
+                print(f"  {entry.get('link', '')}")
+            return 0
+        if args.queue_command == "read":
+            if store.mark_read(args.article_id):
+                print(f"已标记文章 {args.article_id} 为已读。")
+                return 0
+            print(f"阅读清单中没有文章：{args.article_id}", file=sys.stderr)
+            return 1
+        if args.queue_command == "remove":
+            if store.remove_from_queue(args.article_id):
+                print(f"已从阅读清单移除文章 {args.article_id}。")
+                return 0
+            print(f"阅读清单中没有文章：{args.article_id}", file=sys.stderr)
+            return 1
+        if args.queue_command == "export":
+            markdown = store.export_markdown(topic=args.topic, unread_only=args.unread_only)
+            if args.output:
+                target = Path(args.output).expanduser()
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(markdown, encoding="utf-8")
+                print(f"阅读清单已导出：{target}")
+            else:
+                sys.stdout.write(markdown)
+            return 0
     if args.command == "brief":
         markdown = generate_briefing(store)
         if args.output:

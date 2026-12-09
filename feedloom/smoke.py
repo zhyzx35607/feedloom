@@ -1,19 +1,85 @@
-"""离线端到端冒烟：使用仓库样例，经本机 HTTP 抓取并实际写入临时数据库。"""
+"""使用仓库样例验证订阅、网页阅读清单及 Markdown 导出。"""
 
 from __future__ import annotations
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import threading
-import tempfile
+import json
 from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from urllib.error import URLError
+from urllib.request import Request, urlopen
 
 from .briefing import generate_briefing
-from .feeds import refresh
 from .store import Store
 
 
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _request(url: str, method: str = "GET", payload: dict | None = None) -> bytes:
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    request = Request(url, data=data, headers=headers, method=method)
+    with urlopen(request, timeout=2) as response:
+        return response.read()
+
+
+def _free_port() -> int:
+    with socket.socket() as connection:
+        connection.bind(("127.0.0.1", 0))
+        return connection.getsockname()[1]
+
+
+def _start_web(db_path: Path, port: int) -> subprocess.Popen:
+    return subprocess.Popen(
+        [
+            sys.executable,
+            "-u",
+            "-m",
+            "feedloom",
+            "--db",
+            str(db_path),
+            "web",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+        ],
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def _wait_for_web(process: subprocess.Popen, url: str) -> None:
+    for _ in range(50):
+        if process.poll() is not None:
+            raise RuntimeError(f"网页应用提前退出，状态码：{process.returncode}")
+        try:
+            _request(url)
+            return
+        except (OSError, URLError):
+            time.sleep(0.1)
+    raise RuntimeError("网页应用未能在限定时间内启动")
+
+
+def _stop_web(process: subprocess.Popen) -> None:
+    if process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
+
+
 def run_smoke() -> None:
-    sample = Path(__file__).resolve().parent.parent / "examples" / "sample-feed.xml"
+    sample = ROOT / "examples" / "sample-feed.xml"
     if not sample.is_file():
         raise RuntimeError(f"找不到本地样例订阅：{sample}")
     payload = sample.read_bytes()
@@ -29,27 +95,97 @@ def run_smoke() -> None:
         def log_message(self, _format: str, *_args: object) -> None:
             pass
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
+    feed_server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    feed_thread = threading.Thread(target=feed_server.serve_forever, daemon=True)
+    feed_thread.start()
+    web_process: subprocess.Popen | None = None
     try:
-        with tempfile.TemporaryDirectory(prefix="feedloom-smoke-") as directory:
+        with tempfile.TemporaryDirectory(prefix=".feedloom-smoke-", dir=ROOT) as directory:
             db_path = Path(directory) / "feedloom.json"
-            markdown_path = Path(directory) / "briefing.md"
+            feed_url = f"http://127.0.0.1:{feed_server.server_port}/sample-feed.xml"
+            for command in ("add", feed_url), ("update",):
+                subprocess.run(
+                    [sys.executable, "-m", "feedloom", "--db", str(db_path), *command],
+                    cwd=ROOT,
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                )
+
             store = Store(db_path)
-            store.add_feed(f"http://127.0.0.1:{server.server_port}/sample-feed.xml")
-            result = refresh(store)
             articles = store.articles()
             if not articles:
-                raise RuntimeError(f"本地订阅没有抓取到文章：{result}")
-            markdown = generate_briefing(store)
-            if not markdown.strip() or not any(article.get("title", "") in markdown for article in articles):
+                raise RuntimeError("本地订阅没有抓取到文章")
+            briefing = generate_briefing(store)
+            if not briefing.strip() or not any(
+                article.get("title", "") in briefing for article in articles
+            ):
                 raise RuntimeError("生成的简报未包含抓取到的文章标题")
-            markdown_path.write_text(markdown, encoding="utf-8")
-            exported = markdown_path.read_text(encoding="utf-8")
-            if exported != markdown:
-                raise RuntimeError("Markdown 导出内容与简报不一致")
+            briefing_path = Path(directory) / "briefing.md"
+            briefing_path.write_text(briefing, encoding="utf-8")
+            if briefing_path.read_text(encoding="utf-8") != briefing:
+                raise RuntimeError("Markdown 简报导出内容不一致")
+
+            article = articles[0]
+            port = _free_port()
+            base_url = f"http://127.0.0.1:{port}"
+            web_process = _start_web(db_path, port)
+            _wait_for_web(web_process, base_url)
+            page = _request(base_url + "/").decode("utf-8")
+            if "稍后阅读" not in page or "文章详情" not in page:
+                raise RuntimeError("网页未显示阅读清单导航和文章详情操作")
+
+            api_articles = json.loads(_request(base_url + "/api/articles"))
+            if not any(item.get("id") == article["id"] for item in api_articles["articles"]):
+                raise RuntimeError("网页文章接口未返回样例订阅文章")
+            brief_articles = json.loads(
+                _request(base_url + "/api/brief", "POST")
+            ).get("articles", [])
+            brief_article = next(
+                (item for item in brief_articles if item.get("id") == article["id"]),
+                None,
+            )
+            if not brief_article or brief_article.get("title") != article.get("title"):
+                raise RuntimeError("每日简报接口未返回可整理的样例文章")
+            _request(
+                base_url + "/api/queue",
+                "POST",
+                {"article_id": brief_article["id"], "topic": "本地阅读"},
+            )
+            queued = json.loads(
+                _request(base_url + "/api/queue?topic=%E6%9C%AC%E5%9C%B0%E9%98%85%E8%AF%BB&unread=1")
+            )["articles"]
+            if len(queued) != 1 or queued[0].get("id") != article["id"]:
+                raise RuntimeError("主题和未读筛选未返回已加入的文章")
+            _request(
+                base_url + "/api/queue/read",
+                "POST",
+                {"article_id": article["id"]},
+            )
+            unread = json.loads(
+                _request(base_url + "/api/queue?unread=1")
+            )["articles"]
+            if unread:
+                raise RuntimeError("文章标记已读后仍出现在未读筛选中")
+            _stop_web(web_process)
+            web_process = None
+
+            web_process = _start_web(db_path, port)
+            _wait_for_web(web_process, base_url)
+            exported = _request(
+                base_url + "/queue.md?topic=%E6%9C%AC%E5%9C%B0%E9%98%85%E8%AF%BB"
+            ).decode("utf-8")
+            for value in (
+                "本地阅读",
+                article.get("title", ""),
+                article.get("summary") or article.get("content", ""),
+                article.get("link", ""),
+                "已读",
+            ):
+                if value and value not in exported:
+                    raise RuntimeError(f"重启后的 Markdown 清单缺少内容：{value}")
     finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=2)
+        if web_process is not None:
+            _stop_web(web_process)
+        feed_server.shutdown()
+        feed_server.server_close()
+        feed_thread.join(timeout=2)

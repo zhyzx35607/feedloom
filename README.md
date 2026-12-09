@@ -1,14 +1,16 @@
 # Feedloom
 
-Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、按来源浏览和搜索，并整理每日简报。简报可以导出为 Markdown；安装了本机语音合成工具时，也可以生成音频文件。
+Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、按来源浏览和搜索，并整理每日简报。用户可以从网页文章列表将文章加入按主题组织的稍后阅读清单，筛选未读内容、标记已读或移除文章，并将清单导出为 Markdown。简报也可以导出为 Markdown；安装了本机语音合成工具时，还可以生成音频文件。
 
 ## 功能
 
 - 添加、移除和更新 RSS/Atom 订阅源，订阅与文章保存在本机。
 - 在简洁的网页界面中按来源阅读文章，并搜索标题和正文。
+- 从文章列表或详情页将文章加入稍后阅读清单，按主题和未读状态筛选、标记已读或移除文章。
+- 将阅读清单导出为 Markdown，包含文章标题、摘要和原文链接。
 - 从已保存的文章生成简体中文每日简报，导出为 Markdown。
 - 可选调用本机语音合成引擎生成简报音频；Feedloom 不会把文章发送到在线语音服务。
-- 提供本地样例端到端冒烟命令，验证抓取、简报和 Markdown 导出。
+- 提供本地样例端到端冒烟命令，验证订阅抓取、网页清单操作、应用重启和 Markdown 导出。
 
 ## 安装与快速开始
 
@@ -32,7 +34,7 @@ export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
 uv run python -m feedloom web
 ```
 
-然后在浏览器打开 <http://127.0.0.1:8000>。网页可浏览订阅源和文章、搜索内容、更新订阅并生成简报。
+然后在浏览器打开 <http://127.0.0.1:8000>。网页可浏览订阅源和文章、搜索内容、更新订阅并生成简报，也可将文章加入稍后阅读清单，按主题整理并导出。
 
 移除订阅时，可传入添加时使用的订阅地址或列表中显示的标识：
 
@@ -51,6 +53,12 @@ uv run python -m feedloom remove https://feeds.bbci.co.uk/news/world/rss.xml
 | `remove <地址或标识>` | 移除订阅源 |
 | `update [地址或标识]` | 更新指定订阅源；省略参数时更新全部订阅 |
 | `list` | 列出已保存的订阅源 |
+| `articles [--feed 标识] [--search 关键词]` | 浏览文章，并按订阅源或关键词筛选 |
+| `queue add <文章标识> [--topic 主题]` | 将文章加入稍后阅读清单 |
+| `queue list [--topic 主题] [--unread-only]` | 按主题查看清单，可仅查看未读文章 |
+| `queue read <文章标识>` | 将清单中的文章标记为已读 |
+| `queue remove <文章标识>` | 从清单中移除文章 |
+| `queue export [--topic 主题] [--unread-only] [-o 文件]` | 导出阅读清单 Markdown；省略文件时打印到终端 |
 | `brief --output <文件>` | 生成简报并导出为 Markdown |
 | `brief --audio <文件>` | 在本机语音引擎可用时同时导出音频 |
 | `web [--host 主机] [--port 端口]` | 启动网页阅读器，默认仅监听本机 `127.0.0.1:8000` |
@@ -64,6 +72,27 @@ uv run python -m feedloom brief --output 每日简报.md --audio 每日简报.wa
 ```
 
 音频依赖已安装并可用的本机语音合成程序，例如 Linux 上的 `espeak-ng` 或 `espeak`，以及 macOS 上的 `say`。具体可用语言和音频格式由本机引擎决定。未安装语音合成程序时，Markdown 导出仍可正常使用。
+
+## 稍后阅读清单
+
+先添加订阅源并抓取文章。`articles` 输出中的文章标识可用于后续清单操作：
+
+```sh
+export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
+uv run python -m feedloom add https://feeds.bbci.co.uk/news/world/rss.xml
+uv run python -m feedloom update
+uv run python -m feedloom articles --search technology
+```
+
+将文章加入主题清单，查看该主题下的未读文章，并导出 Markdown：
+
+```sh
+uv run python -m feedloom queue add <文章标识> --topic "科技"
+uv run python -m feedloom queue list --topic "科技" --unread-only
+uv run python -m feedloom queue export --topic "科技" --unread-only --output 科技待读.md
+```
+
+需要时可运行 `uv run python -m feedloom queue read <文章标识>` 标记已读，或运行 `uv run python -m feedloom queue remove <文章标识>` 将文章移出清单。网页与命令行共用本地数据文件。网页文章列表和展开的文章详情均提供加入清单操作，顶部的「稍后阅读」导航可打开清单页，按主题或未读状态筛选、标记已读、移除及导出。
 
 ## 本地数据与隐私
 
