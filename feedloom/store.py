@@ -476,6 +476,37 @@ class Store:
             self._save()
             return new_articles
 
+    def get_article(self, article_id: str) -> dict | None:
+        """按标识读取文章，并补上所属订阅名称。"""
+        with self._synchronized():
+            article = self._articles.get(article_id)
+            if article is None:
+                return None
+            result = dict(article)
+            result.setdefault(
+                "feed_title", self._feeds.get(result.get("feed_id"), {}).get("title", "")
+            )
+            return result
+
+    def save_fulltext(
+        self, article_id: str, title: str, content_html: str, content_text: str
+    ) -> dict:
+        """保存提取后的网页正文，不改动订阅摘要和原文链接。"""
+        with self._synchronized():
+            article = self._articles.get(article_id)
+            if article is None:
+                raise ValueError(f"找不到文章: {article_id}")
+            article["fulltext_title"] = title.strip() or article.get("title", "")
+            article["fulltext_html"] = content_html
+            article["fulltext_text"] = content_text
+            article["fulltext_fetched_at"] = _now()
+            self._save()
+            result = dict(article)
+            result.setdefault(
+                "feed_title", self._feeds.get(result.get("feed_id"), {}).get("title", "")
+            )
+            return result
+
 
 def _markdown_text(value: str) -> str:
     special = r"\`*_{}[]()#+-.!|>"

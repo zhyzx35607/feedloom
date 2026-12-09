@@ -12,8 +12,27 @@ from .subscription_opml import parse_opml, to_opml, url_identity
 from .store import Store
 
 
+class _ChineseHelpFormatter(argparse.HelpFormatter):
+    def _format_usage(self, usage, actions, groups, prefix=None):
+        if prefix is None or prefix == "usage: ":
+            prefix = "用法："
+        return super()._format_usage(usage, actions, groups, prefix)
+
+
+class _ChineseArgumentParser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        kwargs["formatter_class"] = _ChineseHelpFormatter
+        kwargs["add_help"] = False
+        super().__init__(*args, **kwargs)
+        self._positionals.title = "位置参数"
+        self._optionals.title = "选项"
+        self.add_argument(
+            "-h", "--help", action="help", help="显示此帮助信息并退出"
+        )
+
+
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _ChineseArgumentParser(
         prog="feedloom",
         description="在本机管理订阅源、阅读文章并生成每日简报。",
     )
