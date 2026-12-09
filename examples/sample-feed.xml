@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Feedloom 本地示例</title>
+    <link>https://example.com/</link>
+    <description>用于验证 Feedloom 的本地 RSS 订阅源</description>
+    <item>
+      <title>今天的阅读：让本地软件更简单</title>
+      <link>https://example.com/local-first</link>
+      <guid>https://example.com/local-first</guid>
+      <description>本文介绍如何用本地优先的方式整理每日信息。</description>
+      <pubDate>Tue, 08 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>设计一份清晰的每日简报</title>
+      <link>https://example.com/daily-brief</link>
+      <guid>https://example.com/daily-brief</guid>
+      <description>简报应当突出值得阅读的文章，并保留原始链接。</description>
+      <pubDate>Tue, 08 Dec 2026 08:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

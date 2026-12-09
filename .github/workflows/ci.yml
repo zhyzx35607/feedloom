@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: 运行本地端到端冒烟验证
+        run: uv run python -m feedloom smoke
+      - name: 运行功能测试
+        run: uv run python -m unittest discover -s tests -v
+      - name: 检查 Python 语法
+        run: uv run python -m compileall -q feedloom tests

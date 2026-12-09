@@ -1,2 +1,89 @@
-# feedloom
-本地优先的 RSS 阅读与每日简报工具，聚合订阅、整理重点并生成可收听的音频。
+# Feedloom
+
+Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、按来源浏览和搜索，并整理每日简报。简报可以导出为 Markdown；安装了本机语音合成工具时，也可以生成音频文件。
+
+## 功能
+
+- 添加、移除和更新 RSS/Atom 订阅源，订阅与文章保存在本机。
+- 在简洁的网页界面中按来源阅读文章，并搜索标题和正文。
+- 从已保存的文章生成简体中文每日简报，导出为 Markdown。
+- 可选调用本机语音合成引擎生成简报音频；Feedloom 不会把文章发送到在线语音服务。
+- 提供本地样例端到端冒烟命令，验证抓取、简报和 Markdown 导出。
+
+## 安装与快速开始
+
+需要 Python 3.11 或更高版本，以及 [uv](https://docs.astral.sh/uv/)。
+
+在仓库根目录执行：
+
+```sh
+export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
+uv sync
+uv run python -m feedloom add https://feeds.bbci.co.uk/news/world/rss.xml
+uv run python -m feedloom update
+uv run python -m feedloom list
+uv run python -m feedloom brief --output 每日简报.md
+```
+
+启动网页阅读器：
+
+```sh
+export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
+uv run python -m feedloom web
+```
+
+然后在浏览器打开 <http://127.0.0.1:8000>。网页可浏览订阅源和文章、搜索内容、更新订阅并生成简报。
+
+移除订阅时，可传入添加时使用的订阅地址或列表中显示的标识：
+
+```sh
+export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
+uv run python -m feedloom remove https://feeds.bbci.co.uk/news/world/rss.xml
+```
+
+## 命令
+
+所有命令均可通过 `uv run python -m feedloom` 运行；也可以在安装后使用项目提供的 `feedloom` 命令。
+
+| 命令 | 用途 |
+| --- | --- |
+| `add <订阅地址>` | 添加 RSS/Atom 订阅源 |
+| `remove <地址或标识>` | 移除订阅源 |
+| `update [地址或标识]` | 更新指定订阅源；省略参数时更新全部订阅 |
+| `list` | 列出已保存的订阅源 |
+| `brief --output <文件>` | 生成简报并导出为 Markdown |
+| `brief --audio <文件>` | 在本机语音引擎可用时同时导出音频 |
+| `web [--host 主机] [--port 端口]` | 启动网页阅读器，默认仅监听本机 `127.0.0.1:8000` |
+| `smoke` | 使用本地样例订阅验证抓取、简报生成和 Markdown 导出 |
+
+例如，同时生成 Markdown 和音频：
+
+```sh
+export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
+uv run python -m feedloom brief --output 每日简报.md --audio 每日简报.wav
+```
+
+音频依赖已安装并可用的本机语音合成程序，例如 Linux 上的 `espeak-ng` 或 `espeak`，以及 macOS 上的 `say`。具体可用语言和音频格式由本机引擎决定。未安装语音合成程序时，Markdown 导出仍可正常使用。
+
+## 本地数据与隐私
+
+订阅源和抓取的文章存放在本地数据文件中，默认位于用户数据目录下的 `feedloom/feedloom.json`（Linux 通常是 `~/.local/share/feedloom/feedloom.json`）。可通过 `FEEDLOOM_DB` 指定其他数据文件路径。更新订阅时，Feedloom 会直接请求对应的 RSS/Atom 地址；阅读和简报生成在本机完成。
+
+网页服务默认只监听本机回环地址，不会自动向公网开放。若主动修改监听地址，应自行确保网络访问范围符合预期。
+
+## 开发与验证
+
+```sh
+export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
+uv sync
+uv run python -m feedloom smoke
+uv run python -m unittest discover -s tests -v
+```
+
+`smoke` 使用本地样例订阅和临时数据文件，不依赖外部 RSS 服务。GitHub Actions 会运行精简的项目检查与功能验证。
+
+## 常见问题
+
+- **订阅更新失败：** 确认地址可访问且返回有效 RSS 或 Atom XML；网络故障或站点不可用时可稍后重试。
+- **网页无法打开：** 确认启动命令仍在运行，并访问终端提示的主机和端口；默认地址为 `http://127.0.0.1:8000`。
+- **没有生成音频：** 安装系统支持的语音合成程序，并确认该程序具有所需语言的语音。音频生成是可选功能。

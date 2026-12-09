@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "feedloom"
+version = "1.0.0"
+description = "本地 RSS/Atom 订阅与每日简报工具"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+feedloom = "feedloom.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["feedloom*"]
