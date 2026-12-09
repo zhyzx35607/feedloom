@@ -16,7 +16,6 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from .briefing import generate_briefing
-from .subscription_opml import parse_opml
 from .store import Store
 from .subscription_opml import parse_opml
 
@@ -220,7 +219,9 @@ def run_smoke() -> None:
             db_path = Path(directory) / "feedloom.json"
             opml_db_path = Path(directory) / "subscriptions.json"
 
-            def run_cli(database: Path, *args: str) -> str:
+            def run_cli(
+                database: Path, *args: str, input_text: str | None = None
+            ) -> str:
                 result = subprocess.run(
                     [sys.executable, "-m", "feedloom", "--db", str(database), *args],
                     cwd=ROOT,
@@ -228,15 +229,21 @@ def run_smoke() -> None:
                     capture_output=True,
                     text=True,
                     encoding="utf-8",
+                    input=input_text,
                 )
                 return result.stdout
 
-            preview = run_cli(opml_db_path, "opml", "import", str(opml_sample))
-            if "机器学习周刊" not in preview or "待添加" not in preview:
+            preview = run_cli(
+                opml_db_path,
+                "import-opml",
+                str(opml_sample),
+                input_text="n\n",
+            )
+            if "机器学习周刊" not in preview or "尚未添加" not in preview:
                 raise RuntimeError("OPML 预览未显示示例订阅")
             if "https://example.com/machine-learning.xml" in run_cli(opml_db_path, "list"):
                 raise RuntimeError("OPML 预览不应修改本地订阅")
-            run_cli(opml_db_path, "opml", "import", str(opml_sample), "--confirm")
+            run_cli(opml_db_path, "import-opml", str(opml_sample), "--yes")
 
             # A fresh CLI process confirms persistence before exporting the list.
             listing = run_cli(opml_db_path, "list")
@@ -251,7 +258,7 @@ def run_smoke() -> None:
                 if category not in matching_line:
                     raise RuntimeError(f"重启后的订阅列表分类不一致：{url}")
             opml_export_path = Path(directory) / "subscriptions.opml"
-            run_cli(opml_db_path, "opml", "export", "--output", str(opml_export_path))
+            run_cli(opml_db_path, "export-opml", "--output", str(opml_export_path))
             exported_feeds = {
                 entry["url"]: entry.get("category", "")
                 for entry in parse_opml(opml_export_path.read_bytes())

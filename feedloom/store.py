@@ -12,6 +12,7 @@ from fcntl import LOCK_EX, LOCK_UN, flock
 from pathlib import Path
 from threading import RLock, local
 from urllib.parse import quote
+from uuid import uuid4
 
 from .subscription_opml import valid_feed_url
 
@@ -55,10 +56,12 @@ class Store:
         self._feeds = data.get("feeds", {})
         self._articles = data.get("articles", {})
         self._reading_queue = data.get("reading_queue", {})
+        self._topic_briefings = data.get("topic_briefings", {})
         if (
             not isinstance(self._feeds, dict)
             or not isinstance(self._articles, dict)
             or not isinstance(self._reading_queue, dict)
+            or not isinstance(self._topic_briefings, dict)
         ):
             raise ValueError(f"本地数据文件格式无效: {self.path}")
         for feed in self._feeds.values():
@@ -94,6 +97,7 @@ class Store:
             "feeds": self._feeds,
             "articles": self._articles,
             "reading_queue": self._reading_queue,
+            "topic_briefings": self._topic_briefings,
         }
         fd, name = tempfile.mkstemp(prefix=".feedloom-", suffix=".json", dir=self.path.parent)
         try:
@@ -314,6 +318,119 @@ class Store:
                     lines.append(f"- 状态：{'已读' if article.get('read_at') else '未读'}")
                     lines.append("")
             return "\n".join(lines).rstrip() + "\n"
+
+    def list_topic_briefings(self) -> list[dict]:
+        """列出已保存的专题简报，按最近编辑时间排序。"""
+        with self._synchronized():
+            return sorted(
+                (
+                    {
+                        key: value
+                        for key, value in briefing.items()
+                        if key != "articles"
+                    }
+                    for briefing in self._topic_briefings.values()
+                    if isinstance(briefing, dict)
+                ),
+                key=lambda briefing: briefing.get("updated_at", ""),
+                reverse=True,
+            )
+
+    def get_topic_briefing(self, brief_id: str) -> dict | None:
+        """读取专题简报及其文章；文章顺序与创建时的选择顺序一致。"""
+        with self._synchronized():
+            briefing = self._topic_briefings.get(brief_id)
+            if not isinstance(briefing, dict):
+                return None
+            result = dict(briefing)
+            article_ids = result.get("article_ids", [])
+            snapshots = {
+                item.get("id"): item
+                for item in result.get("articles", [])
+                if isinstance(item, dict) and item.get("id")
+            }
+            feed_titles = {
+                feed["id"]: feed.get("title", "")
+                for feed in self._feeds.values()
+                if isinstance(feed, dict) and feed.get("id")
+            }
+            result["article_ids"] = list(article_ids)
+            result["articles"] = []
+            for article_id in article_ids:
+                article = self._articles.get(article_id) or snapshots.get(article_id)
+                if article:
+                    item = dict(article)
+                    item.setdefault("feed_title", feed_titles.get(item.get("feed_id"), ""))
+                    result["articles"].append(item)
+            return result
+
+    def save_topic_briefing(
+        self,
+        title: str,
+        article_ids: list[str],
+        brief_id: str | None = None,
+    ) -> dict:
+        """创建或更新专题简报，并保存文章快照以便长期留档。"""
+        with self._synchronized():
+            selected_title = str(title or "").strip()
+            if not selected_title:
+                raise ValueError("专题名称不能为空")
+            if not isinstance(article_ids, list):
+                raise ValueError("文章列表格式无效")
+            selected_ids = list(dict.fromkeys(str(item) for item in article_ids))
+            if not selected_ids:
+                raise ValueError("请至少选择一篇文章")
+            if brief_id and brief_id not in self._topic_briefings:
+                raise ValueError("找不到要编辑的专题简报")
+
+            previous = self._topic_briefings.get(brief_id, {}) if brief_id else {}
+            snapshots = {
+                item["id"]: item
+                for item in previous.get("articles", [])
+                if isinstance(item, dict) and item.get("id")
+            }
+            if any(
+                article_id not in self._articles and article_id not in snapshots
+                for article_id in selected_ids
+            ):
+                raise ValueError("部分文章已不存在，请刷新文章列表后重试")
+            feed_titles = {
+                feed["id"]: feed.get("title", "")
+                for feed in self._feeds.values()
+                if isinstance(feed, dict) and feed.get("id")
+            }
+            articles = []
+            for article_id in selected_ids:
+                item = dict(self._articles.get(article_id) or snapshots[article_id])
+                item.setdefault("feed_title", feed_titles.get(item.get("feed_id"), ""))
+                articles.append(item)
+            saved = {
+                "id": brief_id or uuid4().hex[:12],
+                "title": selected_title,
+                "article_ids": selected_ids,
+                "articles": articles,
+                "created_at": previous.get("created_at") or _now(),
+                "updated_at": _now(),
+            }
+            self._topic_briefings[saved["id"]] = saved
+            self._save()
+            return dict(saved)
+
+    def delete_topic_briefing(self, brief_id: str) -> bool:
+        with self._synchronized():
+            if brief_id not in self._topic_briefings:
+                return False
+            del self._topic_briefings[brief_id]
+            self._save()
+            return True
+
+    def export_topic_briefing_markdown(self, brief_id: str) -> str:
+        briefing = self.get_topic_briefing(brief_id)
+        if briefing is None:
+            raise ValueError("找不到专题简报")
+        from .briefing import generate_topic_briefing
+
+        return generate_topic_briefing(briefing)
 
     def _queue_item(self, article_id: str) -> dict:
         article = dict(self._articles[article_id])

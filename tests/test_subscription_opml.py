@@ -18,7 +18,7 @@ class SubscriptionOpmlTest(unittest.TestCase):
             db_path = Path(directory) / "subscriptions.json"
             export_path = Path(directory) / "exported.opml"
 
-            def run_cli(*args: str) -> str:
+            def run_cli(*args: str, input_text: str | None = None) -> str:
                 result = subprocess.run(
                     [sys.executable, "-m", "feedloom", "--db", str(db_path), *args],
                     cwd=ROOT,
@@ -26,20 +26,21 @@ class SubscriptionOpmlTest(unittest.TestCase):
                     capture_output=True,
                     text=True,
                     encoding="utf-8",
+                    input=input_text,
                 )
                 return result.stdout
 
-            preview = run_cli("opml", "import", str(SAMPLE_OPML))
+            preview = run_cli("import-opml", str(SAMPLE_OPML), input_text="n\n")
             self.assertIn("机器学习周刊", preview)
             self.assertIn("本地阅读", preview)
             self.assertEqual(run_cli("list").count("https://"), 0)
 
-            run_cli("opml", "import", str(SAMPLE_OPML), "--confirm")
+            run_cli("import-opml", str(SAMPLE_OPML), "--yes")
             # A fresh CLI process reads persisted subscriptions and exports them.
             listing = run_cli("list")
             self.assertIn("https://example.com/machine-learning.xml", listing)
             self.assertIn("https://example.org/local-reading.xml", listing)
-            run_cli("opml", "export", "--output", str(export_path))
+            run_cli("export-opml", "--output", str(export_path))
 
             root = ET.parse(export_path).getroot()
             feeds: dict[str, str] = {}
