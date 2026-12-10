@@ -64,7 +64,7 @@ uv run python -m feedloom remove https://feeds.bbci.co.uk/news/world/rss.xml
 
 ## 导入与导出 OPML
 
-仓库提供了包含三条订阅、两层分组的 [OPML 导入示例](examples/opml_transfer/subscriptions.opml)。在网页中点击「导入 OPML」并选择该文件，可预览订阅地址和分组，勾选要导入的项目后确认。也可以先用命令行预览文件，再加上 `--confirm` 导入尚未订阅的地址：
+仓库提供了包含三条订阅、两层分组的 [OPML 导入示例](examples/opml_transfer/subscriptions.opml)。在网页中点击「导入 OPML」并选择该文件，可预览订阅地址和分组。Feedloom 按订阅地址识别已有项目，并在预览中标明状态；勾选要导入的项目后确认，新订阅会保留对应的分组路径，随后自动调用网页的订阅更新流程抓取文章。命令行可运行 `update` 更新全部订阅。也可以先用命令行预览文件，再加上 `--confirm` 导入尚未订阅的地址：
 
 ```sh
 export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
@@ -78,7 +78,7 @@ uv run python -m feedloom opml import examples/opml_transfer/subscriptions.opml 
 uv run python -m feedloom opml export --output 我的订阅.opml
 ```
 
-OPML 中的嵌套文件夹会作为订阅分类保留。网页顶部也提供「导入 OPML」和「导出 OPML」入口：选择文件后可检查预览并勾选要添加的订阅，再确认导入；重复地址会跳过并显示结果。
+OPML 中的嵌套文件夹会作为订阅分类保留。网页顶部也提供「导入 OPML」和「导出 OPML」入口：选择文件后可检查预览并勾选要添加的订阅，再确认导入；重复地址会标注为已存在并跳过，结果汇总会显示新增和跳过的数量。导出会包含当前全部订阅及其分组，可在另一份 Feedloom 数据目录中重新导入。
 
 ## 命令
 

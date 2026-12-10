@@ -164,6 +164,8 @@ class OpmlTransferSmokeTests(unittest.TestCase):
                         page = response.read().decode("utf-8")
                     self.assertIn("导入 OPML", page)
                     self.assertIn("确认导入所选订阅", page)
+                    self.assertIn("document.addEventListener('drop'", page)
+                    self.assertIn("await previewOpmlFile(file)", page)
 
                     preview = _json_request(
                         f"{first_url}/api/opml/preview",
