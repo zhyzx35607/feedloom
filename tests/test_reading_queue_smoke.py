@@ -95,6 +95,10 @@ class ReadingQueueSmokeTest(unittest.TestCase):
                 page = urlopen(base_url, timeout=5).read().decode("utf-8")
                 for label in ("稍后阅读", "加入稍后阅读", "上一篇", "下一篇", "读完并继续"):
                     self.assertIn(label, page)
+                self.assertIn(
+                    "makeFulltextReader(article,article.in_queue?queueOrder:[],navigateQueue)",
+                    page,
+                )
 
                 articles = _json_request(base_url + "/api/articles")["articles"]
                 by_title = {article["title"]: article for article in articles}

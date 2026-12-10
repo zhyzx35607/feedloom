@@ -285,12 +285,15 @@ uv run python -m feedloom queue list --topic "科技"
 export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
 uv sync
 uv run python -m feedloom smoke
+uv run python -m unittest tests.test_reading_queue_smoke -v
 uv run python -m unittest tests.test_fulltext_reading_smoke -v
 uv run python -m unittest discover -s tests -v
 uv run python -m compileall -q feedloom tests
 ```
 
 `smoke` 使用本地样例订阅和临时数据文件，不依赖外部 RSS 服务。GitHub Actions 会运行精简的项目检查与功能验证。
+
+稍后阅读队列的实跑检查会启动真实 CLI 和网页服务，从本机 RSS 样例抓取三篇文章，加入队列、调整顺序并逐篇执行“读完并继续”对应的阅读操作；随后重启网页服务，确认阅读状态和顺序仍保存在本地数据文件中。
 
 验证摘录保存、应用重启后的读取、备注更新与筛选：
 
