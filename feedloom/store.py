@@ -22,7 +22,7 @@ from .duplicate_articles import (
 )
 from .reading_highlights import create_highlight
 from .reading_queue import move_queue_item, normalize_queue_order, ordered_queue_ids
-from .subscription_opml import valid_feed_url
+from .subscription_opml import url_identity, valid_feed_url
 from .source_health import feed_health_rows
 
 
@@ -150,7 +150,15 @@ class Store:
             url = url.strip()
             if not valid_feed_url(url):
                 raise ValueError("订阅地址必须是有效的 http:// 或 https:// URL")
-            identifier = _feed_id(url)
+            matching_feed = next(
+                (
+                    feed
+                    for feed in self._feeds.values()
+                    if url_identity(str(feed.get("url", ""))) == url_identity(url)
+                ),
+                None,
+            )
+            identifier = matching_feed["id"] if matching_feed else _feed_id(url)
             feed = self._feeds.get(identifier)
             selected_category = (category or "").strip()
             if feed is None:
@@ -180,7 +188,16 @@ class Store:
         with self._synchronized():
             identifier = identifier.strip()
             if identifier not in self._feeds:
-                identifier = _feed_id(identifier)
+                matched = next(
+                    (
+                        feed_id
+                        for feed_id, feed in self._feeds.items()
+                        if url_identity(str(feed.get("url", "")))
+                        == url_identity(identifier)
+                    ),
+                    None,
+                )
+                identifier = matched or _feed_id(identifier)
             if identifier not in self._feeds:
                 return False
             del self._feeds[identifier]
@@ -220,9 +237,36 @@ class Store:
         with self._synchronized():
             feed = self._feeds.get(identifier)
             if feed is None:
-                feed_id = _feed_id(identifier)
-                feed = self._feeds.get(feed_id)
+                feed = next(
+                    (
+                        item
+                        for item in self._feeds.values()
+                        if url_identity(str(item.get("url", "")))
+                        == url_identity(identifier)
+                    ),
+                    None,
+                )
             return dict(feed) if feed else None
+
+    def update_feed_url(self, feed_id: str, new_url: str) -> dict:
+        """确认订阅源的新地址，同时保留订阅 ID 和文章关联。"""
+        with self._synchronized():
+            feed = self._feeds.get(feed_id)
+            if feed is None:
+                raise ValueError("找不到该订阅源")
+            new_url = new_url.strip()
+            if not valid_feed_url(new_url):
+                raise ValueError("订阅地址必须是有效的 http:// 或 https:// URL")
+            new_identity = url_identity(new_url)
+            for other_id, other_feed in self._feeds.items():
+                if other_id == feed_id:
+                    continue
+                if url_identity(str(other_feed.get("url", ""))) == new_identity:
+                    raise ValueError("该地址已添加为其他订阅源")
+            feed["url"] = new_url
+            feed["redirect_candidate_url"] = ""
+            self._save()
+            return dict(feed)
 
     def feed_health(self, stale_after_days: int = 7) -> list[dict]:
         """列出订阅源最近一次抓取结果和健康状态。"""
@@ -692,12 +736,18 @@ class Store:
         title: str,
         site_url: str,
         articles: list[dict],
-    ) -> dict:
+        redirect_candidate_url: str = "",
+        expected_url: str | None = None,
+    ) -> dict | None:
         """保存一次成功抓取，并返回新文章 ID，供结果页直接链接。"""
         with self._synchronized():
             feed = self._feeds.get(feed_id)
             if feed is None:
                 raise ValueError(f"找不到订阅源: {feed_id}")
+            if expected_url is not None and url_identity(expected_url) != url_identity(
+                str(feed.get("url", ""))
+            ):
+                return None
             feed["title"] = (title or "").strip() or feed["title"]
             feed["site_url"] = site_url or feed.get("site_url", "")
             fetched_at = _now()
@@ -706,6 +756,12 @@ class Store:
             feed["last_success_at"] = fetched_at
             feed["last_attempt_status"] = "success"
             feed["last_error"] = ""
+            feed["consecutive_failures"] = 0
+            candidate = redirect_candidate_url.strip()
+            if candidate and url_identity(candidate) != url_identity(feed["url"]):
+                feed["redirect_candidate_url"] = candidate
+            else:
+                feed["redirect_candidate_url"] = ""
             new_articles = 0
             new_article_ids = []
             for entry in articles:
@@ -760,16 +816,33 @@ class Store:
                 "fetched_at": fetched_at,
             }
 
-    def record_feed_failure(self, feed_id: str, error: str) -> None:
+    def record_feed_failure(
+        self,
+        feed_id: str,
+        error: str,
+        redirect_candidate_url: str = "",
+        expected_url: str | None = None,
+    ) -> bool:
         """记录订阅源最近一次失败，同时保留上次成功抓取数据。"""
         with self._synchronized():
             feed = self._feeds.get(feed_id)
             if feed is None:
-                return
+                return False
+            if expected_url is not None and url_identity(expected_url) != url_identity(
+                str(feed.get("url", ""))
+            ):
+                return False
             feed["last_fetched_at"] = _now()
             feed["last_attempt_status"] = "failure"
             feed["last_error"] = str(error).strip() or "抓取失败"
+            feed["consecutive_failures"] = int(feed.get("consecutive_failures", 0)) + 1
+            candidate = redirect_candidate_url.strip()
+            if candidate and url_identity(candidate) != url_identity(feed["url"]):
+                feed["redirect_candidate_url"] = candidate
+            else:
+                feed["redirect_candidate_url"] = ""
             self._save()
+            return True
 
     def tag_rules(self) -> list[dict]:
         """列出自动标签规则。"""
@@ -789,7 +862,16 @@ class Store:
                 # Keep the original scope so existing rules remain editable after a feed is removed.
                 pass
             else:
-                feed_id = _feed_id(feed_id)
+                matching_feed = next(
+                    (
+                        feed
+                        for feed in self._feeds.values()
+                        if url_identity(str(feed.get("url", "")))
+                        == url_identity(feed_id)
+                    ),
+                    None,
+                )
+                feed_id = matching_feed["id"] if matching_feed else _feed_id(feed_id)
                 if feed_id not in self._feeds:
                     raise ValueError("规则指定的订阅源不存在")
 

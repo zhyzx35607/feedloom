@@ -153,35 +153,57 @@ def refresh(store, url: str | None = None) -> dict:
         return result
 
     for feed in feeds:
+        final_url = feed["url"]
         try:
             request = urllib.request.Request(
                 feed["url"],
                 headers={"User-Agent": "Feedloom/1.0 (+https://github.com/zhyzx35607/feedloom)"},
             )
             with urllib.request.urlopen(request, timeout=20) as response:
+                final_url = response.geturl()
                 data = response.read(5_000_001)
             if len(data) > 5_000_000:
                 raise ValueError("订阅内容超过 5 MB")
-            title, site_url, articles = parse_feed(data, feed["url"])
-            saved = store.save_feed_with_result(feed["id"], title, site_url, articles)
+            title, site_url, articles = parse_feed(data, final_url)
+            saved = store.save_feed_with_result(
+                feed["id"],
+                title,
+                site_url,
+                articles,
+                redirect_candidate_url=final_url,
+                expected_url=feed["url"],
+            )
+            if saved is None:
+                continue
             result["updated"] += 1
             result["articles"] += len(articles)
             result["new_articles"] += saved["new_articles"]
             result["new_article_ids"].extend(saved["new_article_ids"])
-            result["feeds"].append(
-                {
-                    "id": feed["id"],
-                    "title": title or feed["title"],
-                    "articles": len(articles),
-                    "new_articles": saved["new_articles"],
-                    "new_article_ids": saved["new_article_ids"],
-                    "last_fetched_at": saved["fetched_at"],
-                }
-            )
+            feed_result = {
+                "id": feed["id"],
+                "title": title or feed["title"],
+                "articles": len(articles),
+                "new_articles": saved["new_articles"],
+                "new_article_ids": saved["new_article_ids"],
+                "last_fetched_at": saved["fetched_at"],
+            }
+            if final_url != feed["url"]:
+                feed_result["redirect_url"] = final_url
+            result["feeds"].append(feed_result)
         except Exception as exc:
             error = str(exc)
-            store.record_feed_failure(feed["id"], error)
-            result["errors"].append(
-                {"id": feed["id"], "url": feed["url"], "error": error}
+            if hasattr(exc, "geturl"):
+                final_url = exc.geturl()
+            recorded = store.record_feed_failure(
+                feed["id"],
+                error,
+                redirect_candidate_url=final_url,
+                expected_url=feed["url"],
             )
+            if not recorded:
+                continue
+            error_result = {"id": feed["id"], "url": feed["url"], "error": error}
+            if final_url != feed["url"]:
+                error_result["redirect_url"] = final_url
+            result["errors"].append(error_result)
     return result

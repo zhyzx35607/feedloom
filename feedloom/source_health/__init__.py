@@ -61,9 +61,11 @@ def feed_health_rows(
             "status": status,
             "last_fetched_at": last_fetched_at,
             "last_success_at": last_success_at,
+            "consecutive_failures": max(0, int(feed.get("consecutive_failures", 0) or 0)),
             "article_count": article_counts.get(str(feed.get("id", "")), 0),
             "last_error": error,
             "error_summary": _error_summary(error),
+            "redirect_candidate_url": str(feed.get("redirect_candidate_url", "") or ""),
             "stale_days": stale_days,
             "is_stale": is_stale,
             # 仅在已有抓取失败、需要用户再次执行时显示待重试。

@@ -58,7 +58,12 @@ def _parser() -> argparse.ArgumentParser:
     health_commands = health.add_subparsers(
         dest="health_command", required=True
     )
-    health_commands.add_parser("list", help="查看抓取状态、最近文章数和错误摘要")
+    health_list = health_commands.add_parser(
+        "list", help="查看抓取状态、最近成功时间、失败次数和错误摘要"
+    )
+    health_list.add_argument(
+        "--abnormal", action="store_true", help="只显示待抓取、长期未更新或抓取失败的订阅源"
+    )
     health_retry = health_commands.add_parser("retry", help="立即重试单个订阅源")
     health_retry.add_argument("identifier", help="订阅源网址或 ID（可用 list 查看）")
 
@@ -213,8 +218,18 @@ def main(argv: list[str] | None = None) -> int:
                 "stale": "长期未更新",
             }
             rows = store.feed_health()
+            if args.abnormal:
+                rows = [
+                    feed
+                    for feed in rows
+                    if feed.get("status") != "success"
+                    or feed.get("redirect_candidate_url")
+                ]
             if not rows:
-                print("还没有订阅源。使用 `feedloom add <网址>` 添加一个。")
+                if args.abnormal:
+                    print("没有待处理的异常订阅源。")
+                else:
+                    print("还没有订阅源。使用 `feedloom add <网址>` 添加一个。")
                 return 0
             for feed in rows:
                 title = feed.get("title") or feed.get("url", "")
@@ -227,32 +242,66 @@ def main(argv: list[str] | None = None) -> int:
                         details.append("长期未更新")
                     if details:
                         status = f"失败（{'、'.join(details)}）"
-                fetched_at = feed.get("last_fetched_at") or "从未抓取"
+                last_success_at = feed.get("last_success_at") or "从未成功"
+                last_fetched_at = feed.get("last_fetched_at") or "从未尝试"
                 print(f"{title} [{feed.get('id', '')}]")
                 print(
-                    f"  状态：{status}；最近抓取：{fetched_at}；"
-                    f"文章数：{feed.get('article_count', 0)}"
+                    f"  状态：{status}；最近成功：{last_success_at}；"
+                    f"最近尝试：{last_fetched_at}；连续失败："
+                    f"{feed.get('consecutive_failures', 0)} 次；文章数："
+                    f"{feed.get('article_count', 0)}"
                 )
                 if feed.get("error_summary"):
                     print(f"  最近错误：{feed['error_summary']}")
+                if feed.get("redirect_candidate_url"):
+                    print(f"  跳转候选地址：{feed['redirect_candidate_url']}")
             return 0
 
         result = refresh(store, args.identifier)
         errors = result.get("errors", [])
+        feed_result = next(iter(result.get("feeds", [])), {})
+        redirect_error = next(
+            (error for error in errors if error.get("redirect_url")), {}
+        )
+        current_feed = store.get_feed(args.identifier) or {}
+        redirect_url = (
+            feed_result.get("redirect_url")
+            or redirect_error.get("redirect_url")
+            or current_feed.get("redirect_candidate_url")
+        )
+        redirect_feed_id = (
+            feed_result.get("id")
+            or redirect_error.get("id")
+            or current_feed.get("id")
+        )
         if errors:
             for error in errors:
                 print(
                     f"抓取失败：{error.get('url') or args.identifier}："
                     f"{error.get('error', '未知错误')}"
                 )
+        if redirect_url:
+            print(f"检测到订阅源跳转到新地址：{redirect_url}")
+            try:
+                answer = input("确认将订阅地址更新为新地址？[y/N] ").strip().casefold()
+            except EOFError:
+                answer = ""
+            if answer in {"y", "yes", "是"}:
+                try:
+                    store.update_feed_url(redirect_feed_id, redirect_url)
+                except ValueError as exc:
+                    print(f"无法更新订阅地址：{exc}", file=sys.stderr)
+                    return 1
+                print(f"已将订阅地址更新为：{redirect_url}")
+            else:
+                print("已保留原订阅地址。")
+        if errors:
             return 1
-
-        feed_result = next(iter(result.get("feeds", [])), {})
         title = feed_result.get("title") or args.identifier
         fetched_at = feed_result.get("last_fetched_at") or "时间未知"
         print(f"抓取成功：{title}")
         print(
-            f"最近抓取：{fetched_at}；本次文章：{feed_result.get('articles', 0)} 篇；"
+            f"最近成功：{fetched_at}；本次文章：{feed_result.get('articles', 0)} 篇；"
             f"新增：{result.get('new_articles', 0)} 篇"
         )
         for article_id in result.get("new_article_ids", []):

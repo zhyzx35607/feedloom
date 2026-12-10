@@ -115,6 +115,7 @@ main.digest-mode,main.queue-mode,main.topic-mode,main.rules-mode,main.health-mod
 @media(max-width:700px){header{align-items:flex-start;flex-direction:column}main{grid-template-columns:1fr;margin-top:15px;padding:0 12px}.sidebar{padding:12px}.feed-list{display:flex;overflow-x:auto}.feed{flex:0 0 auto;max-width:190px}.tools{flex-wrap:wrap}.tools input{flex-basis:100%}}
 .digest-group{display:grid;gap:12px;margin-bottom:22px}.digest-group h2{font-size:19px;margin:0}.digest-group .article h3{font-size:18px;line-height:1.4;margin:0 0 6px}.digest-filter{display:flex;gap:7px;align-items:center;font-size:14px;color:#405158}.digest-status{margin:0 0 16px;color:var(--muted);font-size:14px}.digest-warning{color:#805920}.digest-controls{margin-bottom:12px}
 .health-list{display:grid;gap:12px}.health-row{padding:17px 19px}.health-row h2{font-size:17px;margin:0 0 6px;overflow-wrap:anywhere}.health-meta{color:var(--muted);font-size:13px;margin:0 0 9px}.health-badges{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 8px}.health-badge{display:inline-block;border-radius:999px;padding:3px 9px;background:var(--pale);color:var(--green);font-size:12px}.health-badge.failure,.health-badge.stale{background:#fff0d8;color:#805920}.health-error{margin:0;color:#805920;white-space:pre-wrap;overflow-wrap:anywhere}.health-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.health-result{padding:17px;margin:0 0 14px}.health-result h2{font-size:17px;margin:0 0 8px}.health-result p{margin:5px 0}.health-result .error{color:#805920}.health-result-articles{display:grid;gap:8px;margin-top:10px}.health-result-article{padding:10px;border:1px solid var(--line);border-radius:8px}.health-result-article a{color:var(--green)}
+.health-filter{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px}.health-filter select{border:1px solid var(--line);border-radius:8px;padding:9px 11px;background:#fff;color:var(--ink);font:inherit}.health-candidate{margin:0;color:#405158;font-size:13px;overflow-wrap:anywhere}.health-candidate button{margin:8px 0 0}
 .epub-panel{padding:16px;margin:0 0 14px}.epub-panel h2{font-size:17px;margin:0 0 5px}.epub-panel p{margin:0 0 10px;color:var(--muted);font-size:13px}.epub-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.epub-tools input{flex:1;min-width:190px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit}.epub-count{font-size:13px;color:var(--muted)}.epub-selected{display:grid;gap:6px;margin:12px 0 0;padding:0;list-style:none}.epub-selected li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:13px}.epub-selected .epub-item-title{flex:1;min-width:0;overflow-wrap:anywhere}.epub-selected small{display:block;color:var(--muted)}.epub-selected button{padding:5px 8px;font-size:12px}.epub-status{display:block;margin:0 0 8px;color:var(--muted);font-size:12px}.epub-select{display:flex;align-items:center;gap:7px;color:var(--green);font-size:13px;margin-bottom:7px}.epub-select input{width:17px;height:17px;accent-color:var(--green)}.epub-select:has(input:disabled){color:var(--muted)}
 </style>
 </head>
@@ -122,7 +123,7 @@ main.digest-mode,main.queue-mode,main.topic-mode,main.rules-mode,main.health-mod
 <header><div><h1>Feedloom 阅读简报</h1><p>把订阅源里的新文章整理到一处</p></div><div class="actions"><input id="opmlFile" type="file" accept=".opml,.xml,text/xml,application/xml" hidden><button class="secondary" id="opmlImportBtn" type="button">导入 OPML</button><label class="opml-export-group">导出范围<select id="opmlExportGroup" aria-label="选择 OPML 导出分组"><option value="">全部订阅</option></select></label><a class="download" id="opmlExportLink" href="/subscriptions.opml" download="feedloom-subscriptions.opml">导出 OPML</a><button class="secondary" id="digestGenerateBtn">生成每日摘要</button><button id="refreshBtn">更新订阅源</button></div></header>
 <main class="digest-mode">
 <aside class="sidebar" hidden><h2>订阅源</h2><div class="feed-list" id="feeds"><div class="feed">正在加载…</div></div></aside>
-<section class="content"><section class="panel opml-panel" id="opmlPanel" hidden><h2>导入 OPML 订阅</h2><p class="notice" id="opmlSummary"></p><div class="opml-list" id="opmlList"></div><div class="opml-actions"><button id="opmlConfirm" type="button">确认导入所选订阅</button><button class="secondary" id="opmlCancel" type="button">取消</button></div></section><nav class="navigation" aria-label="阅读导航"><button class="active" id="digestTab" type="button">每日摘要</button><button class="secondary" id="articlesTab" type="button">订阅文章</button><button class="secondary" id="queueTab" type="button">稍后阅读</button><button class="secondary" id="highlightsTab" type="button">摘录</button><button class="secondary" id="topicsTab" type="button">专题简报</button><button class="secondary" id="rulesTab" type="button">自动分类</button><button class="secondary" id="healthTab" type="button">订阅源状态</button></nav><p class="notice" id="notice" aria-live="polite"></p><section id="healthView" hidden><div class="tools"><p class="notice">查看每个订阅源的最近抓取时间、收录文章数和错误原因。失败的来源可以单独重试。</p><button class="secondary" id="healthReload" type="button">刷新状态</button></div><div class="health-list" id="healthFeeds"></div><section class="panel health-result" id="healthResult" hidden><h2>本次抓取结果</h2><p id="healthResultSummary"></p><div id="healthResultError"></div><div class="health-result-articles" id="healthResultArticles"></div><div class="health-result-actions"><button class="secondary" id="healthResultOpen" type="button" hidden>在订阅文章中查看</button></div></section></section><section id="digestView">
+<section class="content"><section class="panel opml-panel" id="opmlPanel" hidden><h2>导入 OPML 订阅</h2><p class="notice" id="opmlSummary"></p><div class="opml-list" id="opmlList"></div><div class="opml-actions"><button id="opmlConfirm" type="button">确认导入所选订阅</button><button class="secondary" id="opmlCancel" type="button">取消</button></div></section><nav class="navigation" aria-label="阅读导航"><button class="active" id="digestTab" type="button">每日摘要</button><button class="secondary" id="articlesTab" type="button">订阅文章</button><button class="secondary" id="queueTab" type="button">稍后阅读</button><button class="secondary" id="highlightsTab" type="button">摘录</button><button class="secondary" id="topicsTab" type="button">专题简报</button><button class="secondary" id="rulesTab" type="button">自动分类</button><button class="secondary" id="healthTab" type="button">订阅源状态</button></nav><p class="notice" id="notice" aria-live="polite"></p><section id="healthView" hidden><div class="tools"><label class="health-filter">筛选<select id="healthFilter"><option value="all">全部订阅源</option><option value="anomalies">仅显示异常订阅</option></select></label><button class="secondary" id="healthReload" type="button">刷新状态</button></div><p class="notice">查看最近成功时间、连续失败次数和错误原因。失败的来源可以单独重试，跳转后的地址需确认后更新。</p><div class="health-list" id="healthFeeds"></div><section class="panel health-result" id="healthResult" hidden><h2>本次抓取结果</h2><p id="healthResultSummary"></p><div id="healthResultError"></div><div class="health-result-articles" id="healthResultArticles"></div><div class="health-result-actions"><button class="secondary" id="healthResultOpen" type="button" hidden>在订阅文章中查看</button></div></section></section><section id="digestView">
 <div class="tools digest-controls">
 <label class="digest-filter">日期<select id="digestDate" aria-label="按日期筛选每日摘要"><option value="">今天</option></select></label>
 <label class="digest-filter">订阅源<select id="digestFeed" aria-label="按订阅源筛选每日摘要"><option value="">全部订阅源</option></select></label>
@@ -256,7 +257,7 @@ async function loadFeeds(){const data=await api('/api/feeds');
  for(const feed of data.feeds)digestFeed.add(new Option(feed.title||feed.url,feed.id));
  digestFeed.value=[...digestFeed.options].some(option=>option.value===digestSource)?digestSource:'';
 feedsNode.replaceChildren();const all=document.createElement('div');all.className='feed'+(!selectedFeed?' active':'');all.textContent='全部文章';all.onclick=()=>{selectedFeed='';loadFeeds();loadArticles()};feedsNode.append(all);const ruleFeed=document.querySelector('#ruleFeed'),selectedRuleFeed=ruleFeed.value;ruleFeed.replaceChildren(new Option('所有订阅来源',''));for(const feed of data.feeds){const item=document.createElement('div');item.className='feed'+(selectedFeed===feed.id?' active':'');item.textContent=feed.title||feed.url;const count=document.createElement('small');count.textContent=(feed.category?feed.category+' · ':'')+feed.url;item.append(count);item.onclick=()=>{selectedFeed=feed.id;loadFeeds();loadArticles()};feedsNode.append(item);ruleFeed.add(new Option(feed.title||feed.url,feed.id))}if(selectedRuleFeed&&!data.feeds.some(feed=>feed.id===selectedRuleFeed))ruleFeed.add(new Option('订阅源已删除',selectedRuleFeed));ruleFeed.value=[...ruleFeed.options].some(option=>option.value===selectedRuleFeed)?selectedRuleFeed:''}
-function displayTime(value){if(!value)return '尚未抓取';const parsed=new Date(value);return Number.isNaN(parsed.getTime())?value:parsed.toLocaleString('zh-CN')}
+function displayTime(value,missingLabel='尚未抓取'){if(!value)return missingLabel;const parsed=new Date(value);return Number.isNaN(parsed.getTime())?value:parsed.toLocaleString('zh-CN')}
 function healthStatusBadges(feed){
  const badges=[];
  if(feed.status==='failure')badges.push(['抓取失败','failure']);
@@ -265,27 +266,40 @@ function healthStatusBadges(feed){
  else badges.push(['成功','success']);
  if(feed.retry_pending)badges.push(['待重试','pending']);
  if(feed.is_stale&&feed.status!=='stale')badges.push(['长期未更新','stale']);
+ if(feed.redirect_candidate_url)badges.push(['发现新地址','pending']);
  return badges;
 }
 async function loadFeedHealth(){
  try{
-  const data=await api('/api/feed-health');healthFeedsNode.replaceChildren();
-  if(!data.feeds.length){const empty=document.createElement('div');empty.className='panel empty';empty.textContent='还没有订阅源。导入 OPML 后即可查看抓取状态。';healthFeedsNode.append(empty);return}
+  const anomaliesOnly=document.querySelector('#healthFilter').value==='anomalies';
+  const data=await api('/api/feed-health'+(anomaliesOnly?'?anomalies=1':''));healthFeedsNode.replaceChildren();
+  if(!data.feeds.length){const empty=document.createElement('div');empty.className='panel empty';empty.textContent=anomaliesOnly?'没有异常订阅源。':'还没有订阅源。导入 OPML 后即可查看抓取状态。';healthFeedsNode.append(empty);return}
   for(const feed of data.feeds){
    const row=document.createElement('article');row.className='panel health-row';
    const title=document.createElement('h2');title.textContent=feed.title||feed.url;
    const url=document.createElement('div');url.className='health-meta';url.textContent=feed.url;
    const badges=document.createElement('div');badges.className='health-badges';
    for(const [label,style] of healthStatusBadges(feed)){const status=document.createElement('span');status.className='health-badge '+style;status.textContent=label;badges.append(status)}
-   const meta=document.createElement('div');meta.className='health-meta';meta.textContent=`最近抓取：${displayTime(feed.last_fetched_at)} · 已收录 ${feed.article_count||0} 篇文章`;
+   const meta=document.createElement('div');meta.className='health-meta';meta.textContent=`最近成功：${displayTime(feed.last_success_at,'从未成功')} · 最近尝试：${displayTime(feed.last_fetched_at)} · 连续失败：${feed.consecutive_failures||0} 次 · 已收录 ${feed.article_count||0} 篇文章`;
    row.append(title,url,badges,meta);
    if(feed.error_summary){const error=document.createElement('p');error.className='health-error';error.textContent='最近错误：'+feed.error_summary;row.append(error)}
-   const retry=document.createElement('button');retry.type='button';retry.dataset.feedId=feed.id;retry.textContent='立即重试';row.append(retry);healthFeedsNode.append(row);
+   const actions=document.createElement('div');actions.className='health-actions';
+   if(feed.redirect_candidate_url){const candidate=document.createElement('div');candidate.className='health-candidate';const candidateUrl=document.createElement('div');candidateUrl.textContent='跳转后的候选地址：'+feed.redirect_candidate_url;candidate.append(candidateUrl);const update=document.createElement('button');update.type='button';update.className='secondary';update.dataset.redirectFeedId=feed.id;update.dataset.candidateUrl=feed.redirect_candidate_url;update.textContent='确认并更新地址';candidate.append(update);actions.append(candidate)}
+   const retry=document.createElement('button');retry.type='button';retry.dataset.retryFeedId=feed.id;retry.textContent='立即重试';actions.append(retry);row.append(actions);healthFeedsNode.append(row);
   }
  }catch(error){say('无法读取订阅源状态：'+error.message)}
 }
+async function confirmFeedUrl(button){
+ const feedId=button.dataset.redirectFeedId,candidateUrl=button.dataset.candidateUrl;
+ if(!window.confirm(`确认将订阅地址更新为以下地址吗？\n${candidateUrl}`))return;
+ button.disabled=true;
+ try{
+  await api('/api/feeds/'+encodeURIComponent(feedId)+'/url',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:candidateUrl})});
+  say('订阅地址已更新。');await loadFeedHealth();await loadFeeds();
+ }catch(error){say('更新订阅地址失败：'+error.message)}finally{button.disabled=false}
+}
 async function retryFeed(button){
- const feedId=button.dataset.feedId;button.disabled=true;say('正在重试该订阅源…');
+ const feedId=button.dataset.retryFeedId;button.disabled=true;say('正在重试该订阅源…');
  try{
   const response=await api('/api/feeds/'+encodeURIComponent(feedId)+'/retry',{method:'POST'});
   const result=response.result,feed=response.feed,errors=result.errors||[],articles=response.articles||[];
@@ -530,7 +544,8 @@ document.addEventListener('click',async event=>{const button=event.target.closes
 queueArticlesNode.addEventListener('click',async event=>{const mergeButton=event.target.closest('button[data-action="merge-duplicates"]');if(mergeButton){await mergeDuplicateArticle(mergeButton);return}const button=event.target.closest('button[data-action]');if(!button)return;button.disabled=true;try{const action=button.dataset.action;const url=action==='read'?'/api/queue/read':'/api/queue?article_id='+encodeURIComponent(button.dataset.articleId);await api(url,{method:action==='read'?'POST':'DELETE',...(action==='read'?{headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:button.dataset.articleId})}:{})});say(action==='read'?'文章已标记为已读。':'文章已移出稍后阅读。');await loadQueue()}catch(error){say(error.message)}finally{button.disabled=false}});
 searchNode.addEventListener('input',()=>{clearTimeout(window.searchTimer);window.searchTimer=setTimeout(loadArticles,180)});document.querySelector('#clearBtn').onclick=()=>{selectedFeed='';searchNode.value='';document.querySelector('#tagFilter').value='';document.querySelector('#articleDateFilter').value='';loadFeeds();loadArticles()};
 document.querySelector('#digestTab').onclick=()=>showView('digest');document.querySelector('#articlesTab').onclick=()=>showView('articles');document.querySelector('#queueTab').onclick=()=>showView('queue');document.querySelector('#highlightsTab').onclick=()=>showView('highlights');document.querySelector('#topicsTab').onclick=()=>showView('topics');document.querySelector('#healthTab').onclick=()=>showView('health');document.querySelector('#healthReload').onclick=loadFeedHealth;
-healthFeedsNode.addEventListener('click',event=>{const button=event.target.closest('button[data-feed-id]');if(button)retryFeed(button)});
+document.querySelector('#healthFilter').addEventListener('change',loadFeedHealth);
+healthFeedsNode.addEventListener('click',event=>{const button=event.target.closest('button[data-redirect-feed-id],button[data-retry-feed-id]');if(!button)return;if(button.hasAttribute('data-redirect-feed-id'))confirmFeedUrl(button);else retryFeed(button)});
 document.querySelector('#healthResultOpen').onclick=async event=>{const button=event.currentTarget;selectedFeed=button.dataset.feedId;selectedArticleIds=JSON.parse(button.dataset.articleIds||'[]');searchNode.value='';document.querySelector('#articleDateFilter').value='';document.querySelector('#tagFilter').value='';await loadFeeds();showView('articles',false);await loadArticles()};
 document.querySelector('#queueTopic').addEventListener('change',()=>{updateExportLink();loadQueue()});document.querySelector('#unreadOnly').addEventListener('change',()=>{updateExportLink();loadQueue()});
 updateTopicSelection();
@@ -584,7 +599,20 @@ def serve(
                 self._json(200, {"feeds": store.feeds()})
                 return
             if parsed.path == "/api/feed-health":
-                self._json(200, {"feeds": store.feed_health()})
+                feeds = store.feed_health()
+                params = parse_qs(parsed.query)
+                anomalies_only = (params.get("anomalies") or [""])[0].casefold() in {
+                    "1",
+                    "true",
+                    "yes",
+                }
+                if anomalies_only:
+                    feeds = [
+                        feed
+                        for feed in feeds
+                        if feed["status"] != "success" or feed["redirect_candidate_url"]
+                    ]
+                self._json(200, {"feeds": feeds})
                 return
             if parsed.path == "/api/tags":
                 self._json(200, {"tags": store.tags()})
@@ -757,6 +785,7 @@ def serve(
                     if (article := store.get_article(article_id)) is not None
                 ]
                 self._json(200, {"result": result, "feed": health, "articles": articles})
+                return
             if path == "/api/reading-epub":
                 payload = self._json_body()
                 article_ids = payload.get("article_ids") if payload else None
@@ -1014,6 +1043,20 @@ def serve(
 
         def do_PUT(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
             path = urlparse(self.path).path
+            if path.startswith("/api/feeds/") and path.endswith("/url"):
+                feed_id = unquote(path.removeprefix("/api/feeds/").removesuffix("/url"))
+                payload = self._json_body()
+                if not feed_id or payload is None or not isinstance(payload.get("url"), str):
+                    self._json(400, {"error": "订阅地址无效"})
+                    return
+                try:
+                    feed = store.update_feed_url(feed_id, payload["url"])
+                except ValueError as exc:
+                    status = 404 if str(exc) == "找不到该订阅源" else 400
+                    self._json(status, {"error": str(exc)})
+                else:
+                    self._json(200, {"feed": feed})
+                return
             if path.startswith("/api/highlights/"):
                 highlight_id = unquote(path.removeprefix("/api/highlights/"))
                 payload = self._json_body()
