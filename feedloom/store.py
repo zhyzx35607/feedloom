@@ -20,6 +20,7 @@ from .duplicate_articles import (
     article_sources,
     merge_sources,
 )
+from .reading_highlights import create_highlight
 from .subscription_opml import valid_feed_url
 
 
@@ -64,12 +65,14 @@ class Store:
         self._reading_queue = data.get("reading_queue", {})
         self._topic_briefings = data.get("topic_briefings", {})
         self._tag_rules = data.get("tag_rules", {})
+        self._highlights = data.get("highlights", {})
         if (
             not isinstance(self._feeds, dict)
             or not isinstance(self._articles, dict)
             or not isinstance(self._reading_queue, dict)
             or not isinstance(self._topic_briefings, dict)
             or not isinstance(self._tag_rules, dict)
+            or not isinstance(self._highlights, dict)
         ):
             raise ValueError(f"本地数据文件格式无效: {self.path}")
         for article_id, queue_item in self._reading_queue.items():
@@ -116,6 +119,7 @@ class Store:
             "reading_queue": self._reading_queue,
             "topic_briefings": self._topic_briefings,
             "tag_rules": self._tag_rules,
+            "highlights": self._highlights,
         }
         fd, name = tempfile.mkstemp(prefix=".feedloom-", suffix=".json", dir=self.path.parent)
         try:
@@ -183,6 +187,9 @@ class Store:
                 del self._articles[key]
             for article_id in removed_ids:
                 self._reading_queue.pop(article_id, None)
+                for highlight_id, highlight in list(self._highlights.items()):
+                    if highlight.get("article_id") == article_id:
+                        del self._highlights[highlight_id]
             self._save()
             return True
 
@@ -832,6 +839,102 @@ class Store:
                 "feed_title", self._feeds.get(result.get("feed_id"), {}).get("title", "")
             )
             return result
+
+    def add_highlight(
+        self,
+        article_id: str,
+        quote: str,
+        note: str = "",
+        start_offset: int | None = None,
+        end_offset: int | None = None,
+    ) -> dict:
+        """为已保存文章添加一条摘录。"""
+        with self._synchronized():
+            if article_id not in self._articles:
+                raise ValueError(f"找不到文章: {article_id}")
+            highlight = create_highlight(
+                article_id, quote, note, start_offset, end_offset
+            )
+            self._highlights[highlight["id"]] = highlight
+            self._save()
+            return self._highlight_item(highlight)
+
+    def update_highlight(self, highlight_id: str, note: str) -> dict | None:
+        """更新摘录备注，不改变所选文字和正文位置。"""
+        with self._synchronized():
+            highlight = self._highlights.get(highlight_id)
+            if highlight is None:
+                return None
+            highlight["note"] = str(note).strip()
+            highlight["updated_at"] = _now()
+            self._save()
+            return self._highlight_item(highlight)
+
+    def delete_highlight(self, highlight_id: str) -> bool:
+        """删除一条摘录。"""
+        with self._synchronized():
+            if highlight_id not in self._highlights:
+                return False
+            del self._highlights[highlight_id]
+            self._save()
+            return True
+
+    def list_highlights(
+        self,
+        query: str | None = None,
+        feed_id: str | None = None,
+        tag: str | None = None,
+    ) -> list[dict]:
+        """按关键词、订阅源和文章标签筛选摘录。"""
+        with self._synchronized():
+            needle = (query or "").casefold().strip()
+            selected_tag = (tag or "").casefold().strip()
+            found = []
+            for highlight in self._highlights.values():
+                article = self._articles.get(highlight.get("article_id"))
+                if article is None:
+                    continue
+                if feed_id:
+                    source_ids = {article.get("feed_id", "")}
+                    duplicate_sources = article.get("duplicate_sources", [])
+                    if isinstance(duplicate_sources, list):
+                        source_ids.update(
+                            source.get("feed_id", "")
+                            for source in duplicate_sources
+                            if isinstance(source, dict)
+                        )
+                    if feed_id not in source_ids:
+                        continue
+                article_tags = article.get("tags", [])
+                if not isinstance(article_tags, list):
+                    article_tags = []
+                if selected_tag and not any(
+                    str(value).casefold() == selected_tag for value in article_tags
+                ):
+                    continue
+                item = self._highlight_item(highlight)
+                if needle and not any(
+                    needle in str(item.get(field, "")).casefold()
+                    for field in ("quote", "note", "title")
+                ):
+                    continue
+                found.append(item)
+            found.sort(key=lambda item: item.get("created_at", ""), reverse=True)
+            return found
+
+    def _highlight_item(self, highlight: dict) -> dict:
+        article = self._articles.get(highlight.get("article_id"), {})
+        feed = self._feeds.get(article.get("feed_id"), {})
+        return {
+            **highlight,
+            "title": article.get("fulltext_title") or article.get("title", ""),
+            "link": article.get("link", ""),
+            "feed_id": article.get("feed_id", ""),
+            "feed_title": feed.get("title", ""),
+            "tags": list(article.get("tags", []))
+            if isinstance(article.get("tags", []), list)
+            else [],
+        }
 
     def save_fulltext(
         self, article_id: str, title: str, content_html: str, content_text: str
