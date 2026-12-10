@@ -202,6 +202,10 @@ class FulltextReadingSmokeTest(unittest.TestCase):
                     base_url + "/api/highlights?" + urlencode({"q": "继续阅读"})
                 ))["highlights"]
                 self.assertEqual([item["id"] for item in filtered], [highlight["id"]])
+                for_article = json.loads(_request(
+                    base_url + "/api/highlights?" + urlencode({"article_id": clean["id"]})
+                ))["highlights"]
+                self.assertEqual([item["id"] for item in for_article], [highlight["id"]])
 
                 failed = json.loads(_request(
                     base_url + f"/api/articles/{missing['id']}/fulltext", "POST", {}

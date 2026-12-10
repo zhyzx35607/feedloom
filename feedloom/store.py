@@ -937,13 +937,16 @@ class Store:
         query: str | None = None,
         feed_id: str | None = None,
         tag: str | None = None,
+        article_id: str | None = None,
     ) -> list[dict]:
-        """按关键词、订阅源和文章标签筛选摘录。"""
+        """按关键词、订阅源、文章标签或文章筛选摘录。"""
         with self._synchronized():
             needle = (query or "").casefold().strip()
             selected_tag = (tag or "").casefold().strip()
             found = []
             for highlight in self._highlights.values():
+                if article_id and highlight.get("article_id") != article_id:
+                    continue
                 article = self._articles.get(highlight.get("article_id"))
                 if article is None:
                     continue
