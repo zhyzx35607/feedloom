@@ -14,6 +14,7 @@ from threading import RLock, local
 from urllib.parse import quote
 from uuid import uuid4
 
+from .auto_tag_rules import RULE_FIELDS, add_tag, matches
 from .subscription_opml import valid_feed_url
 
 
@@ -57,11 +58,13 @@ class Store:
         self._articles = data.get("articles", {})
         self._reading_queue = data.get("reading_queue", {})
         self._topic_briefings = data.get("topic_briefings", {})
+        self._tag_rules = data.get("tag_rules", {})
         if (
             not isinstance(self._feeds, dict)
             or not isinstance(self._articles, dict)
             or not isinstance(self._reading_queue, dict)
             or not isinstance(self._topic_briefings, dict)
+            or not isinstance(self._tag_rules, dict)
         ):
             raise ValueError(f"本地数据文件格式无效: {self.path}")
         for feed in self._feeds.values():
@@ -98,6 +101,7 @@ class Store:
             "articles": self._articles,
             "reading_queue": self._reading_queue,
             "topic_briefings": self._topic_briefings,
+            "tag_rules": self._tag_rules,
         }
         fd, name = tempfile.mkstemp(prefix=".feedloom-", suffix=".json", dir=self.path.parent)
         try:
@@ -198,6 +202,7 @@ class Store:
         feed_id: str | None = None,
         query: str | None = None,
         limit: int = 100,
+        tag: str | None = None,
     ) -> list[dict]:
         with self._synchronized():
             feed_ids = None
@@ -205,17 +210,27 @@ class Store:
                 feed = self.get_feed(feed_id)
                 feed_ids = {feed["id"]} if feed else {feed_id}
             needle = (query or "").casefold().strip()
+            selected_tag = (tag or "").casefold().strip()
             feed_titles = {feed["id"]: feed.get("title", "") for feed in self._feeds.values()}
             found = []
             for article in self._articles.values():
                 if feed_ids is not None and article.get("feed_id") not in feed_ids:
                     continue
+                article_tags = article.get("tags", [])
+                if not isinstance(article_tags, list):
+                    article_tags = []
+                if selected_tag and not any(
+                    str(item).casefold() == selected_tag
+                    for item in article_tags
+                ):
+                    continue
                 if needle and not any(
                     needle in str(article.get(field, "")).casefold()
-                    for field in ("title", "summary", "content")
+                    for field in ("title", "summary", "content", "fulltext_text")
                 ):
                     continue
                 item = dict(article)
+                item["tags"] = article_tags
                 item.setdefault("feed_title", feed_titles.get(item.get("feed_id"), ""))
                 found.append(item)
             found.sort(
@@ -223,6 +238,20 @@ class Store:
                 reverse=True,
             )
             return found[: max(0, limit)]
+
+    def tags(self) -> list[str]:
+        """列出文章中已保存的标签。"""
+        with self._synchronized():
+            found = {}
+            for article in self._articles.values():
+                article_tags = article.get("tags", [])
+                if not isinstance(article_tags, list):
+                    continue
+                for value in article_tags:
+                    tag = str(value).strip()
+                    if tag:
+                        found.setdefault(tag.casefold(), tag)
+            return sorted(found.values(), key=str.casefold)
 
     def add_to_queue(self, article_id: str, topic: str | None = None) -> dict:
         with self._synchronized():
@@ -466,15 +495,161 @@ class Store:
                 current = self._articles.get(key, {})
                 if not current:
                     new_articles += 1
-                self._articles[key] = {
+                article = {
                     **current,
                     **entry,
                     "id": key,
                     "feed_id": feed_id,
                     "fetched_at": _now(),
                 }
+                tags = current.get("tags", [])
+                article["tags"] = list(tags) if isinstance(tags, list) else []
+                incoming_tags = entry.get("tags", [])
+                if isinstance(incoming_tags, list):
+                    for tag in incoming_tags:
+                        normalized_tag = str(tag).strip()
+                        if normalized_tag:
+                            add_tag(article, normalized_tag)
+                self._articles[key] = article
+                for rule in self._tag_rules.values():
+                    if rule.get("enabled") and matches(rule, article):
+                        add_tag(article, str(rule["tag"]))
             self._save()
             return new_articles
+
+    def tag_rules(self) -> list[dict]:
+        """列出自动标签规则。"""
+        with self._synchronized():
+            return sorted(
+                (dict(rule) for rule in self._tag_rules.values()),
+                key=lambda rule: (rule.get("created_at", ""), rule.get("name", "")),
+            )
+
+    def _normalize_tag_rule(
+        self, values: dict, existing: dict | None = None
+    ) -> dict:
+        data = {**(existing or {}), **values}
+        feed_id = str(data.get("feed_id") or "").strip()
+        if feed_id and feed_id not in self._feeds:
+            if existing and feed_id == existing.get("feed_id"):
+                # Keep the original scope so existing rules remain editable after a feed is removed.
+                pass
+            else:
+                feed_id = _feed_id(feed_id)
+                if feed_id not in self._feeds:
+                    raise ValueError("规则指定的订阅源不存在")
+
+        keyword = str(data.get("keyword") or "").strip()
+        if not feed_id and not keyword:
+            raise ValueError("规则至少需要指定订阅来源或关键词")
+        tag = str(data.get("tag") or "").strip()
+        if not tag:
+            raise ValueError("请填写要添加的标签")
+
+        fields = data.get("fields", ["title", "content"])
+        if fields is None:
+            fields = ["title", "content"]
+        if not isinstance(fields, list):
+            raise ValueError("关键词匹配范围必须是列表")
+        fields = list(dict.fromkeys(str(field) for field in fields))
+        if any(field not in RULE_FIELDS for field in fields):
+            raise ValueError("关键词匹配范围仅支持 title 和 content")
+        if keyword and not fields:
+            raise ValueError("关键词至少需要一个匹配范围")
+
+        enabled = data.get("enabled", True)
+        if not isinstance(enabled, bool):
+            raise ValueError("规则启用状态必须是布尔值")
+        name = str(data.get("name") or tag).strip()
+        now = _now()
+        return {
+            "id": str(data.get("id") or uuid4().hex[:12]),
+            "name": name,
+            "feed_id": feed_id,
+            "keyword": keyword,
+            "fields": fields,
+            "tag": tag,
+            "enabled": enabled,
+            "created_at": str(data.get("created_at") or now),
+            "updated_at": now,
+        }
+
+    def create_tag_rule(self, values: dict) -> dict:
+        """创建一条自动标签规则。"""
+        with self._synchronized():
+            if not isinstance(values, dict):
+                raise ValueError("规则内容格式无效")
+            rule_values = dict(values)
+            rule_values.pop("id", None)
+            rule_values.pop("created_at", None)
+            rule = self._normalize_tag_rule(rule_values)
+            self._tag_rules[rule["id"]] = rule
+            self._save()
+            return dict(rule)
+
+    def update_tag_rule(self, rule_id: str, values: dict) -> dict:
+        """更新自动标签规则的条件、标签或启用状态。"""
+        with self._synchronized():
+            current = self._tag_rules.get(rule_id)
+            if current is None:
+                raise ValueError("找不到自动标签规则")
+            if not isinstance(values, dict):
+                raise ValueError("规则内容格式无效")
+            rule = self._normalize_tag_rule(values, current)
+            rule["id"] = rule_id
+            rule["created_at"] = current.get("created_at", rule["created_at"])
+            self._tag_rules[rule_id] = rule
+            self._save()
+            return dict(rule)
+
+    def delete_tag_rule(self, rule_id: str) -> bool:
+        """删除自动标签规则，已添加到文章的标签保持不变。"""
+        with self._synchronized():
+            if rule_id not in self._tag_rules:
+                return False
+            del self._tag_rules[rule_id]
+            self._save()
+            return True
+
+    def preview_tag_rule(self, rule_or_id: dict | str) -> list[dict]:
+        """预览规则命中的现有文章，不抓取网页。"""
+        with self._synchronized():
+            if isinstance(rule_or_id, dict):
+                rule = self._normalize_tag_rule(rule_or_id)
+            else:
+                rule = self._tag_rules.get(rule_or_id)
+                if rule is None:
+                    raise ValueError("找不到自动标签规则")
+            feed_titles = {
+                feed["id"]: feed.get("title", "") for feed in self._feeds.values()
+            }
+            found = []
+            for article in self._articles.values():
+                if matches(rule, article):
+                    item = dict(article)
+                    tags = item.get("tags", [])
+                    item["tags"] = tags if isinstance(tags, list) else []
+                    item.setdefault("feed_title", feed_titles.get(item.get("feed_id"), ""))
+                    found.append(item)
+            found.sort(
+                key=lambda article: (article.get("published", ""), article.get("fetched_at", "")),
+                reverse=True,
+            )
+            return found
+
+    def apply_tag_rule(self, rule_id: str) -> int:
+        """将一条规则应用到已保存的文章，并返回发生变化的篇数。"""
+        with self._synchronized():
+            rule = self._tag_rules.get(rule_id)
+            if rule is None:
+                raise ValueError("找不到自动标签规则")
+            changed = sum(
+                1
+                for article in self._articles.values()
+                if matches(rule, article) and add_tag(article, str(rule["tag"]))
+            )
+            self._save()
+            return changed
 
     def get_article(self, article_id: str) -> dict | None:
         """按标识读取文章，并补上所属订阅名称。"""
