@@ -22,6 +22,7 @@ from .duplicate_articles import (
 )
 from .reading_highlights import create_highlight
 from .reading_queue import move_queue_item, normalize_queue_order, ordered_queue_ids
+from .keyword_watch import RULE_FIELDS as KEYWORD_RULE_FIELDS, matches as keyword_rule_matches
 from .subscription_opml import url_identity, valid_feed_url
 from .source_health import feed_health_rows
 
@@ -67,6 +68,7 @@ class Store:
         self._reading_queue = data.get("reading_queue", {})
         self._topic_briefings = data.get("topic_briefings", {})
         self._tag_rules = data.get("tag_rules", {})
+        self._keyword_rules = data.get("keyword_rules", {})
         self._highlights = data.get("highlights", {})
         if (
             not isinstance(self._feeds, dict)
@@ -74,6 +76,7 @@ class Store:
             or not isinstance(self._reading_queue, dict)
             or not isinstance(self._topic_briefings, dict)
             or not isinstance(self._tag_rules, dict)
+            or not isinstance(self._keyword_rules, dict)
             or not isinstance(self._highlights, dict)
         ):
             raise ValueError(f"本地数据文件格式无效: {self.path}")
@@ -126,6 +129,7 @@ class Store:
             "reading_queue": self._reading_queue,
             "topic_briefings": self._topic_briefings,
             "tag_rules": self._tag_rules,
+            "keyword_rules": self._keyword_rules,
             "highlights": self._highlights,
         }
         fd, name = tempfile.mkstemp(prefix=".feedloom-", suffix=".json", dir=self.path.parent)
@@ -764,6 +768,7 @@ class Store:
                 feed["redirect_candidate_url"] = ""
             new_articles = 0
             new_article_ids = []
+            new_keyword_watch_ids = []
             for entry in articles:
                 link = str(entry.get("link", "")).strip()
                 identity = link or str(entry.get("title", ""))
@@ -782,6 +787,18 @@ class Store:
                 article["author"] = str(
                     entry.get("author") or current.get("author") or ""
                 ).strip()
+                keyword_rule_ids = current.get("keyword_rule_ids", [])
+                article["keyword_rule_ids"] = (
+                    list(dict.fromkeys(str(rule_id) for rule_id in keyword_rule_ids))
+                    if isinstance(keyword_rule_ids, list)
+                    else []
+                )
+                keyword_rule_snapshots = current.get("keyword_rule_matches", [])
+                article["keyword_rule_matches"] = (
+                    [dict(match) for match in keyword_rule_snapshots if isinstance(match, dict)]
+                    if isinstance(keyword_rule_snapshots, list)
+                    else []
+                )
                 tags = current.get("tags", [])
                 article["tags"] = list(tags) if isinstance(tags, list) else []
                 incoming_tags = entry.get("tags", [])
@@ -808,10 +825,28 @@ class Store:
                 for rule in self._tag_rules.values():
                     if rule.get("enabled") and matches(rule, article):
                         add_tag(article, str(rule["tag"]))
+                if not current:
+                    matching_rules = [
+                        rule
+                        for rule in self._keyword_rules.values()
+                        if rule.get("active") and keyword_rule_matches(rule, article)
+                    ]
+                    article["keyword_rule_ids"] = [rule["id"] for rule in matching_rules]
+                    article["keyword_rule_matches"] = [
+                        {
+                            "id": rule["id"],
+                            "name": rule["name"],
+                            "keyword": rule["keyword"],
+                        }
+                        for rule in matching_rules
+                    ]
+                    if article["keyword_rule_ids"]:
+                        new_keyword_watch_ids.append(key)
             self._save()
             return {
                 "new_articles": new_articles,
                 "new_article_ids": new_article_ids,
+                "new_keyword_watch_ids": new_keyword_watch_ids,
                 "articles": len(articles),
                 "fetched_at": fetched_at,
             }
@@ -851,6 +886,120 @@ class Store:
                 (dict(rule) for rule in self._tag_rules.values()),
                 key=lambda rule: (rule.get("created_at", ""), rule.get("name", "")),
             )
+
+    def keyword_rules(self) -> list[dict]:
+        """列出关键词关注规则。"""
+        with self._synchronized():
+            return sorted(
+                (dict(rule) for rule in self._keyword_rules.values()),
+                key=lambda rule: (rule.get("created_at", ""), rule.get("name", "")),
+            )
+
+    def _normalize_keyword_rule(
+        self, values: dict, existing: dict | None = None
+    ) -> dict:
+        data = {**(existing or {}), **values}
+        name = str(data.get("name") or "").strip()
+        keyword = str(data.get("keyword") or "").strip()
+        if not name:
+            raise ValueError("请填写规则名称")
+        if not keyword:
+            raise ValueError("请填写关注关键词")
+        fields = data.get("fields", ["title", "summary", "content", "author"])
+        if fields is None:
+            fields = ["title", "summary", "content", "author"]
+        if not isinstance(fields, list):
+            raise ValueError("关键词匹配范围必须是列表")
+        fields = list(dict.fromkeys(str(field) for field in fields))
+        if not fields or any(field not in KEYWORD_RULE_FIELDS for field in fields):
+            raise ValueError("关键词匹配范围仅支持标题、摘要、正文和作者")
+        active = data.get("active", True)
+        if not isinstance(active, bool):
+            raise ValueError("规则启用状态必须是布尔值")
+        now = _now()
+        return {
+            "id": str(data.get("id") or uuid4().hex[:12]),
+            "name": name,
+            "keyword": keyword,
+            "fields": fields,
+            "active": active,
+            "created_at": str(data.get("created_at") or now),
+            "updated_at": now,
+        }
+
+    def create_keyword_rule(self, values: dict) -> dict:
+        """创建一条关键词关注规则。"""
+        with self._synchronized():
+            if not isinstance(values, dict):
+                raise ValueError("规则内容格式无效")
+            rule_values = dict(values)
+            rule_values.pop("id", None)
+            rule_values.pop("created_at", None)
+            rule = self._normalize_keyword_rule(rule_values)
+            self._keyword_rules[rule["id"]] = rule
+            self._save()
+            return dict(rule)
+
+    def update_keyword_rule(self, rule_id: str, values: dict) -> dict:
+        """更新关键词关注规则。"""
+        with self._synchronized():
+            current = self._keyword_rules.get(rule_id)
+            if current is None:
+                raise ValueError("找不到关键词关注规则")
+            if not isinstance(values, dict):
+                raise ValueError("规则内容格式无效")
+            rule = self._normalize_keyword_rule(values, current)
+            rule["id"] = rule_id
+            rule["created_at"] = current.get("created_at", rule["created_at"])
+            self._keyword_rules[rule_id] = rule
+            self._save()
+            return dict(rule)
+
+    def set_keyword_rule_active(self, rule_id: str, active: bool) -> dict:
+        """启用或停用规则，已有关注记录继续保留。"""
+        if not isinstance(active, bool):
+            raise ValueError("规则启用状态必须是布尔值")
+        return self.update_keyword_rule(rule_id, {"active": active})
+
+    def keyword_watch_articles(self, limit: int | None = None) -> list[dict]:
+        """列出命中关键词规则的文章，并附带命中的规则详情。"""
+        with self._synchronized():
+            feed_titles = {
+                feed["id"]: feed.get("title", "") for feed in self._feeds.values()
+            }
+            found = []
+            for article in self._articles.values():
+                rule_ids = article.get("keyword_rule_ids", [])
+                if not isinstance(rule_ids, list) or not rule_ids:
+                    continue
+                snapshots = article.get("keyword_rule_matches", [])
+                snapshots_by_id = {
+                    str(match.get("id")): match
+                    for match in snapshots
+                    if isinstance(match, dict) and match.get("id")
+                } if isinstance(snapshots, list) else {}
+                matched_rules = []
+                for rule_id in rule_ids:
+                    rule = self._keyword_rules.get(rule_id, {})
+                    snapshot = snapshots_by_id.get(str(rule_id), {})
+                    matched_rules.append(
+                        {
+                            "id": rule_id,
+                            "name": snapshot.get("name") or rule.get("name", rule_id),
+                            "keyword": snapshot.get("keyword") or rule.get("keyword", ""),
+                            "active": rule.get("active", False),
+                        }
+                    )
+                item = dict(article)
+                item["keyword_rule_ids"] = list(rule_ids)
+                item["matched_rules"] = matched_rules
+                item.setdefault("feed_title", feed_titles.get(item.get("feed_id"), ""))
+                found.append(item)
+            found.sort(
+                key=lambda article: (article.get("published", ""), article.get("fetched_at", "")),
+                reverse=True,
+            )
+            return found if limit is None else found[: max(0, limit)]
 
     def _normalize_tag_rule(
         self, values: dict, existing: dict | None = None

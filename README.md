@@ -8,6 +8,7 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、�
 - 查看订阅源健康状态、最近成功抓取时间、最近错误和连续失败次数；可筛选异常来源、单独重试，并在确认后更新 HTTP 重定向到的新地址。
 - 从 OPML 文件预览并确认批量导入 RSS/Atom 订阅，也可将现有订阅导出为 OPML，便于在阅读器之间迁移。
 - 在简洁的网页界面中按来源阅读文章，并搜索标题和正文。
+- 设置关键词关注规则；新抓取文章的标题、订阅正文摘要、已有正文或作者命中后，会自动进入关注列表，并显示命中的规则。
 - 根据文章链接和可用标题识别重复文章，在阅读列表中显示重复来源数量；可查看各订阅来源及原文链接，并将重复项归并为一条阅读记录。
 - 按订阅来源及标题或正文关键词自动添加标签，支持保存前预览、应用已有文章和按标签筛选。
 - 在文章详情中手动获取可公开访问的网页正文，在 Feedloom 内切换查看订阅原文和提取全文；成功获取的正文保存在本地，可离线阅读并手动重新获取。
@@ -153,6 +154,20 @@ uv run python -m feedloom web
 
 已保存的规则可以预览命中、应用于已有文章、编辑、启用、停用或删除。将规则应用于已有文章只使用本地已保存的内容，不会重新抓取网页。启用规则后，后续订阅刷新会为匹配的新文章添加标签；停用后不再自动添加，已存在的标签会保留。文章列表可按标签筛选，规则添加标签时也会保留文章已有标签。
 
+### 关键词关注规则
+
+如果只想集中查看某些主题、公司或作者的新文章，可在网页顶部打开「关键词关注」，再进入「关注规则」新建规则并填写名称和关键词。Feedloom 在订阅更新、文章入库时检查标题、RSS/Atom 中已有的正文摘要、已有正文和作者；命中任一启用规则的文章会自动进入「关注列表」，列表会显示命中的规则，并可直接打开文章阅读。该流程只使用抓取到的文章内容，不会为匹配规则额外访问原文网页。
+
+规则可随时编辑或停用。停用规则后，后续抓取不会再因它添加关注命中；已经进入关注列表的文章仍会保留，方便回看。命令行也可以创建、查看、编辑和停用规则，并查看关注列表：
+
+```sh
+uv run python -m feedloom keyword create "Python 发布" "Python"
+uv run python -m feedloom keyword list
+uv run python -m feedloom keyword edit <规则标识> --name "Python 更新" --keyword "Python"
+uv run python -m feedloom keyword disable <规则标识>
+uv run python -m feedloom watch
+```
+
 ### 获取文章全文
 
 打开订阅文章的「文章详情」，点击「获取全文」即可请求文章原文页面，并在 Feedloom 中阅读提取出的标题、段落和基础排版。文章详情保留原文链接，也可以在订阅原有内容与提取全文之间切换。获取成功的正文会保存到本地数据文件，应用重启或原站暂时不可用时仍可阅读；需要刷新时，可在详情中手动重新获取。
@@ -218,6 +233,11 @@ uv run python -m feedloom opml export --group "新闻 / 科技" --output 科技�
 | `opml import <文件> [--yes]` | 导入 OPML 中的订阅；已有地址会跳过 |
 | `opml export [--group 分组] [-o 文件]` | 导出全部订阅或指定分组；省略文件时输出到终端 |
 | `articles [--feed 标识] [--search 关键词]` | 浏览文章，并按订阅源或关键词筛选 |
+| `keyword create <名称> <关键词>` | 创建文章关注规则（`add` 也可使用） |
+| `keyword list` | 查看关注规则及启用状态 |
+| `keyword edit <规则标识> [--name 名称] [--keyword 关键词]` | 编辑关注规则（`--match` 也可使用） |
+| `keyword disable <规则标识>` | 停用关注规则 |
+| `watch [--limit 篇数]` | 查看已命中关注规则的文章 |
 | `epub <文章标识...> --title 标题 -o 文件` | 按给定顺序导出离线 EPUB |
 | `queue add <文章标识> [--topic 主题]` | 将文章加入稍后阅读清单 |
 | `queue list [--topic 主题] [--unread-only]` | 按主题查看清单，可仅查看未读文章 |
@@ -291,6 +311,7 @@ uv sync
 uv run python -m feedloom smoke
 uv run python -m unittest tests.test_reading_queue_smoke -v
 uv run python -m unittest tests.test_fulltext_reading_smoke -v
+uv run python -m unittest tests.test_keyword_watch_smoke -v
 uv run python -m unittest discover -s tests -v
 uv run python -m compileall -q feedloom tests
 ```

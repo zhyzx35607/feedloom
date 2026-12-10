@@ -160,6 +160,26 @@ def _parser() -> argparse.ArgumentParser:
         "--output", "-o", help="写入指定文件；省略时输出到终端"
     )
 
+    keyword = commands.add_parser("keyword", help="管理关键词关注规则")
+    keyword_commands = keyword.add_subparsers(dest="keyword_command", required=True)
+    keyword_add = keyword_commands.add_parser(
+        "create", aliases=["add"], help="新增关键词关注规则"
+    )
+    keyword_add.add_argument("name", help="规则名称，例如：Python 发布")
+    keyword_add.add_argument("keyword", help="匹配关键词，例如：Python")
+    keyword_edit = keyword_commands.add_parser("edit", help="编辑关键词关注规则")
+    keyword_edit.add_argument("rule_id", help="规则 ID，可用 keyword list 查看")
+    keyword_edit.add_argument("--name", help="新的规则名称")
+    keyword_edit.add_argument(
+        "--keyword", "--match", dest="keyword", help="新的匹配关键词"
+    )
+    keyword_disable = keyword_commands.add_parser("disable", help="停用关键词关注规则")
+    keyword_disable.add_argument("rule_id", help="规则 ID，可用 keyword list 查看")
+    keyword_commands.add_parser("list", help="查看关键词关注规则")
+
+    watch = commands.add_parser("watch", help="查看关键词命中的关注文章")
+    watch.add_argument("--limit", type=int, default=50, help="最多显示篇数（默认 50）")
+
     web = commands.add_parser(
         "web", help="启动网页阅读界面，可在文章详情获取公开网页全文"
     )
@@ -180,6 +200,76 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     store = Store(args.db)
+    if args.command == "keyword":
+        if args.keyword_command in {"create", "add"}:
+            try:
+                rule = store.create_keyword_rule({"name": args.name, "keyword": args.keyword})
+            except ValueError as exc:
+                print(f"无法新增关键词规则：{exc}", file=sys.stderr)
+                return 1
+            print(
+                f"已新增关注规则：{rule.get('name', args.name)}（匹配："
+                f"{rule.get('keyword', args.keyword)}；ID：{rule.get('id', '')}）"
+            )
+            return 0
+        if args.keyword_command == "edit":
+            values = {}
+            if args.name is not None:
+                values["name"] = args.name
+            if args.keyword is not None:
+                values["keyword"] = args.keyword
+            if not values:
+                print("请至少提供 --name 或 --keyword。", file=sys.stderr)
+                return 2
+            try:
+                rule = store.update_keyword_rule(args.rule_id, values)
+            except ValueError as exc:
+                print(f"无法编辑关键词规则：{exc}", file=sys.stderr)
+                return 1
+            if rule is None:
+                print(f"没有找到关键词规则：{args.rule_id}", file=sys.stderr)
+                return 1
+            print(f"已更新关注规则：{rule.get('name', args.rule_id)}（匹配：{rule.get('keyword', '')}）")
+            return 0
+        if args.keyword_command == "disable":
+            try:
+                store.set_keyword_rule_active(args.rule_id, False)
+            except ValueError as exc:
+                print(f"无法停用关键词规则：{exc}", file=sys.stderr)
+                return 1
+            print(f"已停用关键词规则：{args.rule_id}。此前命中的文章仍保留在关注列表。")
+            return 0
+        rules = store.keyword_rules()
+        if not rules:
+            print("还没有关键词规则。使用 `feedloom keyword create <名称> <关键词>` 新增。")
+            return 0
+        for rule in rules:
+            status = "启用" if rule.get("active", True) else "已停用"
+            print(
+                f"[{status}] [{rule.get('id', '')}] {rule.get('name', '')}"
+                f"（匹配：{rule.get('keyword', '')}）"
+            )
+        return 0
+    if args.command == "watch":
+        found = store.keyword_watch_articles(limit=args.limit)
+        if not found:
+            print("关注列表为空。新增关键词规则后，命中的新文章会自动出现在这里。")
+            return 0
+        for article in found:
+            title = article.get("title", "（无标题）")
+            link = article.get("link", "")
+            rules = article.get("matched_rules", [])
+            rule_names = ", ".join(
+                str(rule.get("name") or rule.get("keyword") or "关键词规则")
+                if isinstance(rule, dict)
+                else str(rule)
+                for rule in rules
+            )
+            print(f"[{article.get('id', '')}] {title}")
+            if rule_names:
+                print(f"  命中规则：{rule_names}")
+            print(f"  {link}\n")
+        return 0
     if args.command == "add":
         feed = store.add_feed(args.url, title=args.title)
         print(f"已添加：{feed.get('title') or args.title or args.url}（{feed.get('id')}）")
@@ -195,7 +285,12 @@ def main(argv: list[str] | None = None) -> int:
         result = refresh(store, args.url)
         feeds_count = result.get("updated", 0)
         articles_count = result.get("articles", 0)
-        print(f"更新完成：处理 {feeds_count} 个订阅源，获取 {articles_count} 篇文章。")
+        followed_count = result.get("new_keyword_watch_articles", 0)
+        followed_summary = f"新加入关注 {followed_count} 篇。" if followed_count else ""
+        print(
+            f"更新完成：处理 {feeds_count} 个订阅源，获取 {articles_count} 篇文章。"
+            f"{followed_summary}"
+        )
         for error in result.get("errors", []):
             print(f"更新失败：{error.get('url', '')} {error.get('error', error)}", file=sys.stderr)
         return 1 if result.get("errors") else 0
@@ -303,6 +398,11 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"最近成功：{fetched_at}；本次文章：{feed_result.get('articles', 0)} 篇；"
             f"新增：{result.get('new_articles', 0)} 篇"
+            + (
+                f"；新加入关注：{result.get('new_keyword_watch_articles')} 篇"
+                if result.get("new_keyword_watch_articles")
+                else ""
+            )
         )
         for article_id in result.get("new_article_ids", []):
             article = store.get_article(article_id)

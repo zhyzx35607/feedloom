@@ -145,6 +145,8 @@ def refresh(store, url: str | None = None) -> dict:
         "articles": 0,
         "new_articles": 0,
         "new_article_ids": [],
+        "new_keyword_watch_articles": 0,
+        "new_keyword_watch_article_ids": [],
         "feeds": [],
         "errors": [],
     }
@@ -179,12 +181,17 @@ def refresh(store, url: str | None = None) -> dict:
             result["articles"] += len(articles)
             result["new_articles"] += saved["new_articles"]
             result["new_article_ids"].extend(saved["new_article_ids"])
+            new_watch_ids = saved.get("new_keyword_watch_ids", [])
+            result["new_keyword_watch_articles"] += len(new_watch_ids)
+            result["new_keyword_watch_article_ids"].extend(new_watch_ids)
             feed_result = {
                 "id": feed["id"],
                 "title": title or feed["title"],
                 "articles": len(articles),
                 "new_articles": saved["new_articles"],
                 "new_article_ids": saved["new_article_ids"],
+                "new_keyword_watch_articles": len(new_watch_ids),
+                "new_keyword_watch_article_ids": new_watch_ids,
                 "last_fetched_at": saved["fetched_at"],
             }
             if final_url != feed["url"]:
