@@ -13,6 +13,7 @@ import threading
 import time
 import unittest
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from feedloom.store import Store
@@ -119,16 +120,19 @@ class OpmlTransferSmokeTests(unittest.TestCase):
                 "url": f"{rss_base}/rss/ai.xml",
                 "title": "人工智能动态",
                 "category": "每周阅读 / 科技",
+                "site_url": f"{rss_base}/sites/ai",
             },
             {
                 "url": f"{rss_base}/rss/security.xml",
                 "title": "安全动态",
-                "category": "每周阅读 / 科技",
+                "category": "每周阅读 / 科技 / 安全",
+                "site_url": f"{rss_base}/sites/security",
             },
             {
                 "url": f"{rss_base}/rss/research.atom",
                 "title": "研究论文",
                 "category": "每周阅读 / 研究",
+                "site_url": f"{rss_base}/sites/research",
             },
         ]
         expected = {feed["url"]: feed["category"] for feed in feeds}
@@ -136,11 +140,13 @@ class OpmlTransferSmokeTests(unittest.TestCase):
 <opml version="2.0"><head><title>迁移样例</title></head><body>
   <outline text="每周阅读">
     <outline text="科技">
-      <outline type="rss" text="人工智能动态" xmlUrl="{feeds[0]['url']}" />
-      <outline type="rss" text="安全动态" xmlUrl="{feeds[1]['url']}" />
+      <outline type="rss" text="人工智能动态" xmlUrl="{feeds[0]['url']}" htmlUrl="{feeds[0]['site_url']}" />
+      <outline text="安全">
+        <outline type="rss" text="安全动态" xmlUrl="{feeds[1]['url']}" htmlUrl="{feeds[1]['site_url']}" />
+      </outline>
     </outline>
     <outline text="研究">
-      <outline type="rss" text="研究论文" xmlUrl="{feeds[2]['url']}" />
+      <outline type="rss" text="研究论文" xmlUrl="{feeds[2]['url']}" htmlUrl="{feeds[2]['site_url']}" />
     </outline>
   </outline>
 </body></opml>'''
@@ -153,6 +159,7 @@ class OpmlTransferSmokeTests(unittest.TestCase):
                     feeds[0]["url"],
                     title=feeds[0]["title"],
                     category=feeds[0]["category"],
+                    site_url=feeds[0]["site_url"],
                 )
 
                 first_port = _free_port()
@@ -164,6 +171,7 @@ class OpmlTransferSmokeTests(unittest.TestCase):
                         page = response.read().decode("utf-8")
                     self.assertIn("导入 OPML", page)
                     self.assertIn("确认导入所选订阅", page)
+                    self.assertIn("导出范围", page)
                     self.assertIn("document.addEventListener('drop'", page)
                     self.assertIn("await previewOpmlFile(file)", page)
 
@@ -215,6 +223,10 @@ class OpmlTransferSmokeTests(unittest.TestCase):
                     self.assertEqual(
                         {feed["url"]: feed["category"] for feed in listed}, expected
                     )
+                    self.assertEqual(
+                        {feed["url"]: feed["site_url"] for feed in listed},
+                        {feed["url"]: feed["site_url"] for feed in feeds},
+                    )
 
                     refreshed = _json_request(f"{first_url}/api/refresh", "POST", {})
                     self.assertEqual(refreshed["updated"], 3)
@@ -226,11 +238,33 @@ class OpmlTransferSmokeTests(unittest.TestCase):
                         {article["title"] for article in articles}, {"本地抓取文章"}
                     )
 
+                    refreshed_site_urls = {
+                        feed["url"]: feed["site_url"]
+                        for feed in _json_request(f"{first_url}/api/feeds")["feeds"]
+                    }
                     with urlopen(f"{first_url}/subscriptions.opml", timeout=5) as response:
                         exported_opml = response.read().decode("utf-8")
                     exported = parse_opml(exported_opml)
                     self.assertEqual(
                         {feed["url"]: feed["category"] for feed in exported}, expected
+                    )
+                    self.assertEqual(
+                        {feed["url"]: feed["site_url"] for feed in exported},
+                        refreshed_site_urls,
+                    )
+
+                    group_query = urlencode({"group": "每周阅读 / 科技"})
+                    with urlopen(
+                        f"{first_url}/subscriptions.opml?{group_query}", timeout=5
+                    ) as response:
+                        grouped_export = parse_opml(response.read())
+                    self.assertEqual(
+                        {feed["url"] for feed in grouped_export},
+                        {feeds[0]["url"], feeds[1]["url"]},
+                    )
+                    self.assertEqual(
+                        {feed["url"]: feed["site_url"] for feed in grouped_export},
+                        {url: refreshed_site_urls[url] for url in (feeds[0]["url"], feeds[1]["url"])},
                     )
                 finally:
                     _stop_web(first_process)
@@ -258,6 +292,10 @@ class OpmlTransferSmokeTests(unittest.TestCase):
                     reimported = _json_request(f"{second_url}/api/feeds")["feeds"]
                     self.assertEqual(
                         {feed["url"]: feed["category"] for feed in reimported}, expected
+                    )
+                    self.assertEqual(
+                        {feed["url"]: feed["site_url"] for feed in reimported},
+                        refreshed_site_urls,
                     )
                 finally:
                     _stop_web(second_process)

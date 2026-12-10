@@ -8,8 +8,8 @@ from pathlib import Path
 
 from .briefing import generate_briefing
 from .feeds import refresh
+from .opml_portability import export_opml, import_selected, preview_opml
 from .reading_digest import export_digest_markdown, generate_digest
-from .subscription_opml import parse_opml, to_opml, url_identity
 from .store import Store
 
 
@@ -65,9 +65,14 @@ def _parser() -> argparse.ArgumentParser:
     export_opml.add_argument(
         "--output", "-o", help="输出文件路径；省略时输出到终端"
     )
+    export_opml.add_argument(
+        "--group", help="只导出指定分组及其下级分组（例如：科技 / 人工智能）"
+    )
 
     opml = commands.add_parser("opml", help="管理 OPML 订阅清单")
     opml_commands = opml.add_subparsers(dest="opml_command", required=True)
+    opml_preview = opml_commands.add_parser("preview", help="预览 OPML 订阅和分组映射")
+    opml_preview.add_argument("file", help="OPML 文件路径")
     opml_import = opml_commands.add_parser("import", help="预览并导入 OPML 订阅")
     opml_import.add_argument("file", help="OPML 文件路径")
     opml_import.add_argument(
@@ -77,6 +82,9 @@ def _parser() -> argparse.ArgumentParser:
     opml_export = opml_commands.add_parser("export", help="导出 OPML 订阅清单")
     opml_export.add_argument(
         "--output", "-o", help="输出文件路径；省略时输出到终端"
+    )
+    opml_export.add_argument(
+        "--group", help="只导出指定分组及其下级分组（例如：科技 / 人工智能）"
     )
 
     articles = commands.add_parser("articles", help="列出文章，可按来源和关键词筛选")
@@ -174,26 +182,31 @@ def main(argv: list[str] | None = None) -> int:
             )
         return 0
     if args.command == "import-opml" or (
-        args.command == "opml" and args.opml_command == "import"
+        args.command == "opml" and args.opml_command in {"preview", "import"}
     ):
         source = Path(args.file).expanduser()
         try:
-            parsed = parse_opml(source.read_text(encoding="utf-8-sig"))
+            parsed = preview_opml(
+                source.read_text(encoding="utf-8-sig"), store.feeds()
+            )
         except (OSError, ValueError) as exc:
             print(f"无法读取 OPML 文件：{exc}", file=sys.stderr)
             return 1
 
-        existing_urls = {url_identity(feed.get("url", "")) for feed in store.feeds()}
-        new_feeds = [feed for feed in parsed if url_identity(feed.get("url", "")) not in existing_urls]
+        new_feeds = [feed for feed in parsed if not feed["exists"]]
+        preview_only = args.command == "opml" and args.opml_command == "preview"
         print(f"OPML 包含 {len(parsed)} 个订阅源，其中 {len(new_feeds)} 个尚未添加：")
-        for feed in new_feeds:
+        for feed in (parsed if preview_only else new_feeds):
             title = feed.get("title") or feed.get("url", "")
             category = feed.get("category")
-            category_text = f"（分类：{category}）" if category else ""
-            print(f"  + {title}{category_text}\n    {feed.get('url', '')}")
+            category_text = f"分组：{category}" if category else "分组：未分类"
+            status = "已存在，导入时跳过" if feed["exists"] else "将新增"
+            print(f"  - {title}（{category_text}；{status}）\n    {feed.get('url', '')}")
         skipped = len(parsed) - len(new_feeds)
         if skipped:
             print(f"将跳过已存在的 {skipped} 个订阅源。")
+        if preview_only:
+            return 0
         if not new_feeds:
             print("没有需要导入的新订阅源。")
             return 0
@@ -209,20 +222,18 @@ def main(argv: list[str] | None = None) -> int:
             print("已取消导入。")
             return 0
 
-        for feed in new_feeds:
-            store.add_feed(
-                feed["url"],
-                title=feed.get("title"),
-                category=feed.get("category"),
-                site_url=feed.get("site_url"),
-                feed_type=feed.get("type"),
-            )
-        print(f"已导入 {len(new_feeds)} 个订阅源。")
+        try:
+            result = import_selected(store, new_feeds)
+        except ValueError as exc:
+            print(f"无法导入 OPML 订阅：{exc}", file=sys.stderr)
+            return 1
+        print(f"已导入 {result['added']} 个订阅源，跳过 {result['skipped']} 个已存在订阅。")
         return 0
     if args.command == "export-opml" or (
         args.command == "opml" and args.opml_command == "export"
     ):
-        opml = to_opml(store.feeds())
+        group = args.group
+        opml = export_opml(store, group=group)
         if args.output:
             target = Path(args.output).expanduser()
             target.parent.mkdir(parents=True, exist_ok=True)

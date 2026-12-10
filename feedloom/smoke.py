@@ -133,8 +133,8 @@ def _verify_opml_cli() -> None:
         preview = run_cli(db_path, "import-opml", str(source_path), input_text="n\n")
         for value in (
             "OPML 包含 2 个订阅源",
-            "本地 RSS 示例（分类：技术）",
-            "本地 Atom 示例（分类：研究）",
+            "本地 RSS 示例（分组：技术；将新增）",
+            "本地 Atom 示例（分组：研究；将新增）",
             "已取消导入",
         ):
             if value not in preview:
