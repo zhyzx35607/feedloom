@@ -15,6 +15,11 @@ from urllib.parse import quote
 from uuid import uuid4
 
 from .auto_tag_rules import RULE_FIELDS, add_tag, matches
+from .duplicate_articles import (
+    annotate_duplicate_articles,
+    article_sources,
+    merge_sources,
+)
 from .subscription_opml import valid_feed_url
 
 
@@ -168,16 +173,14 @@ class Store:
             if identifier not in self._feeds:
                 return False
             del self._feeds[identifier]
-            removed_ids = {
-                key
-                for key, article in self._articles.items()
-                if article.get("feed_id") == identifier
-            }
-            self._articles = {
-                key: article
-                for key, article in self._articles.items()
-                if article.get("feed_id") != identifier
-            }
+            removed_ids = set()
+            for key, article in list(self._articles.items()):
+                if article.get("feed_id") != identifier:
+                    continue
+                if article.get("duplicate_merged") and len(article_sources(article)) > 1:
+                    continue
+                removed_ids.add(key)
+                del self._articles[key]
             for article_id in removed_ids:
                 self._reading_queue.pop(article_id, None)
             self._save()
@@ -222,9 +225,29 @@ class Store:
             selected_tag = (tag or "").casefold().strip()
             feed_titles = {feed["id"]: feed.get("title", "") for feed in self._feeds.values()}
             feed_categories = {feed["id"]: feed.get("category", "") for feed in self._feeds.values()}
-            found = []
+            all_articles = []
             for article in self._articles.values():
-                if feed_ids is not None and article.get("feed_id") not in feed_ids:
+                item = dict(article)
+                item.setdefault("feed_title", feed_titles.get(item.get("feed_id"), ""))
+                item.setdefault("feed_category", feed_categories.get(item.get("feed_id"), ""))
+                queued = self._reading_queue.get(item.get("id"), {})
+                queued_read_at = queued.get("read_at", "") if isinstance(queued, dict) else ""
+                item["read_at"] = item.get("read_at") or queued_read_at
+                all_articles.append(item)
+            annotated_articles = annotate_duplicate_articles(all_articles)
+            found = []
+            for article in annotated_articles:
+                if article.get("duplicate_absorbed"):
+                    continue
+                sources = article.get("duplicate_sources", [])
+                source_feed_ids = {
+                    source.get("feed_id")
+                    for source in sources
+                    if isinstance(source, dict)
+                }
+                if feed_ids is not None and article.get("feed_id") not in feed_ids and not (
+                    article.get("duplicate_merged") and source_feed_ids & feed_ids
+                ):
                     continue
                 article_tags = article.get("tags", [])
                 if not isinstance(article_tags, list):
@@ -241,11 +264,6 @@ class Store:
                     continue
                 item = dict(article)
                 item["tags"] = article_tags
-                queued = self._reading_queue.get(article.get("id"), {})
-                queued_read_at = queued.get("read_at", "") if isinstance(queued, dict) else ""
-                item["read_at"] = article.get("read_at") or queued_read_at
-                item.setdefault("feed_title", feed_titles.get(item.get("feed_id"), ""))
-                item.setdefault("feed_category", feed_categories.get(item.get("feed_id"), ""))
                 found.append(item)
             found.sort(
                 key=lambda article: (article.get("published", ""), article.get("fetched_at", "")),
@@ -290,17 +308,32 @@ class Store:
     ) -> list[dict]:
         with self._synchronized():
             feed_titles = {feed["id"]: feed.get("title", "") for feed in self._feeds.values()}
+            all_articles = []
+            for article in self._articles.values():
+                item = dict(article)
+                item.setdefault("feed_title", feed_titles.get(item.get("feed_id"), ""))
+                queued = self._reading_queue.get(item.get("id"), {})
+                queued_read_at = queued.get("read_at", "") if isinstance(queued, dict) else ""
+                item["read_at"] = item.get("read_at") or queued_read_at
+                all_articles.append(item)
+            annotated = {
+                article.get("id"): article
+                for article in annotate_duplicate_articles(all_articles)
+            }
             found = []
             for article_id, queue_item in self._reading_queue.items():
                 article = self._articles.get(article_id)
                 if article is None or not isinstance(queue_item, dict):
+                    continue
+                annotated_article = annotated.get(article_id, article)
+                if annotated_article.get("duplicate_absorbed"):
                     continue
                 if topic is not None and queue_item.get("topic", "未分类") != topic:
                     continue
                 read_at = article.get("read_at") or queue_item.get("read_at", "")
                 if unread_only and read_at:
                     continue
-                item = dict(article)
+                item = dict(annotated_article)
                 item.setdefault("feed_title", feed_titles.get(item.get("feed_id"), ""))
                 item.update(
                     topic=queue_item.get("topic", "未分类"),
@@ -330,11 +363,107 @@ class Store:
             queue_item = self._reading_queue.get(article_id)
             queued_read_at = queue_item.get("read_at", "") if isinstance(queue_item, dict) else ""
             read_at = article.get("read_at") or queued_read_at or _now()
-            article["read_at"] = read_at
-            if isinstance(queue_item, dict):
-                queue_item["read_at"] = read_at
+            group_ids = {article_id}
+            source_ids = {article_id}
+            while True:
+                previous_state = (len(group_ids), len(source_ids))
+                for candidate in self._articles.values():
+                    candidate_id = candidate.get("id")
+                    candidate_sources = article_sources(candidate)
+                    candidate_source_ids = {
+                        str(source.get("article_id"))
+                        for source in candidate_sources
+                        if source.get("article_id")
+                    }
+                    if candidate_id in source_ids or candidate_source_ids & source_ids:
+                        if candidate_id:
+                            group_ids.add(candidate_id)
+                        source_ids.update(candidate_source_ids)
+                if (len(group_ids), len(source_ids)) == previous_state:
+                    break
+            for group_id in group_ids:
+                if not group_id:
+                    continue
+                group_article = self._articles.get(group_id)
+                if group_article is not None:
+                    group_article["read_at"] = read_at
+                group_queue_item = self._reading_queue.get(group_id)
+                if isinstance(group_queue_item, dict):
+                    group_queue_item["read_at"] = read_at
             self._save()
             return True
+
+    def merge_duplicate_articles(self, article_ids: list[str]) -> dict:
+        """Merge a detected duplicate group into its first requested article."""
+        with self._synchronized():
+            if not isinstance(article_ids, list):
+                raise ValueError("文章列表格式无效")
+            selected_ids = list(dict.fromkeys(str(item) for item in article_ids if item))
+            if not selected_ids or any(item not in self._articles for item in selected_ids):
+                raise ValueError("找不到要归并的文章")
+
+            feed_titles = {feed["id"]: feed.get("title", "") for feed in self._feeds.values()}
+            rows = []
+            for article in self._articles.values():
+                row = dict(article)
+                row.setdefault("feed_title", feed_titles.get(row.get("feed_id"), ""))
+                queued = self._reading_queue.get(row.get("id"), {})
+                queued_read_at = queued.get("read_at", "") if isinstance(queued, dict) else ""
+                row["read_at"] = row.get("read_at") or queued_read_at
+                rows.append(row)
+            annotated = annotate_duplicate_articles(rows)
+            by_id = {str(row.get("id")): row for row in annotated}
+            primary = by_id.get(selected_ids[0])
+            group_id = primary.get("duplicate_group_id") if primary else None
+            if not group_id or int(primary.get("duplicate_count", 0)) < 2:
+                raise ValueError("所选文章没有可归并的重复来源")
+            if any(by_id[item].get("duplicate_group_id") != group_id for item in selected_ids):
+                raise ValueError("请选择同一组重复文章")
+
+            group = [row for row in annotated if row.get("duplicate_group_id") == group_id]
+            canonical_id = selected_ids[0]
+            canonical = self._articles[canonical_id]
+            group_ids = [str(row.get("id")) for row in group if row.get("id")]
+            source_articles = [by_id[item] for item in group_ids]
+            sources = merge_sources(source_articles)
+            queue_entries = [
+                (item, self._reading_queue[item])
+                for item in group_ids
+                if isinstance(self._reading_queue.get(item), dict)
+            ]
+            read_timestamps = [
+                str(self._articles[item].get("read_at") or self._reading_queue.get(item, {}).get("read_at", ""))
+                for item in group_ids
+            ]
+            merged_read_at = "" if any(not value for value in read_timestamps) else max(read_timestamps)
+
+            canonical["duplicate_sources"] = sources
+            canonical["duplicate_merged"] = True
+            canonical["read_at"] = merged_read_at
+            if queue_entries:
+                preferred_queue = next(
+                    (queue for item, queue in queue_entries if item == canonical_id),
+                    min(queue_entries, key=lambda entry: entry[1].get("added_at", ""))[1],
+                )
+                self._reading_queue[canonical_id] = {
+                    "topic": preferred_queue.get("topic", "未分类"),
+                    "added_at": preferred_queue.get("added_at") or _now(),
+                    "read_at": merged_read_at,
+                }
+            for absorbed_id in group_ids:
+                if absorbed_id == canonical_id:
+                    continue
+                if absorbed_id in self._articles:
+                    self._articles[absorbed_id]["duplicate_absorbed"] = True
+                    self._articles[absorbed_id]["read_at"] = merged_read_at
+                self._reading_queue.pop(absorbed_id, None)
+
+            result = annotate_duplicate_articles([{
+                **canonical,
+                "feed_title": feed_titles.get(canonical.get("feed_id"), canonical.get("feed_title", "")),
+            }])[0]
+            self._save()
+            return result
 
     def remove_from_queue(self, article_id: str) -> bool:
         with self._synchronized():
@@ -538,6 +667,20 @@ class Store:
                         if normalized_tag:
                             add_tag(article, normalized_tag)
                 self._articles[key] = article
+                for saved_article in self._articles.values():
+                    sources = saved_article.get("duplicate_sources")
+                    if not isinstance(sources, list):
+                        continue
+                    for source in sources:
+                        if not isinstance(source, dict) or source.get("article_id") != key:
+                            continue
+                        source.update(
+                            article_id=key,
+                            feed_id=feed_id,
+                            feed_title=feed.get("title", ""),
+                            link=article.get("link", ""),
+                            title=article.get("title", ""),
+                        )
                 for rule in self._tag_rules.values():
                     if rule.get("enabled") and matches(rule, article):
                         add_tag(article, str(rule["tag"]))

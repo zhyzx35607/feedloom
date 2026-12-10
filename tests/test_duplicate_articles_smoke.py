@@ -1,0 +1,122 @@
+from __future__ import annotations
+
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+
+from feedloom.smoke import _free_port, _request, _start_web, _stop_web, _wait_for_web
+from feedloom.duplicate_articles import find_duplicate_groups
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class DuplicateArticlesSmokeTest(unittest.TestCase):
+    def test_title_matching_keeps_semantic_punctuation(self) -> None:
+        articles = [
+            {"id": "first", "feed_id": "feed-a", "title": "C# 入门"},
+            {"id": "second", "feed_id": "feed-b", "title": "C 入门"},
+        ]
+
+        self.assertEqual(find_duplicate_groups(articles), [])
+
+    def test_import_refresh_list_merge_and_reopen_sources(self) -> None:
+        class SourceHandler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
+                if self.path.endswith(".xml"):
+                    source_name = "甲来源" if self.path == "/first.xml" else "乙来源"
+                    suffix = "first" if self.path == "/first.xml" else "second"
+                    document = (
+                        "<?xml version='1.0'?><rss version='2.0'><channel>"
+                        f"<title>{source_name}</title><link>http://127.0.0.1:{self.server.server_port}</link>"
+                        "<item><title>本地重复文章标题</title>"
+                        f"<link>http://127.0.0.1:{self.server.server_port}/article-{suffix}</link>"
+                        "<description>来自本地订阅的文章</description>"
+                        "<pubDate>Tue, 08 Dec 2026 09:00:00 GMT</pubDate>"
+                        "</item></channel></rss>"
+                    )
+                    content_type = "application/rss+xml; charset=utf-8"
+                else:
+                    document = f"<html><body>原文 {self.path}</body></html>"
+                    content_type = "text/html; charset=utf-8"
+                body = document.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_args: object) -> None:
+                pass
+
+        source_server = ThreadingHTTPServer(("127.0.0.1", 0), SourceHandler)
+        source_thread = threading.Thread(target=source_server.serve_forever, daemon=True)
+        source_thread.start()
+        source = f"http://127.0.0.1:{source_server.server_port}"
+        web_process: subprocess.Popen | None = None
+        try:
+            with tempfile.TemporaryDirectory(prefix=".feedloom-duplicates-", dir=ROOT) as directory:
+                database = Path(directory) / "feedloom.json"
+                base = f"http://127.0.0.1:{_free_port()}"
+                web_process = _start_web(database, int(base.rsplit(":", 1)[1]))
+                try:
+                    _wait_for_web(web_process, base)
+
+                    def api(path: str, method: str = "GET", payload: dict | None = None) -> dict:
+                        return json.loads(_request(base + path, method, payload))
+
+                    opml = (
+                        '<opml version="2.0"><body>'
+                        f'<outline type="rss" text="甲来源" xmlUrl="{source}/first.xml" />'
+                        f'<outline type="rss" text="乙来源" xmlUrl="{source}/second.xml" />'
+                        "</body></opml>"
+                    )
+                    preview = api("/api/opml/preview", "POST", {"xml": opml})
+                    self.assertEqual(len(preview["feeds"]), 2)
+                    self.assertEqual(api("/api/opml/import", "POST", {"feeds": preview["feeds"]})["added"], 2)
+                    refreshed = api("/api/refresh", "POST", {})
+                    self.assertEqual((refreshed["updated"], refreshed["new_articles"], refreshed["errors"]),
+                                     (2, 2, []))
+
+                    page = _request(base).decode("utf-8")
+                    self.assertIn("duplicate_count", page)
+                    articles = api("/api/articles")["articles"]
+                    self.assertEqual(len(articles), 2)
+                    self.assertTrue(all(article["duplicate_count"] == 2 for article in articles))
+                    self.assertEqual(len({article["duplicate_group_id"] for article in articles}), 1)
+                    article_ids = [article["id"] for article in articles]
+                    for article_id in article_ids:
+                        api("/api/queue", "POST", {"article_id": article_id, "topic": "稍后阅读"})
+                    api("/api/queue/read", "POST", {"article_id": article_ids[0]})
+
+                    merged = api("/api/articles/merge", "POST", {"article_ids": article_ids})["article"]
+                    self.assertEqual(len(merged["duplicate_sources"]), 2)
+                    self.assertEqual({item["link"] for item in merged["duplicate_sources"]}, {
+                        source + "/article-first", source + "/article-second",
+                    })
+                    queue = api("/api/queue?unread=1")["articles"]
+                    self.assertEqual(len(queue), 1)
+                    self.assertEqual(queue[0]["id"], merged["id"])
+                    self.assertFalse(queue[0]["read_at"])
+
+                    listing = api("/api/articles")["articles"]
+                    self.assertEqual(len(listing), 1)
+                    self.assertEqual(listing[0]["duplicate_count"], 2)
+                    for item in listing[0]["duplicate_sources"]:
+                        original = _request(item["link"]).decode("utf-8")
+                        self.assertIn("原文", original)
+                finally:
+                    _stop_web(web_process)
+        finally:
+            source_server.shutdown()
+            source_server.server_close()
+            source_thread.join(timeout=2)
+
+
+if __name__ == "__main__":
+    unittest.main()
