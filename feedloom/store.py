@@ -70,6 +70,7 @@ class Store:
         self._tag_rules = data.get("tag_rules", {})
         self._keyword_rules = data.get("keyword_rules", {})
         self._highlights = data.get("highlights", {})
+        self._bilingual_readings = data.get("bilingual_readings", {})
         if (
             not isinstance(self._feeds, dict)
             or not isinstance(self._articles, dict)
@@ -78,6 +79,7 @@ class Store:
             or not isinstance(self._tag_rules, dict)
             or not isinstance(self._keyword_rules, dict)
             or not isinstance(self._highlights, dict)
+            or not isinstance(self._bilingual_readings, dict)
         ):
             raise ValueError(f"本地数据文件格式无效: {self.path}")
         for article_id, queue_item in self._reading_queue.items():
@@ -131,6 +133,7 @@ class Store:
             "tag_rules": self._tag_rules,
             "keyword_rules": self._keyword_rules,
             "highlights": self._highlights,
+            "bilingual_readings": self._bilingual_readings,
         }
         fd, name = tempfile.mkstemp(prefix=".feedloom-", suffix=".json", dir=self.path.parent)
         try:
@@ -215,6 +218,7 @@ class Store:
                 del self._articles[key]
             for article_id in removed_ids:
                 self._reading_queue.pop(article_id, None)
+                self._bilingual_readings.pop(article_id, None)
                 for highlight_id, highlight in list(self._highlights.items()):
                     if highlight.get("article_id") == article_id:
                         del self._highlights[highlight_id]
@@ -1265,6 +1269,40 @@ class Store:
                 "feed_title", self._feeds.get(result.get("feed_id"), {}).get("title", "")
             )
             return result
+
+    def get_bilingual_reading(self, article_id: str) -> dict | None:
+        """读取文章已保存的双语阅读稿。"""
+        with self._synchronized():
+            reading = self._bilingual_readings.get(article_id)
+            return dict(reading) if isinstance(reading, dict) else None
+
+    def save_bilingual_reading(
+        self, article_id: str, paragraphs: list[dict], model: str
+    ) -> dict:
+        """保存文章的原文与译文段落，供后续阅读复用。"""
+        with self._synchronized():
+            if article_id not in self._articles:
+                raise ValueError(f"找不到文章: {article_id}")
+            if not isinstance(paragraphs, list) or not paragraphs:
+                raise ValueError("双语稿至少需要一个段落")
+            pairs = []
+            for item in paragraphs:
+                if not isinstance(item, dict):
+                    raise ValueError("双语段落格式无效")
+                original = str(item.get("original", "")).strip()
+                translation = str(item.get("translation", "")).strip()
+                if not original or not translation:
+                    raise ValueError("双语段落必须同时包含原文和译文")
+                pairs.append({"original": original, "translation": translation})
+            reading = {
+                "article_id": article_id,
+                "paragraphs": pairs,
+                "model": str(model or "").strip(),
+                "created_at": _now(),
+            }
+            self._bilingual_readings[article_id] = reading
+            self._save()
+            return dict(reading)
 
 
 def _markdown_text(value: str) -> str:

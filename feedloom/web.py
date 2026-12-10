@@ -105,6 +105,7 @@ aside,.panel{background:#fff;border:1px solid var(--line);border-radius:12px}.si
 .duplicate-badge{display:inline-block;margin:0 0 9px;padding:3px 9px;border-radius:999px;background:#fff0d8;color:#805920;font-size:12px}.duplicate-sources{display:grid;gap:7px;margin:10px 0}.duplicate-source{font-size:13px;color:#405158}.duplicate-source a{color:var(--green);margin-left:5px}.duplicate-merge{margin-top:9px}
 .brief{display:none;margin-top:20px;padding:18px}.brief h2{font-size:17px;margin:0 0 12px}.brief .article h3{font-size:16px;margin:0 0 7px}.brief pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;margin:10px 0 0;color:#29383e}.brief details{margin-top:12px}.brief .download{margin-top:14px}
 .queue-action,.queue-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.queue-topic{width:min(230px,100%);flex:1}.queue-action button,.queue-actions button,.detail-link{padding:7px 10px;font-size:13px}.queue-position{font-size:12px;color:var(--muted)}.queue-position-input{width:70px;min-width:70px!important;padding:7px!important}.queue-reader{padding:18px;margin-bottom:14px}.queue-reader h2{font-size:19px;margin:0 0 8px}.queue-reader-status{color:var(--muted);font-size:13px;margin:0 0 8px}.article-detail{margin-top:11px;border-top:1px solid var(--line);padding-top:10px}.article-detail summary{color:var(--green);cursor:pointer;font-size:14px}.article-detail .summary{margin-top:9px}.article-detail .full-content{margin-top:9px;color:#39494f;white-space:pre-wrap;overflow-wrap:anywhere}.fulltext-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.fulltext-status{color:var(--muted);font-size:13px;margin:8px 0 0}.fulltext-pane h3{font-size:17px;line-height:1.45;margin:12px 0 8px}.fulltext-body{color:#39494f;overflow-wrap:anywhere}.fulltext-body p{margin:0 0 12px;white-space:pre-wrap}.fulltext-body pre{overflow:auto;padding:12px;background:#f4f7f5;border-radius:8px}.fulltext-body blockquote{margin:12px 0;padding-left:14px;border-left:3px solid var(--line);color:#53636a}.fulltext-body a{color:var(--green)}.topic-label{display:inline-block;margin:0 8px 7px 0;padding:2px 8px;border-radius:999px;background:var(--pale);color:var(--green);font-size:12px}.queue-status{color:var(--muted);font-size:13px}.queue-filter{display:flex;align-items:center;gap:7px;color:#405158;font-size:14px}.queue-filter input{width:auto;flex:none}
+.bilingual-reader{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.bilingual-reader h4{font-size:15px;margin:0 0 10px}.bilingual-paragraph{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:11px 0;border-bottom:1px solid #edf1f1}.bilingual-paragraph p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.bilingual-paragraph .translation{color:#405158}.bilingual-meta{font-size:12px;color:var(--muted);margin:0 0 8px}@media(max-width:650px){.bilingual-paragraph{grid-template-columns:1fr;gap:5px}}
 .opml-panel{padding:16px;margin:0 0 14px}.opml-panel h2{font-size:17px;margin:0 0 8px}.opml-list{display:grid;gap:7px;max-height:300px;overflow:auto;margin:12px 0}.opml-item{display:flex;gap:9px;align-items:flex-start;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:13px;overflow-wrap:anywhere}.opml-item input{margin-top:4px}.opml-item small{display:block;color:var(--muted)}.opml-actions{display:flex;gap:8px;flex-wrap:wrap}
 body.opml-dragging{outline:3px dashed var(--green);outline-offset:-8px}
 .selection-toolbar,.topic-editor,.topic-row-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.selection-toolbar{margin:12px 0;padding:13px;background:#fff;border:1px solid var(--line);border-radius:10px}.selection-toolbar input[type=text]{flex:1;min-width:180px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit}.brief-select{display:flex;align-items:center;gap:7px;color:var(--green);font-size:13px;margin-bottom:8px}.brief-select input{width:17px;height:17px;accent-color:var(--green)}.topic-view{display:grid;gap:16px}.topic-editor,.topic-list,.topic-preview{padding:17px}.topic-editor h2,.topic-preview h2{font-size:17px;margin:0 0 10px}.topic-editor p{margin:0;color:var(--muted);font-size:13px}.topic-editor input{flex:1;min-width:180px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit}.topic-list{display:grid;gap:10px}.topic-row{padding:12px 0;border-bottom:1px solid var(--line)}.topic-row:last-child{border-bottom:0;padding-bottom:0}.topic-row h3{margin:0 0 3px;font-size:16px}.topic-row small{color:var(--muted)}.topic-row-actions{margin-top:8px}.topic-preview .article{margin-top:10px}.topic-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;padding:12px;background:#f7faf8;border-radius:8px}.topic-preview .download{margin-top:10px}
@@ -330,9 +331,40 @@ function makeFulltextReader(article,queueItems=[],onQueueNavigate=null,finished=
  const fulltextTitle=document.createElement('h3');
  const fulltextBody=document.createElement('div');fulltextBody.className='fulltext-body';
  fulltextPane.append(fulltextTitle,fulltextBody);
- function displayFulltext(value){fulltextTitle.textContent=value.fulltext_title||value.title||'（无标题）';fulltextBody.innerHTML=value.fulltext_html||'';originalPane.hidden=true;fulltextPane.hidden=false;status.textContent='全文已保存在本地，可离线阅读。'}
+ const bilingualControls=document.createElement('div');bilingualControls.className='fulltext-controls';
+ const generateBilingualButton=document.createElement('button');generateBilingualButton.type='button';generateBilingualButton.className='secondary';generateBilingualButton.textContent='生成并保存双语稿';
+ const openBilingualButton=document.createElement('button');openBilingualButton.type='button';openBilingualButton.className='secondary';openBilingualButton.textContent='打开已保存双语稿';
+ const bilingualPane=document.createElement('section');bilingualPane.className='bilingual-reader';bilingualPane.hidden=true;
+ function renderBilingualReading(reading){
+  bilingualPane.replaceChildren();
+  const heading=document.createElement('h4');heading.textContent='双语阅读稿';bilingualPane.append(heading);
+  const metadata=document.createElement('p');metadata.className='bilingual-meta';metadata.textContent=reading.created_at?'已保存 · '+reading.created_at:'已保存';bilingualPane.append(metadata);
+  for(const paragraph of reading.paragraphs||[]){
+   const row=document.createElement('div');row.className='bilingual-paragraph';
+   const original=document.createElement('div'),originalLabel=document.createElement('p'),originalText=document.createElement('p');
+   originalLabel.className='bilingual-meta';originalLabel.textContent='原文';originalText.textContent=paragraph.original||'';original.append(originalLabel,originalText);
+   const translation=document.createElement('div'),translationLabel=document.createElement('p'),translationText=document.createElement('p');
+   translationLabel.className='bilingual-meta';translationLabel.textContent='中文译文';translationText.className='translation';translationText.textContent=paragraph.translation||'';translation.append(translationLabel,translationText);
+   row.append(original,translation);bilingualPane.append(row);
+  }
+  fulltextPane.hidden=true;originalPane.hidden=true;bilingualPane.hidden=false;
+ }
+ async function openSavedBilingualReading(){
+  openBilingualButton.disabled=true;status.textContent='正在读取已保存的双语稿…';
+  try{const result=await api('/api/articles/'+encodeURIComponent(article.id)+'/bilingual-reading');if(result.reading){renderBilingualReading(result.reading);status.textContent='已打开本地保存的双语稿。'}else{status.textContent=result.message||'这篇文章还没有保存的双语稿，请先生成。'}}
+  catch(error){status.textContent=error.message}
+  finally{openBilingualButton.disabled=false}
+ }
+ openBilingualButton.onclick=openSavedBilingualReading;
+ generateBilingualButton.onclick=async()=>{
+  generateBilingualButton.disabled=true;generateBilingualButton.textContent='正在生成…';status.textContent='正在生成并保存双语稿…';
+  try{const result=await api('/api/articles/'+encodeURIComponent(article.id)+'/bilingual-reading',{method:'POST'});if(result.reading){renderBilingualReading(result.reading)}status.textContent=result.message||'双语稿已生成并保存。'}
+  catch(error){status.textContent=error.message}
+  finally{generateBilingualButton.disabled=false;generateBilingualButton.textContent='生成并保存双语稿'}
+ };
+ function displayFulltext(value){fulltextTitle.textContent=value.fulltext_title||value.title||'（无标题）';fulltextBody.innerHTML=value.fulltext_html||'';originalPane.hidden=true;fulltextPane.hidden=false;bilingualPane.hidden=true;status.textContent='全文已保存在本地，可离线阅读。'}
  if(article.fulltext_fetched_at)displayFulltext(article);
- originalButton.onclick=()=>{originalPane.hidden=false;fulltextPane.hidden=true;status.textContent=''};
+ originalButton.onclick=()=>{originalPane.hidden=false;fulltextPane.hidden=true;bilingualPane.hidden=true;status.textContent=''};
  fulltextButton.onclick=()=>{if(article.fulltext_fetched_at)displayFulltext(article);else status.textContent='请先获取全文。'};
  fetchButton.onclick=async()=>{
   fetchButton.disabled=true;fetchButton.textContent='正在获取…';status.textContent='正在读取公开网页正文…';
@@ -342,8 +374,9 @@ function makeFulltextReader(article,queueItems=[],onQueueNavigate=null,finished=
  };
  if(!article.fulltext_fetched_at)fulltextButton.disabled=true;
  controls.append(originalButton,fulltextButton,fetchButton);
+ bilingualControls.append(generateBilingualButton,openBilingualButton);
  if(queueItems.length&&onQueueNavigate){const index=queueItems.findIndex(item=>item.id===article.id),previous=document.createElement('button'),next=document.createElement('button'),done=document.createElement('button');previous.type=next.type=done.type='button';previous.className=next.className='secondary';previous.textContent='上一篇';next.textContent='下一篇';done.textContent='读完并继续';previous.disabled=index<=0;next.disabled=index<0||index>=queueItems.length-1;done.disabled=finished;previous.onclick=()=>{if(index>0)onQueueNavigate(queueItems[index-1].id)};next.onclick=()=>{if(index>=0&&index<queueItems.length-1)onQueueNavigate(queueItems[index+1].id)};done.onclick=async()=>{done.disabled=true;status.textContent='正在保存阅读状态…';try{const result=await api('/api/queue/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:article.id})});if(result.next_article_id)await onQueueNavigate(result.next_article_id);else{status.textContent='已完成，队列中没有下一篇未读文章。';await onQueueNavigate(article.id,true)}}catch(error){status.textContent=error.message;done.disabled=false}};controls.append(previous,next,done)}
- wrapper.append(controls,originalPane,fulltextPane,status);return wrapper;
+ wrapper.append(controls,originalPane,fulltextPane,bilingualControls,bilingualPane,status);return wrapper;
 }
 function safeOriginalUrl(value){try{const parsed=new URL(value);return ['http:','https:'].includes(parsed.protocol)?parsed.href:''}catch{return ''}}
 function makeDuplicateDetails(article){
@@ -859,6 +892,17 @@ def serve(
                     article["reading_status"] = article_reading_status(article)
                 self._json(200, {"articles": articles, "available_dates": available_dates})
                 return
+            if parsed.path.startswith("/api/articles/") and parsed.path.endswith("/bilingual-reading"):
+                article_id = unquote(
+                    parsed.path.removeprefix("/api/articles/").removesuffix("/bilingual-reading")
+                )
+                if store.get_article(article_id) is None:
+                    self._json(404, {"error": "找不到文章"})
+                    return
+                from .bilingual_reading import get_bilingual_reading
+
+                self._json(200, {"reading": get_bilingual_reading(store, article_id)})
+                return
             if parsed.path == "/api/queue":
                 params = parse_qs(parsed.query)
                 topic = (params.get("topic") or [None])[0]
@@ -1049,6 +1093,17 @@ def serve(
                     store, article_id, _allowed_local_origin=_allowed_local_origin
                 )
                 self._json(200, result)
+                return
+            if path.startswith("/api/articles/") and path.endswith("/bilingual-reading"):
+                article_id = unquote(
+                    path.removeprefix("/api/articles/").removesuffix("/bilingual-reading")
+                )
+                if store.get_article(article_id) is None:
+                    self._json(404, {"error": "找不到文章"})
+                    return
+                from .bilingual_reading import generate_bilingual_reading
+
+                self._json(200, generate_bilingual_reading(store, article_id))
                 return
             if path == "/api/topic-briefings":
                 payload = self._json_body()
