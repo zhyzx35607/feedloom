@@ -11,6 +11,7 @@ import threading
 import time
 import unittest
 from urllib.error import URLError
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 
@@ -148,6 +149,11 @@ class FulltextReadingSmokeTest(unittest.TestCase):
                 self.assertIn("阅读订阅内容", page)
                 self.assertIn("阅读提取全文", page)
                 self.assertIn("订阅文章", page)
+                self.assertIn("摘录", page)
+                self.assertIn("保存摘录", page)
+                self.assertIn("回到原文", page)
+                self.assertIn("window.openHighlight", page)
+                self.assertIn("scrollIntoView", page)
 
                 articles = json.loads(_request(base_url + "/api/articles"))["articles"]
                 by_title = {article["title"]: article for article in articles}
@@ -170,6 +176,33 @@ class FulltextReadingSmokeTest(unittest.TestCase):
                 self.assertIn("第二段正文", saved["fulltext_text"])
                 self.assertIn("<p>", saved["fulltext_html"])
 
+                quote = "第二段正文，保留了文章的基础段落排版。"
+                start_offset = saved["fulltext_text"].index(quote)
+                highlight_response = json.loads(_request(
+                    base_url + f"/api/articles/{clean['id']}/highlights",
+                    "POST",
+                    {
+                        "quote": quote,
+                        "note": "初次备注",
+                        "start_offset": start_offset,
+                        "end_offset": start_offset + len(quote),
+                    },
+                ))
+                highlight = highlight_response["highlight"]
+                self.assertEqual(highlight["article_id"], clean["id"])
+                self.assertEqual(highlight["start_offset"], start_offset)
+                self.assertEqual(highlight["end_offset"], start_offset + len(quote))
+                updated = json.loads(_request(
+                    base_url + f"/api/highlights/{highlight['id']}",
+                    "PUT",
+                    {"note": "重启后继续阅读"},
+                ))["highlight"]
+                self.assertEqual(updated["note"], "重启后继续阅读")
+                filtered = json.loads(_request(
+                    base_url + "/api/highlights?" + urlencode({"q": "继续阅读"})
+                ))["highlights"]
+                self.assertEqual([item["id"] for item in filtered], [highlight["id"]])
+
                 failed = json.loads(_request(
                     base_url + f"/api/articles/{missing['id']}/fulltext", "POST", {}
                 ))
@@ -190,6 +223,22 @@ class FulltextReadingSmokeTest(unittest.TestCase):
                 self.assertEqual(offline["fulltext_html"], saved["fulltext_html"])
                 self.assertEqual(offline["summary"], clean["summary"])
                 self.assertEqual(offline["link"], clean["link"])
+                restored_highlights = json.loads(_request(
+                    base_url + "/api/highlights?" + urlencode({"q": "继续阅读"})
+                ))["highlights"]
+                restored = next(item for item in restored_highlights if item["id"] == highlight["id"])
+                self.assertEqual(restored["article_id"], clean["id"])
+                self.assertEqual(restored["note"], "重启后继续阅读")
+                self.assertEqual(restored["quote"], quote)
+                self.assertEqual(restored["start_offset"], start_offset)
+                self.assertEqual(restored["end_offset"], start_offset + len(quote))
+                self.assertEqual(restored["link"], clean["link"])
+                self.assertTrue(json.loads(_request(
+                    base_url + f"/api/highlights/{highlight['id']}", "DELETE"
+                ))["ok"])
+                self.assertEqual(
+                    json.loads(_request(base_url + "/api/highlights"))["highlights"], []
+                )
                 fallback = next(article for article in persisted if article["id"] == missing["id"])
                 self.assertEqual(fallback["summary"], missing["summary"])
         finally:
