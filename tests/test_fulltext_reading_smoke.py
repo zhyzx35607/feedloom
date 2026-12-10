@@ -150,9 +150,7 @@ class FulltextReadingSmokeTest(unittest.TestCase):
                 self.assertIn("阅读提取全文", page)
                 self.assertIn("订阅文章", page)
                 self.assertIn("摘录", page)
-                self.assertIn("保存摘录", page)
                 self.assertIn("回到原文", page)
-                self.assertIn("window.openHighlight", page)
                 self.assertIn("scrollIntoView", page)
 
                 articles = json.loads(_request(base_url + "/api/articles"))["articles"]

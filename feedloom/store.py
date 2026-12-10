@@ -21,6 +21,7 @@ from .duplicate_articles import (
     merge_sources,
 )
 from .reading_highlights import create_highlight
+from .reading_queue import move_queue_item, normalize_queue_order, ordered_queue_ids
 from .subscription_opml import valid_feed_url
 from .source_health import feed_health_rows
 
@@ -85,6 +86,7 @@ class Store:
                 and not article.get("read_at")
             ):
                 article["read_at"] = queue_item["read_at"]
+        normalize_queue_order(self._reading_queue, self._articles)
         for feed in self._feeds.values():
             if isinstance(feed, dict):
                 feed.setdefault("category", "")
@@ -117,6 +119,7 @@ class Store:
                     flock(lock_file.fileno(), LOCK_UN)
 
     def _save(self) -> None:
+        normalize_queue_order(self._reading_queue, self._articles)
         data = {
             "feeds": self._feeds,
             "articles": self._articles,
@@ -194,6 +197,7 @@ class Store:
                 for highlight_id, highlight in list(self._highlights.items()):
                     if highlight.get("article_id") == article_id:
                         del self._highlights[highlight_id]
+            normalize_queue_order(self._reading_queue, self._articles)
             self._save()
             return True
 
@@ -315,14 +319,20 @@ class Store:
             if article is None:
                 raise ValueError(f"找不到文章: {article_id}")
             current = self._reading_queue.get(article_id, {})
+            if not isinstance(current, dict):
+                current = {}
             if topic is None:
                 selected_topic = current.get("topic") or "未分类"
             else:
                 selected_topic = topic.strip() or "未分类"
+            position = current.get("position")
+            if not isinstance(position, int) or position < 1:
+                position = len(ordered_queue_ids(self._reading_queue, self._articles)) + 1
             self._reading_queue[article_id] = {
                 "topic": selected_topic,
                 "added_at": current.get("added_at") or _now(),
                 "read_at": article.get("read_at") or current.get("read_at", ""),
+                "position": position,
             }
             self._save()
             return self._queue_item(article_id)
@@ -345,7 +355,10 @@ class Store:
                 for article in annotate_duplicate_articles(all_articles)
             }
             found = []
-            for article_id, queue_item in self._reading_queue.items():
+            for position, article_id in enumerate(
+                ordered_queue_ids(self._reading_queue, self._articles), start=1
+            ):
+                queue_item = self._reading_queue[article_id]
                 article = self._articles.get(article_id)
                 if article is None or not isinstance(queue_item, dict):
                     continue
@@ -363,13 +376,19 @@ class Store:
                     topic=queue_item.get("topic", "未分类"),
                     added_at=queue_item.get("added_at", ""),
                     read_at=read_at,
+                    position=position,
                 )
                 found.append(item)
-            found.sort(
-                key=lambda article: (article.get("published", ""), article.get("fetched_at", "")),
-                reverse=True,
-            )
             return found
+
+    def reorder_queue(self, article_id: str, position: int) -> list[dict]:
+        """Move an item to a 1-based queue position and return the saved order."""
+        with self._synchronized():
+            if isinstance(position, bool) or not isinstance(position, int):
+                raise ValueError("队列位置必须是正整数")
+            move_queue_item(self._reading_queue, self._articles, article_id, position)
+            self._save()
+            return self.list_queue()
 
     def mark_read(self, article_id: str) -> bool:
         with self._synchronized():
@@ -473,6 +492,7 @@ class Store:
                     "topic": preferred_queue.get("topic", "未分类"),
                     "added_at": preferred_queue.get("added_at") or _now(),
                     "read_at": merged_read_at,
+                    "position": preferred_queue.get("position"),
                 }
             for absorbed_id in group_ids:
                 if absorbed_id == canonical_id:
@@ -481,6 +501,8 @@ class Store:
                     self._articles[absorbed_id]["duplicate_absorbed"] = True
                     self._articles[absorbed_id]["read_at"] = merged_read_at
                 self._reading_queue.pop(absorbed_id, None)
+
+            normalize_queue_order(self._reading_queue, self._articles)
 
             result = annotate_duplicate_articles([{
                 **canonical,
@@ -494,6 +516,7 @@ class Store:
             if article_id not in self._reading_queue:
                 return False
             del self._reading_queue[article_id]
+            normalize_queue_order(self._reading_queue, self._articles)
             self._save()
             return True
 
@@ -650,6 +673,7 @@ class Store:
             topic=queue_item.get("topic", "未分类"),
             added_at=queue_item.get("added_at", ""),
             read_at=article.get("read_at") or queue_item.get("read_at", ""),
+            position=queue_item.get("position", 0),
         )
         return article
 

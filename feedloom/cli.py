@@ -134,6 +134,12 @@ def _parser() -> argparse.ArgumentParser:
         "--unread-only", action="store_true", help="只显示未读文章"
     )
 
+    queue_move = queue_commands.add_parser(
+        "move", help="调整文章在稍后阅读清单中的顺序"
+    )
+    queue_move.add_argument("article_id", help="文章 ID")
+    queue_move.add_argument("position", type=int, help="新的位置，从 1 开始计数")
+
     queue_read = queue_commands.add_parser("read", help="将文章标记为已读")
     queue_read.add_argument("article_id", help="文章 ID")
 
@@ -340,12 +346,32 @@ def main(argv: list[str] | None = None) -> int:
             if not entries:
                 print("阅读清单为空。")
                 return 0
-            for entry in entries:
+            for index, entry in enumerate(entries, start=1):
                 status = "已读" if entry.get("read_at") else "未读"
                 title = entry.get("title", "（无标题）")
                 topic = entry.get("topic", "未分类")
-                print(f"[{status}] [{entry.get('id', '')}] {title}（{topic}）")
+                position = entry.get("position", index)
+                print(
+                    f"{position}. [{status}] [{entry.get('id', '')}] "
+                    f"{title}（{topic}）"
+                )
                 print(f"  {entry.get('link', '')}")
+            return 0
+        if args.queue_command == "move":
+            try:
+                entries = store.reorder_queue(args.article_id, args.position)
+            except ValueError as exc:
+                print(f"无法调整阅读顺序：{exc}", file=sys.stderr)
+                return 1
+            moved = next(
+                (entry for entry in entries if entry.get("id") == args.article_id),
+                None,
+            )
+            if moved is None:
+                print(f"阅读清单中没有文章：{args.article_id}", file=sys.stderr)
+                return 1
+            position = moved.get("position", args.position)
+            print(f"已将文章 {args.article_id} 调整到第 {position} 位。")
             return 0
         if args.queue_command == "read":
             if store.mark_read(args.article_id):
