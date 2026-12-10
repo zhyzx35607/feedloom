@@ -275,7 +275,7 @@ async function mergeDuplicateArticle(button){
   const result=await api('/api/articles/merge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_ids:articleIds})});
   say(`重复文章已归并，保留 ${result.article?.duplicate_sources?.length||articleIds.length} 个订阅来源。`);
   await loadArticles();
-  if(!document.querySelector('#queueView').hidden)await loadQueue();
+  await loadQueue();
   if(!document.querySelector('#digestView').hidden)await loadDigest();
  }catch(error){say('归并失败：'+error.message);button.disabled=false}
 }
@@ -290,8 +290,8 @@ async function loadArticles(){
    const meta=document.createElement('div');meta.className='meta';meta.textContent=[article.feed_title,article.published].filter(Boolean).join(' · ');
    const tags=document.createElement('div');for(const tag of Array.isArray(article.tags)?article.tags:[]){const label=document.createElement('span');label.className='topic-label';label.textContent=tag;tags.append(label)}
    const duplicate=makeDuplicateDetails(article);const body=document.createElement('p');body.className='summary';body.textContent=article.summary||article.content||'';
-   const detail=document.createElement('details');detail.className='article-detail';const detailSummary=document.createElement('summary');detailSummary.textContent='文章详情';detail.append(detailSummary,makeFulltextReader(article),makeQueueForm(article));addOriginalLink(detail,article);
-   card.append(title,meta,tags);if(duplicate){const badge=document.createElement('span');badge.className='duplicate-badge';badge.textContent=`重复 · ${Number(article.duplicate_count)||(article.duplicate_sources||[]).length} 个来源`;card.append(badge,duplicate)}card.append(makeBriefSelector(article),body,makeQueueForm(article),detail);articlesNode.append(card);
+   const detail=document.createElement('details');detail.className='article-detail';const detailSummary=document.createElement('summary');detailSummary.textContent='文章详情';detail.append(detailSummary);if(duplicate)detail.append(duplicate);detail.append(makeFulltextReader(article),makeQueueForm(article));addOriginalLink(detail,article);
+   card.append(title,meta,tags);if(duplicate){const badge=document.createElement('span');badge.className='duplicate-badge';badge.textContent=`重复 · ${Number(article.duplicate_count)||(article.duplicate_sources||[]).length} 个来源`;card.append(badge)}card.append(makeBriefSelector(article),body,makeQueueForm(article),detail);articlesNode.append(card);
   }
   updateTopicSelection();
  }catch(error){say(error.message)}
