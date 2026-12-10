@@ -84,7 +84,21 @@ class DuplicateArticlesSmokeTest(unittest.TestCase):
                                      (2, 2, []))
 
                     page = _request(base).decode("utf-8")
-                    self.assertIn("duplicate_count", page)
+                    for page_hook in (
+                        "文章详情",
+                        "重复文章 · ${count} 个订阅来源",
+                        "link.textContent='打开原文'",
+                        "merge.dataset.action='merge-duplicates'",
+                        "articlesNode.addEventListener('click'",
+                        "if(duplicate)detail.append(duplicate)",
+                    ):
+                        self.assertIn(page_hook, page)
+                    merge_handler = page.split(
+                        "async function mergeDuplicateArticle(button){", 1
+                    )[1].split("\n}", 1)[0]
+                    self.assertIn("api('/api/articles/merge'", merge_handler)
+                    self.assertIn("await loadArticles()", merge_handler)
+                    self.assertIn("await loadQueue()", merge_handler)
                     articles = api("/api/articles")["articles"]
                     self.assertEqual(len(articles), 2)
                     self.assertTrue(all(article["duplicate_count"] == 2 for article in articles))

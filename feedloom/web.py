@@ -12,6 +12,7 @@ from .briefing import briefing_articles, generate_briefing
 from .feeds import refresh
 from .opml_transfer import export_opml, import_selected, preview_opml
 from .reading_digest import generate_digest
+from .reading_epub import article_reading_status, generate_epub_from_store
 from .newsletter_export import generate_newsletter
 from .store import Store
 
@@ -96,18 +97,20 @@ aside,.panel{background:#fff;border:1px solid var(--line);border-radius:12px}.si
 .opml-panel{padding:16px;margin:0 0 14px}.opml-panel h2{font-size:17px;margin:0 0 8px}.opml-list{display:grid;gap:7px;max-height:300px;overflow:auto;margin:12px 0}.opml-item{display:flex;gap:9px;align-items:flex-start;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:13px;overflow-wrap:anywhere}.opml-item input{margin-top:4px}.opml-item small{display:block;color:var(--muted)}.opml-actions{display:flex;gap:8px;flex-wrap:wrap}
 body.opml-dragging{outline:3px dashed var(--green);outline-offset:-8px}
 .selection-toolbar,.topic-editor,.topic-row-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.selection-toolbar{margin:12px 0;padding:13px;background:#fff;border:1px solid var(--line);border-radius:10px}.selection-toolbar input[type=text]{flex:1;min-width:180px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit}.brief-select{display:flex;align-items:center;gap:7px;color:var(--green);font-size:13px;margin-bottom:8px}.brief-select input{width:17px;height:17px;accent-color:var(--green)}.topic-view{display:grid;gap:16px}.topic-editor,.topic-list,.topic-preview{padding:17px}.topic-editor h2,.topic-preview h2{font-size:17px;margin:0 0 10px}.topic-editor p{margin:0;color:var(--muted);font-size:13px}.topic-editor input{flex:1;min-width:180px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit}.topic-list{display:grid;gap:10px}.topic-row{padding:12px 0;border-bottom:1px solid var(--line)}.topic-row:last-child{border-bottom:0;padding-bottom:0}.topic-row h3{margin:0 0 3px;font-size:16px}.topic-row small{color:var(--muted)}.topic-row-actions{margin-top:8px}.topic-preview .article{margin-top:10px}.topic-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;padding:12px;background:#f7faf8;border-radius:8px}.topic-preview .download{margin-top:10px}
-main.digest-mode,main.queue-mode,main.topic-mode,main.rules-mode{grid-template-columns:minmax(0,1fr)}
+main.digest-mode,main.queue-mode,main.topic-mode,main.rules-mode,main.health-mode{grid-template-columns:minmax(0,1fr)}
 .rule-editor,.rule-list,.rule-preview{padding:17px}.rule-editor h2,.rule-list h2,.rule-preview h2{font-size:17px;margin:0 0 10px}.rule-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.rule-form input[type=text],.rule-form select{min-width:0;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit;background:#fff}.rule-form .rule-checks{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.rule-form .rule-checks label{display:flex;gap:6px;align-items:center;font-size:14px}.rule-form .rule-buttons{display:flex;gap:8px;flex-wrap:wrap}.rule-row{padding:13px 0;border-bottom:1px solid var(--line)}.rule-row:last-child{border-bottom:0;padding-bottom:0}.rule-row h3{margin:0 0 3px;font-size:16px}.rule-row small{color:var(--muted)}.rule-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}.rule-preview .article{margin-top:10px}.tag-filter{max-width:220px}
 .newsletter-panel{padding:17px;margin-top:18px}.newsletter-panel h2{font-size:17px;margin:0 0 10px}.newsletter-panel .newsletter-tools{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.newsletter-panel input[type=text]{flex:1;min-width:190px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit}.newsletter-previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}.newsletter-preview{min-width:0}.newsletter-preview h3{font-size:14px;margin:0 0 7px}.newsletter-preview iframe,.newsletter-preview pre{width:100%;height:420px;border:1px solid var(--line);border-radius:8px;background:#fff}.newsletter-preview pre{padding:12px;white-space:pre-wrap;overflow:auto;font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;margin:0}.newsletter-preview iframe{display:block}@media(max-width:700px){.newsletter-previews{grid-template-columns:1fr}.newsletter-preview iframe,.newsletter-preview pre{height:320px}}
 @media(max-width:700px){header{align-items:flex-start;flex-direction:column}main{grid-template-columns:1fr;margin-top:15px;padding:0 12px}.sidebar{padding:12px}.feed-list{display:flex;overflow-x:auto}.feed{flex:0 0 auto;max-width:190px}.tools{flex-wrap:wrap}.tools input{flex-basis:100%}}
 .digest-group{display:grid;gap:12px;margin-bottom:22px}.digest-group h2{font-size:19px;margin:0}.digest-group .article h3{font-size:18px;line-height:1.4;margin:0 0 6px}.digest-filter{display:flex;gap:7px;align-items:center;font-size:14px;color:#405158}.digest-status{margin:0 0 16px;color:var(--muted);font-size:14px}.digest-warning{color:#805920}.digest-controls{margin-bottom:12px}
+.health-list{display:grid;gap:12px}.health-row{padding:17px 19px}.health-row h2{font-size:17px;margin:0 0 6px;overflow-wrap:anywhere}.health-meta{color:var(--muted);font-size:13px;margin:0 0 9px}.health-badges{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 8px}.health-badge{display:inline-block;border-radius:999px;padding:3px 9px;background:var(--pale);color:var(--green);font-size:12px}.health-badge.failure,.health-badge.stale{background:#fff0d8;color:#805920}.health-error{margin:0;color:#805920;white-space:pre-wrap;overflow-wrap:anywhere}.health-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.health-result{padding:17px;margin:0 0 14px}.health-result h2{font-size:17px;margin:0 0 8px}.health-result p{margin:5px 0}.health-result .error{color:#805920}.health-result-articles{display:grid;gap:8px;margin-top:10px}.health-result-article{padding:10px;border:1px solid var(--line);border-radius:8px}.health-result-article a{color:var(--green)}
+.epub-panel{padding:16px;margin:0 0 14px}.epub-panel h2{font-size:17px;margin:0 0 5px}.epub-panel p{margin:0 0 10px;color:var(--muted);font-size:13px}.epub-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.epub-tools input{flex:1;min-width:190px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit}.epub-count{font-size:13px;color:var(--muted)}.epub-selected{display:grid;gap:6px;margin:12px 0 0;padding:0;list-style:none}.epub-selected li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:13px}.epub-selected .epub-item-title{flex:1;min-width:0;overflow-wrap:anywhere}.epub-selected small{display:block;color:var(--muted)}.epub-selected button{padding:5px 8px;font-size:12px}.epub-status{display:block;margin:0 0 8px;color:var(--muted);font-size:12px}.epub-select{display:flex;align-items:center;gap:7px;color:var(--green);font-size:13px;margin-bottom:7px}.epub-select input{width:17px;height:17px;accent-color:var(--green)}.epub-select:has(input:disabled){color:var(--muted)}
 </style>
 </head>
 <body>
 <header><div><h1>Feedloom 阅读简报</h1><p>把订阅源里的新文章整理到一处</p></div><div class="actions"><input id="opmlFile" type="file" accept=".opml,.xml,text/xml,application/xml" hidden><button class="secondary" id="opmlImportBtn" type="button">导入 OPML</button><label class="opml-export-group">导出范围<select id="opmlExportGroup" aria-label="选择 OPML 导出分组"><option value="">全部订阅</option></select></label><a class="download" id="opmlExportLink" href="/subscriptions.opml" download="feedloom-subscriptions.opml">导出 OPML</a><button class="secondary" id="digestGenerateBtn">生成每日摘要</button><button id="refreshBtn">更新订阅源</button></div></header>
 <main class="digest-mode">
 <aside class="sidebar" hidden><h2>订阅源</h2><div class="feed-list" id="feeds"><div class="feed">正在加载…</div></div></aside>
-<section class="content"><section class="panel opml-panel" id="opmlPanel" hidden><h2>导入 OPML 订阅</h2><p class="notice" id="opmlSummary"></p><div class="opml-list" id="opmlList"></div><div class="opml-actions"><button id="opmlConfirm" type="button">确认导入所选订阅</button><button class="secondary" id="opmlCancel" type="button">取消</button></div></section><nav class="navigation" aria-label="阅读导航"><button class="active" id="digestTab" type="button">每日摘要</button><button class="secondary" id="articlesTab" type="button">订阅文章</button><button class="secondary" id="queueTab" type="button">稍后阅读</button><button class="secondary" id="topicsTab" type="button">专题简报</button><button class="secondary" id="rulesTab" type="button">自动分类</button></nav><p class="notice" id="notice" aria-live="polite"></p><section id="digestView">
+<section class="content"><section class="panel opml-panel" id="opmlPanel" hidden><h2>导入 OPML 订阅</h2><p class="notice" id="opmlSummary"></p><div class="opml-list" id="opmlList"></div><div class="opml-actions"><button id="opmlConfirm" type="button">确认导入所选订阅</button><button class="secondary" id="opmlCancel" type="button">取消</button></div></section><nav class="navigation" aria-label="阅读导航"><button class="active" id="digestTab" type="button">每日摘要</button><button class="secondary" id="articlesTab" type="button">订阅文章</button><button class="secondary" id="queueTab" type="button">稍后阅读</button><button class="secondary" id="topicsTab" type="button">专题简报</button><button class="secondary" id="rulesTab" type="button">自动分类</button><button class="secondary" id="healthTab" type="button">订阅源状态</button></nav><p class="notice" id="notice" aria-live="polite"></p><section id="healthView" hidden><div class="tools"><p class="notice">查看每个订阅源的最近抓取时间、收录文章数和错误原因。失败的来源可以单独重试。</p><button class="secondary" id="healthReload" type="button">刷新状态</button></div><div class="health-list" id="healthFeeds"></div><section class="panel health-result" id="healthResult" hidden><h2>本次抓取结果</h2><p id="healthResultSummary"></p><div id="healthResultError"></div><div class="health-result-articles" id="healthResultArticles"></div><div class="health-result-actions"><button class="secondary" id="healthResultOpen" type="button" hidden>在订阅文章中查看</button></div></section></section><section id="digestView">
 <div class="tools digest-controls">
 <label class="digest-filter">日期<select id="digestDate" aria-label="按日期筛选每日摘要"><option value="">最近有未读的日期</option></select></label>
 <label class="digest-filter">订阅源<select id="digestFeed" aria-label="按订阅源筛选每日摘要"><option value="">全部订阅源</option></select></label>
@@ -116,16 +119,19 @@ main.digest-mode,main.queue-mode,main.topic-mode,main.rules-mode{grid-template-c
 </div>
 <p class="digest-status" id="digestStatus" aria-live="polite">正在整理未读文章…</p>
 <div id="digestGroups"></div>
-</section><section id="articleView" hidden><div class="tools"><input id="search" type="search" placeholder="搜索文章标题和正文…" aria-label="搜索文章标题和正文"><select id="articleDateFilter" aria-label="按日期筛选文章"><option value="">全部日期</option></select><select id="tagFilter" class="tag-filter" aria-label="按标签筛选"><option value="">全部标签</option></select><button class="secondary" id="clearBtn">清除筛选</button></div><div class="selection-toolbar"><strong id="selectionCount">已选 0 篇文章</strong><input id="topicTitle" type="text" placeholder="输入专题标题，例如：本周人工智能动态" aria-label="专题标题"><button id="saveTopicBtn" type="button" disabled>创建专题简报</button><button class="secondary" id="clearTopicSelection" type="button">清空选择</button></div><div class="articles" id="articles"></div><section class="panel newsletter-panel"><h2>邮件简报</h2><div class="newsletter-tools"><strong id="newsletterSelectionCount">已选 0 篇文章</strong><input id="newsletterTitle" type="text" value="订阅文章简报" aria-label="邮件简报标题" placeholder="邮件简报标题"><button id="generateNewsletterBtn" type="button" disabled>生成邮件简报</button><button class="secondary" id="clearNewsletterSelection" type="button">清空选择</button></div><section id="newsletterPreview" hidden><p class="notice" id="newsletterStatus" aria-live="polite"></p><div class="newsletter-tools"><button class="secondary" id="copyNewsletterHtml" type="button">复制 HTML</button><button class="secondary" id="copyNewsletterText" type="button">复制纯文本</button><button class="secondary" id="downloadNewsletterHtml" type="button">下载 HTML</button><button class="secondary" id="downloadNewsletterText" type="button">下载纯文本</button></div><div class="newsletter-previews"><section class="newsletter-preview"><h3>HTML 预览</h3><iframe id="newsletterHtmlPreview" title="邮件简报 HTML 预览" sandbox=""></iframe></section><section class="newsletter-preview"><h3>纯文本预览</h3><pre id="newsletterTextPreview"></pre></section></div></section></section></section><section id="queueView" hidden><div class="tools"><select id="queueTopic" aria-label="按主题筛选"><option value="">全部主题</option></select><label class="queue-filter"><input id="unreadOnly" type="checkbox">只看未读</label><a class="download" id="queueExport" href="/queue.md" download="feedloom-reading-queue.md">导出 Markdown</a></div><div class="articles" id="queueArticles"></div></section><section id="topicView" class="topic-view" hidden><section class="panel topic-editor"><h2>创建与编辑专题简报</h2><p>先在“订阅文章”中勾选多篇文章，再填写标题并保存。已保存的专题可继续编辑、预览或下载 Markdown。</p><div class="topic-editor"><input id="topicTitleInView" type="text" placeholder="专题标题" aria-label="专题标题"><button id="chooseArticlesBtn" class="secondary" type="button">选择文章</button><button id="saveTopicInViewBtn" type="button">创建专题简报</button></div></section><section class="panel topic-list"><h2>已保存的专题</h2><div id="topicBriefings"></div></section><section class="panel topic-preview" id="topicPreview" hidden></section></section><section id="rulesView" class="topic-view" hidden><section class="panel rule-editor"><h2>创建与编辑自动分类规则</h2><form id="ruleForm" class="rule-form"><input id="ruleName" type="text" placeholder="规则名称，例如：招聘文章" aria-label="规则名称"><select id="ruleFeed" aria-label="订阅来源"><option value="">所有订阅来源</option></select><input id="ruleKeyword" type="text" placeholder="关键词，可留空以匹配所选来源的全部文章" aria-label="关键词"><div class="rule-checks"><label><input id="ruleTitle" type="checkbox" checked>匹配标题</label><label><input id="ruleContent" type="checkbox" checked>匹配正文</label></div><input id="ruleTag" type="text" placeholder="要添加的标签" aria-label="要添加的标签"><label class="rule-checks"><input id="ruleEnabled" type="checkbox" checked>启用规则</label><div class="rule-buttons"><button id="rulePreviewDraft" class="secondary" type="button">预览当前条件</button><button id="ruleSave" type="submit" disabled>保存规则</button><button id="ruleReset" class="secondary" type="button">新建规则</button></div></form><div id="ruleDraftPreview" class="rule-preview" hidden></div></section><section class="panel rule-list"><h2>已保存规则</h2><div id="tagRules"></div></section><section id="savedRulePreview" class="panel rule-preview" hidden></section></section></section>
+</section><section id="articleView" hidden><div class="tools"><input id="search" type="search" placeholder="搜索文章标题和正文…" aria-label="搜索文章标题和正文"><select id="articleDateFilter" aria-label="按日期筛选文章"><option value="">全部日期</option></select><select id="tagFilter" class="tag-filter" aria-label="按标签筛选"><option value="">全部标签</option></select><button class="secondary" id="clearBtn">清除筛选</button></div><section class="panel epub-panel"><h2>制作离线电子杂志</h2><p>勾选文章并调整章节顺序。仅使用已保存内容；只有摘要的文章会在书中明确标注。</p><div class="epub-tools"><strong class="epub-count" id="epubSelectionCount">已选 0 篇</strong><input id="epubTitle" type="text" value="Feedloom 离线杂志" aria-label="电子杂志标题" placeholder="电子杂志标题"><button id="downloadEpub" type="button" disabled>下载 EPUB</button><button class="secondary" id="clearEpubSelection" type="button">清空选择</button></div><ol id="epubSelected" class="epub-selected"></ol></section><div class="selection-toolbar"><strong id="selectionCount">已选 0 篇文章</strong><input id="topicTitle" type="text" placeholder="输入专题标题，例如：本周人工智能动态" aria-label="专题标题"><button id="saveTopicBtn" type="button" disabled>创建专题简报</button><button class="secondary" id="clearTopicSelection" type="button">清空选择</button></div><div class="articles" id="articles"></div><section class="panel newsletter-panel"><h2>邮件简报</h2><div class="newsletter-tools"><strong id="newsletterSelectionCount">已选 0 篇文章</strong><input id="newsletterTitle" type="text" value="订阅文章简报" aria-label="邮件简报标题" placeholder="邮件简报标题"><button id="generateNewsletterBtn" type="button" disabled>生成邮件简报</button><button class="secondary" id="clearNewsletterSelection" type="button">清空选择</button></div><section id="newsletterPreview" hidden><p class="notice" id="newsletterStatus" aria-live="polite"></p><div class="newsletter-tools"><button class="secondary" id="copyNewsletterHtml" type="button">复制 HTML</button><button class="secondary" id="copyNewsletterText" type="button">复制纯文本</button><button class="secondary" id="downloadNewsletterHtml" type="button">下载 HTML</button><button class="secondary" id="downloadNewsletterText" type="button">下载纯文本</button></div><div class="newsletter-previews"><section class="newsletter-preview"><h3>HTML 预览</h3><iframe id="newsletterHtmlPreview" title="邮件简报 HTML 预览" sandbox=""></iframe></section><section class="newsletter-preview"><h3>纯文本预览</h3><pre id="newsletterTextPreview"></pre></section></div></section></section></section><section id="queueView" hidden><div class="tools"><select id="queueTopic" aria-label="按主题筛选"><option value="">全部主题</option></select><label class="queue-filter"><input id="unreadOnly" type="checkbox">只看未读</label><a class="download" id="queueExport" href="/queue.md" download="feedloom-reading-queue.md">导出 Markdown</a></div><div class="articles" id="queueArticles"></div></section><section id="topicView" class="topic-view" hidden><section class="panel topic-editor"><h2>创建与编辑专题简报</h2><p>先在“订阅文章”中勾选多篇文章，再填写标题并保存。已保存的专题可继续编辑、预览或下载 Markdown。</p><div class="topic-editor"><input id="topicTitleInView" type="text" placeholder="专题标题" aria-label="专题标题"><button id="chooseArticlesBtn" class="secondary" type="button">选择文章</button><button id="saveTopicInViewBtn" type="button">创建专题简报</button></div></section><section class="panel topic-list"><h2>已保存的专题</h2><div id="topicBriefings"></div></section><section class="panel topic-preview" id="topicPreview" hidden></section></section><section id="rulesView" class="topic-view" hidden><section class="panel rule-editor"><h2>创建与编辑自动分类规则</h2><form id="ruleForm" class="rule-form"><input id="ruleName" type="text" placeholder="规则名称，例如：招聘文章" aria-label="规则名称"><select id="ruleFeed" aria-label="订阅来源"><option value="">所有订阅来源</option></select><input id="ruleKeyword" type="text" placeholder="关键词，可留空以匹配所选来源的全部文章" aria-label="关键词"><div class="rule-checks"><label><input id="ruleTitle" type="checkbox" checked>匹配标题</label><label><input id="ruleContent" type="checkbox" checked>匹配正文</label></div><input id="ruleTag" type="text" placeholder="要添加的标签" aria-label="要添加的标签"><label class="rule-checks"><input id="ruleEnabled" type="checkbox" checked>启用规则</label><div class="rule-buttons"><button id="rulePreviewDraft" class="secondary" type="button">预览当前条件</button><button id="ruleSave" type="submit" disabled>保存规则</button><button id="ruleReset" class="secondary" type="button">新建规则</button></div></form><div id="ruleDraftPreview" class="rule-preview" hidden></div></section><section class="panel rule-list"><h2>已保存规则</h2><div id="tagRules"></div></section><section id="savedRulePreview" class="panel rule-preview" hidden></section></section></section>
 </main>
 <script>
 const feedsNode=document.querySelector('#feeds'), articlesNode=document.querySelector('#articles'), searchNode=document.querySelector('#search'), noticeNode=document.querySelector('#notice'), queueArticlesNode=document.querySelector('#queueArticles');
+const healthFeedsNode=document.querySelector('#healthFeeds'),healthResultNode=document.querySelector('#healthResult');
 let selectedFeed='';
+let selectedArticleIds=[];
 let opmlPreview=[];
 let tagRules=[];
 let editingTagRuleId='';
 const selectedTopicArticles=new Set();
 const selectedNewsletterArticles=new Set();
+const selectedEpubArticles=new Map();
 let newsletterResult=null;
 let editingBriefingId='';
 async function api(url,options){const response=await fetch(url,options);const data=response.status===204?{}:await response.json();if(!response.ok)throw new Error(data.error||'请求失败');return data}
@@ -204,6 +210,9 @@ function updateTopicSelection(){const count=selectedTopicArticles.size;document.
 function makeBriefSelector(article){const label=document.createElement('label');label.className='brief-select topic-select';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.value=article.id;checkbox.checked=selectedTopicArticles.has(article.id);const text=document.createElement('span');text.textContent='加入专题简报';label.append(checkbox,text);return label}
 function updateNewsletterSelection(){const count=selectedNewsletterArticles.size;document.querySelector('#newsletterSelectionCount').textContent=`已选 ${count} 篇文章`;document.querySelector('#generateNewsletterBtn').disabled=!count;for(const checkbox of document.querySelectorAll('.newsletter-select input'))checkbox.checked=selectedNewsletterArticles.has(checkbox.value)}
 function makeNewsletterSelector(article){const label=document.createElement('label');label.className='brief-select newsletter-select';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.value=article.id;checkbox.checked=selectedNewsletterArticles.has(article.id);const text=document.createElement('span');text.textContent='加入邮件简报';label.append(checkbox,text);return label}
+function makeEpubSelector(article){const wrapper=document.createElement('div');const label=document.createElement('label');label.className='epub-select';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.value=article.id;checkbox.disabled=!article.reading_status?.has_content;checkbox.checked=selectedEpubArticles.has(article.id);const text=document.createElement('span');text.textContent='加入离线电子杂志';label.append(checkbox,text);const status=document.createElement('small');status.className='epub-status';status.textContent=article.reading_status?.message||'正文状态未知';wrapper.append(label,status);return wrapper}
+function renderEpubSelection(){const list=document.querySelector('#epubSelected');const articles=[...selectedEpubArticles.values()];document.querySelector('#epubSelectionCount').textContent=`已选 ${articles.length} 篇`;document.querySelector('#downloadEpub').disabled=!articles.length;list.replaceChildren();for(let index=0;index<articles.length;index++){const article=articles[index],item=document.createElement('li');const title=document.createElement('span');title.className='epub-item-title';title.textContent=article.title||'（无标题）';const info=document.createElement('small');info.textContent=[article.feed_title||'未知来源',article.reading_status?.message||'正文状态未知'].join(' · ');title.append(info);item.append(title);for(const [action,label] of [['up','上移'],['down','下移'],['remove','移除']]){const button=document.createElement('button');button.type='button';button.className='secondary';button.dataset.epubAction=action;button.dataset.articleId=article.id;button.textContent=label;button.setAttribute('aria-label',`${label}：${article.title||'无标题'}`);button.disabled=(action==='up'&&index===0)||(action==='down'&&index===articles.length-1);item.append(button)}list.append(item)}for(const checkbox of document.querySelectorAll('.epub-select input'))checkbox.checked=selectedEpubArticles.has(checkbox.value)}
+function reorderEpubArticle(id,delta){const entries=[...selectedEpubArticles.entries()],index=entries.findIndex(([key])=>key===id),target=index+delta;if(index<0||target<0||target>=entries.length)return;[entries[index],entries[target]]=[entries[target],entries[index]];selectedEpubArticles.clear();for(const [key,article] of entries)selectedEpubArticles.set(key,article);renderEpubSelection()}
 function safeArticleUrl(value){try{const url=new URL(value);return ['http:','https:'].includes(url.protocol)?url.href:''}catch{return ''}}
 function makeQueueForm(article){const form=document.createElement('form');form.className='queue-action';form.dataset.articleId=article.id;form.dataset.inQueue=article.in_queue?'true':'false';const topic=document.createElement('input');topic.className='queue-topic';topic.name='topic';topic.value=article.in_queue?(article.topic||'未分类'):'未分类';topic.placeholder='主题';topic.setAttribute('aria-label','稍后阅读主题');const button=document.createElement('button');button.type='submit';button.textContent=article.in_queue?'更新主题':'加入稍后阅读';form.append(topic,button);return form}
 function addOriginalLink(parent,article){if(!article.link)return;let safeLink=false;try{safeLink=['http:','https:'].includes(new URL(article.link).protocol)}catch{}if(!safeLink)return;const link=document.createElement('a');link.href=article.link;link.target='_blank';link.rel='noopener noreferrer';link.textContent='查看原文';link.className='detail-link';parent.append(link)}
@@ -219,6 +228,49 @@ async function loadFeeds(){const data=await api('/api/feeds');
  for(const feed of data.feeds)digestFeed.add(new Option(feed.title||feed.url,feed.id));
  digestFeed.value=[...digestFeed.options].some(option=>option.value===digestSource)?digestSource:'';
 feedsNode.replaceChildren();const all=document.createElement('div');all.className='feed'+(!selectedFeed?' active':'');all.textContent='全部文章';all.onclick=()=>{selectedFeed='';loadFeeds();loadArticles()};feedsNode.append(all);const ruleFeed=document.querySelector('#ruleFeed'),selectedRuleFeed=ruleFeed.value;ruleFeed.replaceChildren(new Option('所有订阅来源',''));for(const feed of data.feeds){const item=document.createElement('div');item.className='feed'+(selectedFeed===feed.id?' active':'');item.textContent=feed.title||feed.url;const count=document.createElement('small');count.textContent=(feed.category?feed.category+' · ':'')+feed.url;item.append(count);item.onclick=()=>{selectedFeed=feed.id;loadFeeds();loadArticles()};feedsNode.append(item);ruleFeed.add(new Option(feed.title||feed.url,feed.id))}if(selectedRuleFeed&&!data.feeds.some(feed=>feed.id===selectedRuleFeed))ruleFeed.add(new Option('订阅源已删除',selectedRuleFeed));ruleFeed.value=[...ruleFeed.options].some(option=>option.value===selectedRuleFeed)?selectedRuleFeed:''}
+function displayTime(value){if(!value)return '尚未抓取';const parsed=new Date(value);return Number.isNaN(parsed.getTime())?value:parsed.toLocaleString('zh-CN')}
+function healthStatusBadges(feed){
+ const badges=[];
+ if(feed.status==='failure')badges.push(['抓取失败','failure']);
+ else if(feed.status==='pending')badges.push(['待抓取','pending']);
+ else if(feed.status==='stale')badges.push(['长期未更新','stale']);
+ else badges.push(['成功','success']);
+ if(feed.retry_pending)badges.push(['待重试','pending']);
+ if(feed.is_stale&&feed.status!=='stale')badges.push(['长期未更新','stale']);
+ return badges;
+}
+async function loadFeedHealth(){
+ try{
+  const data=await api('/api/feed-health');healthFeedsNode.replaceChildren();
+  if(!data.feeds.length){const empty=document.createElement('div');empty.className='panel empty';empty.textContent='还没有订阅源。导入 OPML 后即可查看抓取状态。';healthFeedsNode.append(empty);return}
+  for(const feed of data.feeds){
+   const row=document.createElement('article');row.className='panel health-row';
+   const title=document.createElement('h2');title.textContent=feed.title||feed.url;
+   const url=document.createElement('div');url.className='health-meta';url.textContent=feed.url;
+   const badges=document.createElement('div');badges.className='health-badges';
+   for(const [label,style] of healthStatusBadges(feed)){const status=document.createElement('span');status.className='health-badge '+style;status.textContent=label;badges.append(status)}
+   const meta=document.createElement('div');meta.className='health-meta';meta.textContent=`最近抓取：${displayTime(feed.last_fetched_at)} · 已收录 ${feed.article_count||0} 篇文章`;
+   row.append(title,url,badges,meta);
+   if(feed.error_summary){const error=document.createElement('p');error.className='health-error';error.textContent='最近错误：'+feed.error_summary;row.append(error)}
+   const retry=document.createElement('button');retry.type='button';retry.dataset.feedId=feed.id;retry.textContent='立即重试';row.append(retry);healthFeedsNode.append(row);
+  }
+ }catch(error){say('无法读取订阅源状态：'+error.message)}
+}
+async function retryFeed(button){
+ const feedId=button.dataset.feedId;button.disabled=true;say('正在重试该订阅源…');
+ try{
+  const response=await api('/api/feeds/'+encodeURIComponent(feedId)+'/retry',{method:'POST'});
+  const result=response.result,feed=response.feed,errors=result.errors||[],articles=response.articles||[];
+  document.querySelector('#healthResultSummary').textContent=errors.length?`抓取失败，订阅源已有 ${feed.article_count||0} 篇文章。`:`抓取成功，共读取 ${result.articles||0} 篇文章，新增 ${result.new_articles||0} 篇。`;
+  const errorNode=document.querySelector('#healthResultError');errorNode.replaceChildren();
+  if(errors.length){const error=document.createElement('p');error.className='health-error';error.textContent='错误原因：'+errors[0].error;errorNode.append(error)}
+  const articleList=document.querySelector('#healthResultArticles');articleList.replaceChildren();
+  if(articles.length){for(const article of articles){const item=document.createElement('article');item.className='health-result-article';const title=document.createElement('strong'),href=safeArticleUrl(article.link);if(href){const link=document.createElement('a');link.href=href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=article.title||'（无标题）';title.append(link)}else title.textContent=article.title||'（无标题）';item.append(title);const summary=document.createElement('p');summary.textContent=article.summary||article.content||'';item.append(summary);articleList.append(item)}}
+  else if(!errors.length){const empty=document.createElement('p');empty.className='health-meta';empty.textContent='本次没有新增文章。';articleList.append(empty)}
+  const openButton=document.querySelector('#healthResultOpen');openButton.dataset.feedId=feedId;openButton.dataset.articleIds=JSON.stringify(articles.map(article=>article.id));openButton.hidden=!articles.length;
+  healthResultNode.hidden=false;await loadFeedHealth();say(errors.length?'该订阅源抓取失败，错误原因已显示。':`重试完成，新增 ${result.new_articles||0} 篇文章。`);
+ }catch(error){say('重试失败：'+error.message)}finally{button.disabled=false}
+}
 function makeFulltextReader(article){
  const wrapper=document.createElement('section');
  const controls=document.createElement('div');controls.className='fulltext-controls';
@@ -275,25 +327,26 @@ async function mergeDuplicateArticle(button){
   const result=await api('/api/articles/merge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_ids:articleIds})});
   say(`重复文章已归并，保留 ${result.article?.duplicate_sources?.length||articleIds.length} 个订阅来源。`);
   await loadArticles();
-  if(!document.querySelector('#queueView').hidden)await loadQueue();
+  await loadQueue();
   if(!document.querySelector('#digestView').hidden)await loadDigest();
  }catch(error){say('归并失败：'+error.message);button.disabled=false}
 }
 async function loadArticles(){
  try{
-  const params=new URLSearchParams();if(selectedFeed)params.set('feed',selectedFeed);if(searchNode.value.trim())params.set('q',searchNode.value.trim());const selectedTag=document.querySelector('#tagFilter').value;if(selectedTag)params.set('tag',selectedTag);
-  const data=await api('/api/articles?'+params);articlesNode.replaceChildren();
-  if(!data.articles.length){const empty=document.createElement('div');empty.className='panel empty';empty.textContent='没有找到文章。可以更新订阅源，或调整搜索词。';articlesNode.append(empty);updateTopicSelection();return}
+  const params=new URLSearchParams();if(selectedFeed)params.set('feed',selectedFeed);if(searchNode.value.trim())params.set('q',searchNode.value.trim());const selectedTag=document.querySelector('#tagFilter').value;if(selectedTag)params.set('tag',selectedTag);const dateFilter=document.querySelector('#articleDateFilter'),selectedDate=dateFilter.value;if(selectedDate)params.set('date',selectedDate);for(const id of selectedArticleIds)params.append('id',id);
+  const data=await api('/api/articles?'+params);window.currentArticles=data.articles||[];dateFilter.replaceChildren(new Option('全部日期',''));for(const day of data.available_dates||[])dateFilter.add(new Option(day,day));dateFilter.value=[...dateFilter.options].some(option=>option.value===selectedDate)?selectedDate:'';articlesNode.replaceChildren();
+  if(!data.articles.length){selectedArticleIds=[];const empty=document.createElement('div');empty.className='panel empty';empty.textContent='没有找到文章。可以更新订阅源，或调整搜索词。';articlesNode.append(empty);updateTopicSelection();renderEpubSelection();return}
   for(const article of data.articles){
    const card=document.createElement('article');card.className='panel article';const title=document.createElement('h2');const href=safeOriginalUrl(article.link);
    if(href){const link=document.createElement('a');link.href=href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=article.title||'（无标题）';title.append(link)}else title.textContent=article.title||'（无标题）';
    const meta=document.createElement('div');meta.className='meta';meta.textContent=[article.feed_title,article.published].filter(Boolean).join(' · ');
    const tags=document.createElement('div');for(const tag of Array.isArray(article.tags)?article.tags:[]){const label=document.createElement('span');label.className='topic-label';label.textContent=tag;tags.append(label)}
-   const duplicate=makeDuplicateDetails(article);const body=document.createElement('p');body.className='summary';body.textContent=article.summary||article.content||'';
-   const detail=document.createElement('details');detail.className='article-detail';const detailSummary=document.createElement('summary');detailSummary.textContent='文章详情';detail.append(detailSummary,makeFulltextReader(article),makeQueueForm(article));addOriginalLink(detail,article);
-   card.append(title,meta,tags);if(duplicate){const badge=document.createElement('span');badge.className='duplicate-badge';badge.textContent=`重复 · ${Number(article.duplicate_count)||(article.duplicate_sources||[]).length} 个来源`;card.append(badge,duplicate)}card.append(makeBriefSelector(article),body,makeQueueForm(article),detail);articlesNode.append(card);
+   if(selectedEpubArticles.has(article.id))selectedEpubArticles.set(article.id,article);const duplicate=makeDuplicateDetails(article);const body=document.createElement('p');body.className='summary';body.textContent=article.summary||article.content||'';
+   const detail=document.createElement('details');detail.className='article-detail';const detailSummary=document.createElement('summary');detailSummary.textContent='文章详情';detail.append(detailSummary);if(duplicate)detail.append(duplicate);detail.append(makeFulltextReader(article),makeQueueForm(article));addOriginalLink(detail,article);
+   card.append(title,meta,tags);if(duplicate){const badge=document.createElement('span');badge.className='duplicate-badge';badge.textContent=`重复 · ${Number(article.duplicate_count)||(article.duplicate_sources||[]).length} 个来源`;card.append(badge)}card.append(makeBriefSelector(article),makeEpubSelector(article),body,makeQueueForm(article),detail);articlesNode.append(card);
   }
-  updateTopicSelection();
+  if(selectedArticleIds.length){articlesNode.querySelector('.article')?.scrollIntoView({behavior:'smooth',block:'start'});selectedArticleIds=[]}
+  updateTopicSelection();renderEpubSelection();
  }catch(error){say(error.message)}
 }
 function tagRulePayload(){const fields=[];if(document.querySelector('#ruleTitle').checked)fields.push('title');if(document.querySelector('#ruleContent').checked)fields.push('content');return{name:document.querySelector('#ruleName').value.trim(),feed_id:document.querySelector('#ruleFeed').value,keyword:document.querySelector('#ruleKeyword').value.trim(),fields,tag:document.querySelector('#ruleTag').value.trim(),enabled:document.querySelector('#ruleEnabled').checked}}
@@ -321,8 +374,9 @@ async function loadTopicBriefings(){try{const result=await api('/api/topic-brief
 async function openTopicPreview(id){try{const result=await api('/api/topic-briefings/'+encodeURIComponent(id));const briefing=result.briefing,preview=document.querySelector('#topicPreview');preview.replaceChildren();const heading=document.createElement('h2');heading.textContent=briefing.title;preview.append(heading);for(const article of briefing.articles){const card=document.createElement('article');card.className='panel article';const title=document.createElement('h3');title.textContent=article.title||'（无标题）';const source=document.createElement('div');source.className='meta';source.textContent='来源：'+(article.feed_title||'未知来源');const summary=document.createElement('p');summary.className='summary';summary.textContent=article.summary||article.content||'';card.append(title,source,summary);const url=safeArticleUrl(article.link);if(url){const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='阅读原文';card.append(link)}preview.append(card)}const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='查看 Markdown 内容';const markdown=document.createElement('pre');markdown.textContent=briefing.markdown||'';details.append(summary,markdown);const actions=document.createElement('p');const page=document.createElement('a');page.href='/topic-briefings/'+encodeURIComponent(id);page.target='_blank';page.rel='noopener noreferrer';page.textContent='在新页面打开专题预览';const download=document.createElement('a');download.className='download';download.href='/topic-briefings/'+encodeURIComponent(id)+'.md';download.download='专题简报.md';download.textContent='下载 Markdown';actions.append(page,document.createTextNode(' · '),download);preview.append(details,actions);preview.hidden=false}catch(error){say('预览专题失败：'+error.message)}}
 async function saveTopic(title){const articleIds=[...selectedTopicArticles];if(!title.trim()){say('请填写专题标题。');return}if(!articleIds.length){say('请至少勾选一篇文章。');return}try{const id=editingBriefingId,url=id?'/api/topic-briefings/'+encodeURIComponent(id):'/api/topic-briefings';const result=await api(url,{method:id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:title.trim(),article_ids:articleIds})});editingBriefingId='';document.querySelector('#topicTitle').value='';document.querySelector('#topicTitleInView').value='';selectedTopicArticles.clear();updateTopicSelection();await loadTopicBriefings();showView('topics');await openTopicPreview(result.briefing.id);say(id?'专题简报已更新。':'专题简报已创建。')}catch(error){say('保存专题失败：'+error.message)}}
 async function editTopic(id){try{const result=await api('/api/topic-briefings/'+encodeURIComponent(id));const briefing=result.briefing;editingBriefingId=id;document.querySelector('#topicTitle').value=briefing.title;document.querySelector('#topicTitleInView').value=briefing.title;selectedTopicArticles.clear();for(const articleId of briefing.article_ids)selectedTopicArticles.add(articleId);updateTopicSelection();selectedFeed='';searchNode.value='';showView('articles');await loadFeeds();await loadArticles();say('已载入专题文章，请调整选择后保存。')}catch(error){say('无法编辑专题：'+error.message)}}
-document.querySelector('#articles').addEventListener('change',event=>{const checkbox=event.target.closest('.brief-select input');if(!checkbox)return;if(checkbox.checked)selectedTopicArticles.add(checkbox.value);else selectedTopicArticles.delete(checkbox.value);updateTopicSelection()});
+document.querySelector('#articles').addEventListener('change',event=>{const topic=event.target.closest('.topic-select input');if(topic){if(topic.checked)selectedTopicArticles.add(topic.value);else selectedTopicArticles.delete(topic.value);updateTopicSelection();return}const newsletter=event.target.closest('.newsletter-select input');if(newsletter){if(newsletter.checked)selectedNewsletterArticles.add(newsletter.value);else selectedNewsletterArticles.delete(newsletter.value);updateNewsletterSelection();return}const epub=event.target.closest('.epub-select input');if(epub){const article=[...document.querySelectorAll('#articles .article')].find(card=>card.querySelector('.epub-select input')?.value===epub.value);if(epub.checked){if(article){const selected=[...window.currentArticles||[]].find(item=>item.id===epub.value);if(selected)selectedEpubArticles.set(epub.value,selected)}}else selectedEpubArticles.delete(epub.value);renderEpubSelection()}});
 articlesNode.addEventListener('click',event=>{const button=event.target.closest('button[data-action="merge-duplicates"]');if(button)mergeDuplicateArticle(button)});
+document.querySelector('#epubSelected').addEventListener('click',event=>{const button=event.target.closest('button[data-epub-action]');if(!button)return;const id=button.dataset.articleId;if(button.dataset.epubAction==='remove')selectedEpubArticles.delete(id);else reorderEpubArticle(id,button.dataset.epubAction==='up'?-1:1);renderEpubSelection()});document.querySelector('#clearEpubSelection').onclick=()=>{selectedEpubArticles.clear();renderEpubSelection();say('已清空电子杂志文章选择。')};document.querySelector('#downloadEpub').onclick=async event=>{const button=event.currentTarget,title=document.querySelector('#epubTitle').value.trim()||'Feedloom 离线杂志';button.disabled=true;try{const response=await fetch('/api/reading-epub',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_ids:[...selectedEpubArticles.keys()],title})});if(!response.ok){let error={};try{error=await response.json()}catch{}throw new Error(error.error||'EPUB 导出失败')}const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a'),filename=title.replace(/[\\/:*?"<>|]/g,'-').slice(0,80)||'Feedloom 离线杂志';link.href=url;link.download=filename+'.epub';link.click();URL.revokeObjectURL(url);say('EPUB 已生成并开始下载。')}catch(error){say('EPUB 导出失败：'+error.message)}finally{button.disabled=!selectedEpubArticles.size}};
 document.querySelector('#saveTopicBtn').onclick=()=>saveTopic(document.querySelector('#topicTitle').value||document.querySelector('#topicTitleInView').value);
 document.querySelector('#saveTopicInViewBtn').onclick=()=>saveTopic(document.querySelector('#topicTitleInView').value||document.querySelector('#topicTitle').value);
 document.querySelector('#clearTopicSelection').onclick=()=>{selectedTopicArticles.clear();editingBriefingId='';updateTopicSelection();say('已清空专题文章选择。')};
@@ -335,7 +389,7 @@ document.querySelector('#rulePreviewDraft').onclick=previewDraftTagRule;
 document.querySelector('#ruleReset').onclick=()=>resetTagRuleForm();
 for(const node of [document.querySelector('#tagRules'),document.querySelector('#savedRulePreview')])node.addEventListener('click',event=>{const button=event.target.closest('button[data-rule-action]');if(button)handleTagRuleAction(button)});
 document.querySelector('#rulesTab').onclick=()=>showView('rules');
-document.querySelector('#tagFilter').addEventListener('change',loadArticles);
+document.querySelector('#tagFilter').addEventListener('change',loadArticles);document.querySelector('#articleDateFilter').addEventListener('change',loadArticles);
 for(const [from,to] of [['topicTitle','topicTitleInView'],['topicTitleInView','topicTitle']])document.querySelector('#'+from).addEventListener('input',event=>{document.querySelector('#'+to).value=event.target.value});
 document.querySelector('#topicBriefings').addEventListener('click',async event=>{const button=event.target.closest('button[data-topic-action]');if(!button)return;const id=button.dataset.briefingId,action=button.dataset.topicAction;button.disabled=true;try{if(action==='preview')await openTopicPreview(id);else if(action==='edit')await editTopic(id);else if(action==='delete'){await api('/api/topic-briefings/'+encodeURIComponent(id),{method:'DELETE'});await loadTopicBriefings();document.querySelector('#topicPreview').hidden=true;say('专题简报已删除。')}}catch(error){say(error.message)}finally{button.disabled=false}});
 document.querySelector('#opmlExportGroup').addEventListener('change',updateOpmlExportLink);
@@ -364,13 +418,13 @@ async function loadQueue(){
  }catch(error){say(error.message)}
 }
 function showView(view,load=true){
- const views=[['digest','digestView','digestTab'],['articles','articleView','articlesTab'],['queue','queueView','queueTab'],['topics','topicView','topicsTab'],['rules','rulesView','rulesTab']];
+ const views=[['digest','digestView','digestTab'],['articles','articleView','articlesTab'],['queue','queueView','queueTab'],['topics','topicView','topicsTab'],['rules','rulesView','rulesTab'],['health','healthView','healthTab']];
  for(const [name,section,tab] of views){
   const active=view===name;document.querySelector('#'+section).hidden=!active;
   const button=document.querySelector('#'+tab);button.classList.toggle('active',active);button.classList.toggle('secondary',!active);
  }
  const main=document.querySelector('main');
- for(const name of ['digest','queue','topic','rules'])main.classList.toggle(name+'-mode',view===(name==='topic'?'topics':name));
+ for(const name of ['digest','queue','topic','rules','health'])main.classList.toggle(name+'-mode',view===(name==='topic'?'topics':name));
  document.querySelector('.sidebar').hidden=view!=='articles';
  if(!load)return;
  if(view==='digest')loadDigest();
@@ -378,6 +432,7 @@ function showView(view,load=true){
  if(view==='queue')loadQueue();
  if(view==='topics')loadTopicBriefings();
  if(view==='rules'){loadTagRules();loadTags()}
+ if(view==='health')loadFeedHealth();
 }
 document.querySelector('#refreshBtn').onclick=async event=>{const button=event.currentTarget;button.disabled=true;say('正在抓取订阅源…');try{const result=await api('/api/refresh',{method:'POST'});say(`更新完成：处理 ${result.updated} 个订阅源，新增 ${result.new_articles} 篇文章。${result.errors?.length?' 有 '+result.errors.length+' 个订阅源失败。':''}`);await loadFeeds();await loadTags();await loadArticles();if(!document.querySelector('#digestView').hidden)await loadDigest()}catch(error){say('更新失败：'+error.message)}finally{button.disabled=false}};
 const opmlPanel=document.querySelector('#opmlPanel'),opmlFile=document.querySelector('#opmlFile'),opmlList=document.querySelector('#opmlList'),opmlSummary=document.querySelector('#opmlSummary');
@@ -393,8 +448,11 @@ document.querySelector('#opmlConfirm').onclick=async event=>{const button=event.
 
 document.addEventListener('submit',async event=>{if(!event.target.matches('.queue-action'))return;event.preventDefault();const form=event.target;const button=form.querySelector('button');const articleId=form.dataset.articleId;const topic=form.elements.topic.value.trim()||'未分类';button.disabled=true;try{await api('/api/queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:articleId,topic})});for(const sibling of document.querySelectorAll('.queue-action')){if(sibling.dataset.articleId!==articleId)continue;sibling.dataset.inQueue='true';sibling.elements.topic.value=topic;sibling.querySelector('button').textContent='更新主题'}say(form.dataset.inQueue==='true'?'阅读清单主题已更新。':'文章已加入稍后阅读。');if(!document.querySelector('#queueView').hidden)await loadQueue()}catch(error){say('加入失败：'+error.message)}finally{button.disabled=false}});
 queueArticlesNode.addEventListener('click',async event=>{const mergeButton=event.target.closest('button[data-action="merge-duplicates"]');if(mergeButton){await mergeDuplicateArticle(mergeButton);return}const button=event.target.closest('button[data-action]');if(!button)return;button.disabled=true;try{const action=button.dataset.action;const url=action==='read'?'/api/queue/read':'/api/queue?article_id='+encodeURIComponent(button.dataset.articleId);await api(url,{method:action==='read'?'POST':'DELETE',...(action==='read'?{headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:button.dataset.articleId})}:{})});say(action==='read'?'文章已标记为已读。':'文章已移出稍后阅读。');await loadQueue()}catch(error){say(error.message)}finally{button.disabled=false}});
-searchNode.addEventListener('input',()=>{clearTimeout(window.searchTimer);window.searchTimer=setTimeout(loadArticles,180)});document.querySelector('#clearBtn').onclick=()=>{selectedFeed='';searchNode.value='';document.querySelector('#tagFilter').value='';loadFeeds();loadArticles()};
-document.querySelector('#digestTab').onclick=()=>showView('digest');document.querySelector('#articlesTab').onclick=()=>showView('articles');document.querySelector('#queueTab').onclick=()=>showView('queue');document.querySelector('#topicsTab').onclick=()=>showView('topics');document.querySelector('#queueTopic').addEventListener('change',()=>{updateExportLink();loadQueue()});document.querySelector('#unreadOnly').addEventListener('change',()=>{updateExportLink();loadQueue()});
+searchNode.addEventListener('input',()=>{clearTimeout(window.searchTimer);window.searchTimer=setTimeout(loadArticles,180)});document.querySelector('#clearBtn').onclick=()=>{selectedFeed='';searchNode.value='';document.querySelector('#tagFilter').value='';document.querySelector('#articleDateFilter').value='';loadFeeds();loadArticles()};
+document.querySelector('#digestTab').onclick=()=>showView('digest');document.querySelector('#articlesTab').onclick=()=>showView('articles');document.querySelector('#queueTab').onclick=()=>showView('queue');document.querySelector('#topicsTab').onclick=()=>showView('topics');document.querySelector('#healthTab').onclick=()=>showView('health');document.querySelector('#healthReload').onclick=loadFeedHealth;
+healthFeedsNode.addEventListener('click',event=>{const button=event.target.closest('button[data-feed-id]');if(button)retryFeed(button)});
+document.querySelector('#healthResultOpen').onclick=async event=>{const button=event.currentTarget;selectedFeed=button.dataset.feedId;selectedArticleIds=JSON.parse(button.dataset.articleIds||'[]');searchNode.value='';document.querySelector('#articleDateFilter').value='';document.querySelector('#tagFilter').value='';await loadFeeds();showView('articles',false);await loadArticles()};
+document.querySelector('#queueTopic').addEventListener('change',()=>{updateExportLink();loadQueue()});document.querySelector('#unreadOnly').addEventListener('change',()=>{updateExportLink();loadQueue()});
 updateTopicSelection();
 updateTagRuleForm();
 loadTags();
@@ -444,6 +502,9 @@ def serve(
                 return
             if parsed.path == "/api/feeds":
                 self._json(200, {"feeds": store.feeds()})
+                return
+            if parsed.path == "/api/feed-health":
+                self._json(200, {"feeds": store.feed_health()})
                 return
             if parsed.path == "/api/tags":
                 self._json(200, {"tags": store.tags()})
@@ -525,6 +586,18 @@ def serve(
                 tag = (params.get("tag") or [None])[0]
                 date_filter = (params.get("date") or [None])[0]
                 matching = store.articles(feed_id=feed_id, query=query, limit=None, tag=tag)
+                article_ids = set(params.get("id", []))
+                if article_ids:
+                    matching = [
+                        article
+                        for article in matching
+                        if article.get("id") in article_ids
+                        or any(
+                            source.get("article_id") in article_ids
+                            for source in article.get("duplicate_sources", [])
+                            if isinstance(source, dict)
+                        )
+                    ]
                 available_dates = sorted(
                     {article_date for article in matching if (article_date := _article_date(article))},
                     reverse=True,
@@ -537,6 +610,8 @@ def serve(
                         return
                     matching = [article for article in matching if _article_date(article) == date_filter]
                 articles = _with_queue_state(store, matching[:200])
+                for article in articles:
+                    article["reading_status"] = article_reading_status(article)
                 self._json(200, {"articles": articles, "available_dates": available_dates})
                 return
             if parsed.path == "/api/queue":
@@ -559,6 +634,48 @@ def serve(
 
         def do_POST(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
             path = urlparse(self.path).path
+            if path.startswith("/api/feeds/") and path.endswith("/retry"):
+                feed_id = unquote(path.removeprefix("/api/feeds/").removesuffix("/retry"))
+                if not feed_id:
+                    self._json(400, {"error": "订阅源标识无效"})
+                    return
+                feed = store.get_feed(feed_id)
+                if feed is None:
+                    self._json(404, {"error": "找不到订阅源"})
+                    return
+                result = refresh(store, feed["url"])
+                health = next(
+                    (item for item in store.feed_health() if item["id"] == feed["id"]),
+                    None,
+                )
+                articles = [
+                    article
+                    for article_id in result["new_article_ids"]
+                    if (article := store.get_article(article_id)) is not None
+                ]
+                self._json(200, {"result": result, "feed": health, "articles": articles})
+            if path == "/api/reading-epub":
+                payload = self._json_body()
+                article_ids = payload.get("article_ids") if payload else None
+                title = payload.get("title") if payload else None
+                if (
+                    not isinstance(article_ids, list)
+                    or not article_ids
+                    or any(not isinstance(article_id, str) or not article_id.strip() for article_id in article_ids)
+                    or len(set(article_ids)) != len(article_ids)
+                ):
+                    self._json(400, {"error": "请先选择至少一篇不重复的文章"})
+                    return
+                if not isinstance(title, str) or not title.strip():
+                    self._json(400, {"error": "请填写电子杂志标题"})
+                    return
+                try:
+                    body = generate_epub_from_store(store, article_ids, title.strip())
+                except ValueError as exc:
+                    self._json(400, {"error": str(exc)})
+                    return
+                self._send(200, body, "application/epub+zip", filename="feedloom-reading.epub")
+                return
             if path == "/api/articles/merge":
                 payload = self._json_body()
                 article_ids = payload.get("article_ids") if payload else None
