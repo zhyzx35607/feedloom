@@ -122,7 +122,14 @@ def refresh(store, url: str | None = None) -> dict:
         feeds = [feed] if feed else []
     else:
         feeds = store.feeds()
-    result = {"updated": 0, "articles": 0, "new_articles": 0, "feeds": [], "errors": []}
+    result = {
+        "updated": 0,
+        "articles": 0,
+        "new_articles": 0,
+        "new_article_ids": [],
+        "feeds": [],
+        "errors": [],
+    }
     if url and not feeds:
         result["errors"].append({"url": url, "error": "找不到该订阅源"})
         return result
@@ -138,11 +145,25 @@ def refresh(store, url: str | None = None) -> dict:
             if len(data) > 5_000_000:
                 raise ValueError("订阅内容超过 5 MB")
             title, site_url, articles = parse_feed(data, feed["url"])
-            new_articles = store.save_feed(feed["id"], title, site_url, articles)
+            saved = store.save_feed_with_result(feed["id"], title, site_url, articles)
             result["updated"] += 1
             result["articles"] += len(articles)
-            result["new_articles"] += new_articles
-            result["feeds"].append({"id": feed["id"], "title": title or feed["title"], "articles": len(articles)})
+            result["new_articles"] += saved["new_articles"]
+            result["new_article_ids"].extend(saved["new_article_ids"])
+            result["feeds"].append(
+                {
+                    "id": feed["id"],
+                    "title": title or feed["title"],
+                    "articles": len(articles),
+                    "new_articles": saved["new_articles"],
+                    "new_article_ids": saved["new_article_ids"],
+                    "last_fetched_at": saved["fetched_at"],
+                }
+            )
         except Exception as exc:
-            result["errors"].append({"id": feed["id"], "url": feed["url"], "error": str(exc)})
+            error = str(exc)
+            store.record_feed_failure(feed["id"], error)
+            result["errors"].append(
+                {"id": feed["id"], "url": feed["url"], "error": error}
+            )
     return result

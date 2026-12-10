@@ -52,6 +52,16 @@ def _parser() -> argparse.ArgumentParser:
 
     commands.add_parser("list", help="列出订阅源")
 
+    health = commands.add_parser(
+        "source-health", aliases=["health"], help="查看订阅源状态并重试抓取"
+    )
+    health_commands = health.add_subparsers(
+        dest="health_command", required=True
+    )
+    health_commands.add_parser("list", help="查看抓取状态、最近文章数和错误摘要")
+    health_retry = health_commands.add_parser("retry", help="立即重试单个订阅源")
+    health_retry.add_argument("identifier", help="订阅源网址或 ID（可用 list 查看）")
+
     import_opml = commands.add_parser(
         "import-opml", help="预览并导入 OPML 订阅清单"
     )
@@ -180,6 +190,65 @@ def main(argv: list[str] | None = None) -> int:
                 f"{feed.get('id', '')}\t{feed.get('category') or '未分类'}\t"
                 f"{feed.get('title') or feed.get('url', '')}\t{feed.get('url', '')}"
             )
+        return 0
+    if args.command in {"source-health", "health"}:
+        if args.health_command == "list":
+            status_labels = {
+                "success": "成功",
+                "failure": "失败",
+                "pending": "待抓取",
+                "stale": "长期未更新",
+            }
+            rows = store.feed_health()
+            if not rows:
+                print("还没有订阅源。使用 `feedloom add <网址>` 添加一个。")
+                return 0
+            for feed in rows:
+                title = feed.get("title") or feed.get("url", "")
+                status = status_labels.get(feed.get("status"), "待重试")
+                if feed.get("status") == "failure":
+                    details = []
+                    if feed.get("retry_pending"):
+                        details.append("待重试")
+                    if feed.get("is_stale"):
+                        details.append("长期未更新")
+                    if details:
+                        status = f"失败（{'、'.join(details)}）"
+                fetched_at = feed.get("last_fetched_at") or "从未抓取"
+                print(f"{title} [{feed.get('id', '')}]")
+                print(
+                    f"  状态：{status}；最近抓取：{fetched_at}；"
+                    f"文章数：{feed.get('article_count', 0)}"
+                )
+                if feed.get("error_summary"):
+                    print(f"  最近错误：{feed['error_summary']}")
+            return 0
+
+        result = refresh(store, args.identifier)
+        errors = result.get("errors", [])
+        if errors:
+            for error in errors:
+                print(
+                    f"抓取失败：{error.get('url') or args.identifier}："
+                    f"{error.get('error', '未知错误')}"
+                )
+            return 1
+
+        feed_result = next(iter(result.get("feeds", [])), {})
+        title = feed_result.get("title") or args.identifier
+        fetched_at = feed_result.get("last_fetched_at") or "时间未知"
+        print(f"抓取成功：{title}")
+        print(
+            f"最近抓取：{fetched_at}；本次文章：{feed_result.get('articles', 0)} 篇；"
+            f"新增：{result.get('new_articles', 0)} 篇"
+        )
+        for article_id in result.get("new_article_ids", []):
+            article = store.get_article(article_id)
+            if article is None:
+                continue
+            title = article.get("title", "（无标题）")
+            link = article.get("link", "")
+            print(f"  [{article_id}] {title}\n  {link}")
         return 0
     if args.command == "import-opml" or (
         args.command == "opml" and args.opml_command in {"preview", "import"}

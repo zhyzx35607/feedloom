@@ -21,6 +21,7 @@ from .duplicate_articles import (
     merge_sources,
 )
 from .subscription_opml import valid_feed_url
+from .source_health import feed_health_rows
 
 
 def _now() -> str:
@@ -208,6 +209,19 @@ class Store:
                 feed_id = _feed_id(identifier)
                 feed = self._feeds.get(feed_id)
             return dict(feed) if feed else None
+
+    def feed_health(self, stale_after_days: int = 7) -> list[dict]:
+        """列出订阅源最近一次抓取结果和健康状态。"""
+        with self._synchronized():
+            article_counts: dict[str, int] = {}
+            for article in self._articles.values():
+                feed_id = str(article.get("feed_id", ""))
+                article_counts[feed_id] = article_counts.get(feed_id, 0) + 1
+            feeds = [
+                {"category": "", "site_url": "", "type": "rss", **feed}
+                for feed in self._feeds.values()
+            ]
+            return feed_health_rows(feeds, article_counts, stale_after_days)
 
     def articles(
         self,
@@ -636,14 +650,30 @@ class Store:
         site_url: str,
         articles: list[dict],
     ) -> int:
+        return self.save_feed_with_result(feed_id, title, site_url, articles)["new_articles"]
+
+    def save_feed_with_result(
+        self,
+        feed_id: str,
+        title: str,
+        site_url: str,
+        articles: list[dict],
+    ) -> dict:
+        """保存一次成功抓取，并返回新文章 ID，供结果页直接链接。"""
         with self._synchronized():
             feed = self._feeds.get(feed_id)
             if feed is None:
                 raise ValueError(f"找不到订阅源: {feed_id}")
             feed["title"] = (title or "").strip() or feed["title"]
             feed["site_url"] = site_url or feed.get("site_url", "")
-            feed["updated_at"] = _now()
+            fetched_at = _now()
+            feed["updated_at"] = fetched_at
+            feed["last_fetched_at"] = fetched_at
+            feed["last_success_at"] = fetched_at
+            feed["last_attempt_status"] = "success"
+            feed["last_error"] = ""
             new_articles = 0
+            new_article_ids = []
             for entry in articles:
                 link = str(entry.get("link", "")).strip()
                 identity = link or str(entry.get("title", ""))
@@ -651,12 +681,13 @@ class Store:
                 current = self._articles.get(key, {})
                 if not current:
                     new_articles += 1
+                    new_article_ids.append(key)
                 article = {
                     **current,
                     **entry,
                     "id": key,
                     "feed_id": feed_id,
-                    "fetched_at": _now(),
+                    "fetched_at": fetched_at,
                 }
                 tags = current.get("tags", [])
                 article["tags"] = list(tags) if isinstance(tags, list) else []
@@ -685,7 +716,23 @@ class Store:
                     if rule.get("enabled") and matches(rule, article):
                         add_tag(article, str(rule["tag"]))
             self._save()
-            return new_articles
+            return {
+                "new_articles": new_articles,
+                "new_article_ids": new_article_ids,
+                "articles": len(articles),
+                "fetched_at": fetched_at,
+            }
+
+    def record_feed_failure(self, feed_id: str, error: str) -> None:
+        """记录订阅源最近一次失败，同时保留上次成功抓取数据。"""
+        with self._synchronized():
+            feed = self._feeds.get(feed_id)
+            if feed is None:
+                return
+            feed["last_fetched_at"] = _now()
+            feed["last_attempt_status"] = "failure"
+            feed["last_error"] = str(error).strip() or "抓取失败"
+            self._save()
 
     def tag_rules(self) -> list[dict]:
         """列出自动标签规则。"""

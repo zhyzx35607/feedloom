@@ -5,6 +5,7 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、�
 ## 功能
 
 - 添加、移除和更新 RSS/Atom 订阅源，订阅与文章保存在本机。
+- 查看订阅源健康状态、最近抓取时间、抓取文章数和最近错误；可立即重试单个来源，并查看本次新增文章。
 - 从 OPML 文件预览并确认批量导入 RSS/Atom 订阅，也可将现有订阅导出为 OPML，便于在阅读器之间迁移。
 - 在简洁的网页界面中按来源阅读文章，并搜索标题和正文。
 - 根据文章链接和可用标题识别重复文章，在阅读列表中显示重复来源数量；可查看各订阅来源及原文链接，并将重复项归并为一条阅读记录。
@@ -41,6 +42,56 @@ uv run python -m feedloom web
 ```
 
 浏览器打开 <http://127.0.0.1:8000> 即可查看订阅文章。网页可浏览订阅源和文章、搜索内容、更新订阅并生成每日摘要和简报，也可预览并确认导入 OPML、导出订阅清单。文章列表和展开的详情页均可将文章加入稍后阅读清单；清单支持按主题和未读状态筛选、标记已读、移除文章及导出 Markdown。
+
+### 查看订阅源状态并重试
+
+打开网页顶部的「订阅源状态」页面，可查看每个来源的最近抓取时间、当前已保存的文章总数和最近错误摘要。页面标明「成功」「失败」「待抓取」和「长期未更新」状态；从未成功抓取的来源显示为「待抓取」，最近一次成功抓取距今满 7 天的来源会标记为「长期未更新」。如果最近一次抓取失败，来源会同时显示失败和待重试状态，并保留错误摘要，便于定位地址不可用或返回内容无效等问题。
+
+点击来源旁的「立即重试」即可单独抓取该来源。结果区会显示本次抓取是否成功、新增文章数量及文章链接；点击新增文章可打开对应原文，也可选择跳转到该来源的订阅文章列表。也可在命令行查看全部来源或重试某个来源：
+
+```sh
+uv run python -m feedloom source-health list
+uv run python -m feedloom source-health retry <订阅源网址或标识>
+```
+
+下面的本地示例使用仓库自带 RSS 文件和一个暂不存在的文件地址，演示抓取失败、查看错误，以及修复地址对应文件后重试并入库。先在仓库根目录准备本地样例目录：
+
+```sh
+mkdir -p .feedloom-health-demo
+cp examples/sample-feed.xml .feedloom-health-demo/healthy.xml
+```
+
+在第一个终端启动本地静态文件服务：
+
+```sh
+python3 -m http.server --bind 127.0.0.1 --directory .feedloom-health-demo 8765
+```
+
+在第二个终端添加一个正常来源和一个会返回 404 的来源，然后运行抓取并查看健康状态：
+
+```sh
+export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
+uv sync
+uv run python -m feedloom --db .feedloom-health-demo/feedloom.json add http://127.0.0.1:8765/healthy.xml --title "本地正常示例"
+uv run python -m feedloom --db .feedloom-health-demo/feedloom.json add http://127.0.0.1:8765/retry.xml --title "本地待修复示例"
+uv run python -m feedloom --db .feedloom-health-demo/feedloom.json update
+uv run python -m feedloom --db .feedloom-health-demo/feedloom.json source-health list
+uv run python -m feedloom --db .feedloom-health-demo/feedloom.json web
+```
+
+浏览器打开 <http://127.0.0.1:8000>，确认「本地待修复示例」显示失败及 404 错误。保持本地文件服务运行，在第三个终端把示例 RSS 放到失败地址，并替换文章链接，避免与正常来源中的样例文章重复：
+
+```sh
+sed 's#example.com#retry.example#g' examples/sample-feed.xml > .feedloom-health-demo/retry.xml
+```
+
+回到网页点击该来源的「立即重试」，或在第三个终端运行以下命令：
+
+```sh
+uv run python -m feedloom --db .feedloom-health-demo/feedloom.json source-health retry http://127.0.0.1:8765/retry.xml
+```
+
+成功后结果会显示新增文章，文章会保存到本地阅读列表，可从结果中的文章链接打开。演示结束后停止本地文件服务并删除 `.feedloom-health-demo` 目录。
 
 ### 识别与归并重复文章
 
@@ -133,6 +184,8 @@ uv run python -m feedloom opml export --group "新闻 / 科技" --output 科技�
 | `remove <地址或标识>` | 移除订阅源 |
 | `update [地址或标识]` | 更新指定订阅源；省略参数时更新全部订阅 |
 | `list` | 列出已保存的订阅源 |
+| `source-health list` | 查看订阅源健康状态、最近抓取时间、文章数和错误摘要 |
+| `source-health retry <地址或标识>` | 立即重试单个来源并显示本次新增文章 |
 | `opml preview <文件>` | 预览 OPML 订阅、分组映射和已存在状态 |
 | `opml import <文件> [--yes]` | 导入 OPML 中的订阅；已有地址会跳过 |
 | `opml export [--group 分组] [-o 文件]` | 导出全部订阅或指定分组；省略文件时输出到终端 |
