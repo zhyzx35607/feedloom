@@ -112,6 +112,13 @@ def _parser() -> argparse.ArgumentParser:
     digest.add_argument("--tag", help="按文章标签筛选")
     digest.add_argument("--output", "-o", help="Markdown 输出文件；省略时打印到终端")
 
+    epub = commands.add_parser("epub", help="将指定文章按给定顺序导出为离线 EPUB 杂志")
+    epub.add_argument(
+        "article_ids", nargs="+", help="文章 ID，按输入顺序编排；可从 articles 命令查看"
+    )
+    epub.add_argument("--title", default="Feedloom 离线杂志", help="杂志封面标题")
+    epub.add_argument("--output", "-o", required=True, help="EPUB 输出文件路径")
+
     queue = commands.add_parser("queue", help="管理稍后阅读清单")
     queue_commands = queue.add_subparsers(dest="queue_command", required=True)
 
@@ -401,6 +408,31 @@ def main(argv: list[str] | None = None) -> int:
             print(f"每日摘要已导出：{target}")
         else:
             sys.stdout.write(markdown)
+        return 0
+    if args.command == "epub":
+        from .reading_epub import build_epub
+
+        selected = []
+        for article_id in args.article_ids:
+            article = store.get_article(article_id)
+            if article is None:
+                print(f"找不到文章：{article_id}", file=sys.stderr)
+                return 1
+            selected.append(article)
+        try:
+            contents = build_epub(selected, title=args.title)
+            target = Path(args.output).expanduser()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(contents)
+        except (OSError, ValueError) as exc:
+            print(f"无法导出 EPUB：{exc}", file=sys.stderr)
+            return 1
+        full_count = sum(bool(item.get("fulltext_html") or item.get("fulltext_text")) for item in selected)
+        summary_count = len(selected) - full_count
+        print(
+            f"EPUB 杂志已导出：{target}（{len(selected)} 篇；"
+            f"{full_count} 篇已保存正文，{summary_count} 篇使用摘要）"
+        )
         return 0
     if args.command == "web":
         from .web import serve

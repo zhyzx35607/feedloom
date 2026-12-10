@@ -45,6 +45,23 @@ def _child_text(element: ElementTree.Element, *names: str) -> str:
     return ""
 
 
+def _entry_author(element: ElementTree.Element, atom: bool) -> str:
+    """Extract RSS author/creator text or Atom author names."""
+    names: list[str] = []
+    for child in element:
+        tag = _local(child.tag)
+        if atom and tag == "author":
+            value = _child_text(child, "name")
+        elif not atom and tag in {"creator", "author"}:
+            value = " ".join(part.strip() for part in child.itertext() if part.strip())
+        else:
+            continue
+        value = _plain(value)
+        if value and value not in names:
+            names.append(value)
+    return "、".join(names)
+
+
 def _date(value: str) -> str:
     if not value:
         return ""
@@ -107,6 +124,7 @@ def parse_feed(data: bytes, source_url: str) -> tuple[str, str, list[dict]]:
             {
                 "title": _plain(title),
                 "link": link,
+                "author": _entry_author(node, root_name == "feed"),
                 "summary": _plain(summary),
                 "content": _plain(content),
                 "published": _date(_child_text(node, "pubdate", "published", "updated", "date")),

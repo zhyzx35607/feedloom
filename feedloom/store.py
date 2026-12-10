@@ -87,6 +87,9 @@ class Store:
                 feed.setdefault("category", "")
                 feed.setdefault("site_url", "")
                 feed.setdefault("type", "rss")
+        for article in self._articles.values():
+            if isinstance(article, dict):
+                article.setdefault("author", "")
 
     @contextmanager
     def _synchronized(self):
@@ -689,6 +692,9 @@ class Store:
                     "feed_id": feed_id,
                     "fetched_at": fetched_at,
                 }
+                article["author"] = str(
+                    entry.get("author") or current.get("author") or ""
+                ).strip()
                 tags = current.get("tags", [])
                 article["tags"] = list(tags) if isinstance(tags, list) else []
                 incoming_tags = entry.get("tags", [])
