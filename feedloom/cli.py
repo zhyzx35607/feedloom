@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .briefing import generate_briefing
 from .feeds import refresh
+from .reading_digest import export_digest_markdown, generate_digest
 from .subscription_opml import parse_opml, to_opml, url_identity
 from .store import Store
 
@@ -86,6 +87,12 @@ def _parser() -> argparse.ArgumentParser:
     brief = commands.add_parser("brief", help="生成简报并可导出 Markdown 或本机音频")
     brief.add_argument("--output", "-o", help="Markdown 输出文件；省略时打印到终端")
     brief.add_argument("--audio", help="可选：将简报合成为本机音频文件")
+
+    digest = commands.add_parser("digest", help="生成按主题归类的未读订阅摘要")
+    digest.add_argument("--date", help="按发布日期筛选（格式：YYYY-MM-DD）")
+    digest.add_argument("--feed", help="按订阅源 ID 筛选")
+    digest.add_argument("--tag", help="按文章标签筛选")
+    digest.add_argument("--output", "-o", help="Markdown 输出文件；省略时打印到终端")
 
     queue = commands.add_parser("queue", help="管理稍后阅读清单")
     queue_commands = queue.add_subparsers(dest="queue_command", required=True)
@@ -289,6 +296,31 @@ def main(argv: list[str] | None = None) -> int:
 
             synthesize(markdown, args.audio)
             print(f"音频已生成：{args.audio}")
+        return 0
+    if args.command == "digest":
+        try:
+            digest_data = generate_digest(
+                store, target_date=args.date, feed_id=args.feed, tag=args.tag
+            )
+        except ValueError as exc:
+            print(f"无法生成摘要：{exc}", file=sys.stderr)
+            return 1
+        method = {
+            "local": "本地提取",
+            "model": "模型生成",
+            "mixed": "模型生成与本地提取",
+        }.get(digest_data.get("method"), "本地提取")
+        print(f"摘要生成方式：{method}", file=sys.stderr)
+        for warning in digest_data.get("warnings", []):
+            print(str(warning), file=sys.stderr)
+        markdown = export_digest_markdown(digest_data)
+        if args.output:
+            target = Path(args.output).expanduser()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(markdown, encoding="utf-8")
+            print(f"每日摘要已导出：{target}")
+        else:
+            sys.stdout.write(markdown)
         return 0
     if args.command == "web":
         from .web import serve

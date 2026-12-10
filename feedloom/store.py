@@ -67,6 +67,15 @@ class Store:
             or not isinstance(self._tag_rules, dict)
         ):
             raise ValueError(f"本地数据文件格式无效: {self.path}")
+        for article_id, queue_item in self._reading_queue.items():
+            article = self._articles.get(article_id)
+            if (
+                isinstance(article, dict)
+                and isinstance(queue_item, dict)
+                and queue_item.get("read_at")
+                and not article.get("read_at")
+            ):
+                article["read_at"] = queue_item["read_at"]
         for feed in self._feeds.values():
             if isinstance(feed, dict):
                 feed.setdefault("category", "")
@@ -201,7 +210,7 @@ class Store:
         self,
         feed_id: str | None = None,
         query: str | None = None,
-        limit: int = 100,
+        limit: int | None = 100,
         tag: str | None = None,
     ) -> list[dict]:
         with self._synchronized():
@@ -212,6 +221,7 @@ class Store:
             needle = (query or "").casefold().strip()
             selected_tag = (tag or "").casefold().strip()
             feed_titles = {feed["id"]: feed.get("title", "") for feed in self._feeds.values()}
+            feed_categories = {feed["id"]: feed.get("category", "") for feed in self._feeds.values()}
             found = []
             for article in self._articles.values():
                 if feed_ids is not None and article.get("feed_id") not in feed_ids:
@@ -231,13 +241,17 @@ class Store:
                     continue
                 item = dict(article)
                 item["tags"] = article_tags
+                queued = self._reading_queue.get(article.get("id"), {})
+                queued_read_at = queued.get("read_at", "") if isinstance(queued, dict) else ""
+                item["read_at"] = article.get("read_at") or queued_read_at
                 item.setdefault("feed_title", feed_titles.get(item.get("feed_id"), ""))
+                item.setdefault("feed_category", feed_categories.get(item.get("feed_id"), ""))
                 found.append(item)
             found.sort(
                 key=lambda article: (article.get("published", ""), article.get("fetched_at", "")),
                 reverse=True,
             )
-            return found[: max(0, limit)]
+            return found if limit is None else found[: max(0, limit)]
 
     def tags(self) -> list[str]:
         """列出文章中已保存的标签。"""
@@ -266,7 +280,7 @@ class Store:
             self._reading_queue[article_id] = {
                 "topic": selected_topic,
                 "added_at": current.get("added_at") or _now(),
-                "read_at": current.get("read_at", ""),
+                "read_at": article.get("read_at") or current.get("read_at", ""),
             }
             self._save()
             return self._queue_item(article_id)
@@ -283,14 +297,15 @@ class Store:
                     continue
                 if topic is not None and queue_item.get("topic", "未分类") != topic:
                     continue
-                if unread_only and queue_item.get("read_at"):
+                read_at = article.get("read_at") or queue_item.get("read_at", "")
+                if unread_only and read_at:
                     continue
                 item = dict(article)
                 item.setdefault("feed_title", feed_titles.get(item.get("feed_id"), ""))
                 item.update(
                     topic=queue_item.get("topic", "未分类"),
                     added_at=queue_item.get("added_at", ""),
-                    read_at=queue_item.get("read_at", ""),
+                    read_at=read_at,
                 )
                 found.append(item)
             found.sort(
@@ -304,9 +319,21 @@ class Store:
             queue_item = self._reading_queue.get(article_id)
             if not isinstance(queue_item, dict):
                 return False
-            if not queue_item.get("read_at"):
-                queue_item["read_at"] = _now()
-                self._save()
+            return self.mark_article_read(article_id)
+
+    def mark_article_read(self, article_id: str) -> bool:
+        """标记任意文章已读，并同步稍后阅读队列中的状态。"""
+        with self._synchronized():
+            article = self._articles.get(article_id)
+            if article is None:
+                return False
+            queue_item = self._reading_queue.get(article_id)
+            queued_read_at = queue_item.get("read_at", "") if isinstance(queue_item, dict) else ""
+            read_at = article.get("read_at") or queued_read_at or _now()
+            article["read_at"] = read_at
+            if isinstance(queue_item, dict):
+                queue_item["read_at"] = read_at
+            self._save()
             return True
 
     def remove_from_queue(self, article_id: str) -> bool:
@@ -469,7 +496,7 @@ class Store:
         article.update(
             topic=queue_item.get("topic", "未分类"),
             added_at=queue_item.get("added_at", ""),
-            read_at=queue_item.get("read_at", ""),
+            read_at=article.get("read_at") or queue_item.get("read_at", ""),
         )
         return article
 

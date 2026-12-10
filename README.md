@@ -1,6 +1,6 @@
 # Feedloom
 
-Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、按来源浏览和搜索，并整理每日简报或可分享的专题简报。用户可以从网页文章列表将文章加入按主题组织的稍后阅读清单，筛选未读内容、标记已读或移除文章，并将清单导出为 Markdown。简报也可以导出为 Markdown；安装了本机语音合成工具时，还可以生成音频文件。
+Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、按来源浏览和搜索，把未读文章整理为按主题归类的每日摘要，并生成可分享的简报。用户可以从网页文章列表将文章加入按主题组织的稍后阅读清单，筛选未读内容、标记已读或移除文章，并将清单导出为 Markdown。简报也可以导出为 Markdown；安装了本机语音合成工具时，还可以生成音频文件。
 
 ## 功能
 
@@ -11,6 +11,7 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、�
 - 在文章详情中手动获取可公开访问的网页正文，在 Feedloom 内切换查看订阅原文和提取全文；成功获取的正文保存在本地，可离线阅读并手动重新获取。
 - 从文章列表或详情页将文章加入稍后阅读清单，按主题和未读状态筛选、标记已读或移除文章。
 - 将阅读清单导出为 Markdown，包含文章标题、摘要和原文链接。
+- 把未读文章按主题整理为中文每日摘要，可按日期和订阅源筛选，直接打开原文或标记已读。
 - 从已保存的文章生成简体中文每日简报，导出为 Markdown。
 - 从文章列表挑选多篇文章，创建、编辑和预览专题简报；导出的简体中文 Markdown 包含文章标题、摘要、文章来源和原文链接。
 - 可选调用本机语音合成引擎生成简报音频；Feedloom 不会把文章发送到在线语音服务。
@@ -38,6 +39,34 @@ uv run python -m feedloom web
 ```
 
 浏览器打开 <http://127.0.0.1:8000> 即可查看订阅文章。网页可浏览订阅源和文章、搜索内容、更新订阅并生成简报，也可预览并确认导入 OPML、导出订阅清单。文章列表和展开的详情页均可将文章加入稍后阅读清单；清单支持按主题和未读状态筛选、标记已读、移除文章及导出 Markdown。
+
+### 每日阅读摘要
+
+订阅源更新后，打开网页顶部的「每日摘要」即可查看尚未读过的文章。默认展示最近有未读文章的发布日期，也可按日期、订阅源和标签筛选。未提供发布日期的文章使用抓取日期。摘要按主题分组，每篇文章都有「查看原文」和「标记已读」操作；标记后会从未读摘要中移除，并同步稍后阅读清单中的已读状态。
+
+未配置模型时，Feedloom 无需额外安装即可从已保存的文章摘要或正文提取句子，并结合已有标签、订阅分类与关键词整理主题。摘录保留原文语言，中文订阅可直接生成中文摘录。
+
+也可以在命令行生成摘要，并按日期、订阅源或标签筛选：
+
+```sh
+uv run python -m feedloom digest
+uv run python -m feedloom list
+uv run python -m feedloom digest --date 2026-12-08 --feed "替换为 list 输出的订阅源标识" --output 每日摘要.md
+uv run python -m feedloom digest --tag 科技
+```
+
+如需使用兼容 OpenAI Chat Completions 接口的模型，启动 Feedloom 前设置模型名、接口地址和密钥：
+
+```sh
+export FEEDLOOM_SUMMARY_MODEL="模型名称"
+export FEEDLOOM_API_BASE="https://模型服务地址/v1"
+export FEEDLOOM_API_KEY="模型服务密钥"
+uv run python -m feedloom web
+```
+
+配置模型后，Feedloom 会将待摘要的文章内容发送到所配置的模型服务，生成简体中文摘要；主题分组仍结合已有标签、订阅分类与关键词整理。模型调用失败时会显示提示并使用本机摘录；清除 `FEEDLOOM_SUMMARY_MODEL` 即可恢复本机摘要。
+
+`FEEDLOOM_API_BASE` 默认使用 `https://api.openai.com/v1`。使用无需认证的本地兼容服务时，可省略 `FEEDLOOM_API_KEY`。
 
 ### 自动分类规则
 
@@ -98,6 +127,7 @@ OPML 中的嵌套文件夹会作为订阅分类保留。网页顶部也提供「
 | `queue read <文章标识>` | 将清单中的文章标记为已读 |
 | `queue remove <文章标识>` | 从清单中移除文章 |
 | `queue export [--topic 主题] [--unread-only] [-o 文件]` | 导出阅读清单 Markdown；省略文件时打印到终端 |
+| `digest [--date 日期] [--feed 标识] [--tag 标签] [-o 文件]` | 生成未读文章的中文摘要，可按日期、订阅源和标签筛选 |
 | `brief --output <文件>` | 生成简报并导出为 Markdown |
 | `brief --audio <文件>` | 在本机语音引擎可用时同时导出音频 |
 | `web [--host 主机] [--port 端口]` | 启动网页阅读器，默认仅监听本机 `127.0.0.1:8000` |
@@ -135,7 +165,7 @@ uv run python -m feedloom queue export --topic "科技" --unread-only --output �
 
 ## 本地数据与隐私
 
-订阅源和抓取的文章存放在本地数据文件中，默认位于用户数据目录下的 `feedloom/feedloom.json`（Linux 通常是 `~/.local/share/feedloom/feedloom.json`）。可通过 `FEEDLOOM_DB` 指定其他数据文件路径。更新订阅时，Feedloom 会直接请求对应的 RSS/Atom 地址；阅读和简报生成在本机完成。
+订阅源和抓取的文章存放在本地数据文件中，默认位于用户数据目录下的 `feedloom/feedloom.json`（Linux 通常是 `~/.local/share/feedloom/feedloom.json`）。可通过 `FEEDLOOM_DB` 指定其他数据文件路径。更新订阅时，Feedloom 会直接请求对应的 RSS/Atom 地址。阅读、本机摘录与简报生成在本机完成；启用模型摘要时，文章内容会发送到所配置的模型接口。
 
 网页服务默认只监听本机回环地址，不会自动向公网开放。若主动修改监听地址，应自行确保网络访问范围符合预期。
 
@@ -147,9 +177,16 @@ uv sync
 uv run python -m feedloom smoke
 uv run python -m unittest tests.test_fulltext_reading_smoke -v
 uv run python -m unittest discover -s tests -v
+uv run python -m compileall -q feedloom tests
 ```
 
 `smoke` 使用本地样例订阅和临时数据文件，不依赖外部 RSS 服务。GitHub Actions 会运行精简的项目检查与功能验证。
+
+仅验证每日摘要时，运行以下端到端测试。它会启动真实网页应用和本地示例订阅服务，导入订阅、抓取文章、生成摘要，验证日期与来源筛选、打开原文及标记已读。
+
+```sh
+uv run python -m unittest tests.test_reading_digest_smoke -v
+```
 
 ## 常见问题
 
