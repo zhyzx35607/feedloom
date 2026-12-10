@@ -41,6 +41,15 @@ class SubscriptionOpmlTest(unittest.TestCase):
             self.assertIn("https://example.com/machine-learning.xml", listing)
             self.assertIn("https://example.org/local-reading.xml", listing)
             run_cli("export-opml", "--output", str(export_path))
+            preview = run_cli("opml", "preview", str(SAMPLE_OPML))
+            self.assertIn("分组：科技 / 人工智能", preview)
+            self.assertIn("已存在，导入时跳过", preview)
+
+            grouped_path = Path(directory) / "grouped.opml"
+            run_cli("opml", "export", "--group", "科技", "--output", str(grouped_path))
+            grouped = ET.parse(grouped_path).getroot()
+            group_urls = [node.attrib["xmlUrl"] for node in grouped.iter() if "xmlUrl" in node.attrib]
+            self.assertEqual(group_urls, ["https://example.com/machine-learning.xml"])
 
             root = ET.parse(export_path).getroot()
             feeds: dict[str, str] = {}

@@ -15,6 +15,7 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、�
 - 把未读文章按主题整理为中文每日摘要，可按日期和订阅源筛选，直接打开原文或标记已读。
 - 从已保存的文章生成简体中文每日简报，导出为 Markdown。
 - 从文章列表挑选多篇文章，创建、编辑和预览专题简报；导出的简体中文 Markdown 包含文章标题、摘要、文章来源和原文链接。
+- 从订阅文章中按日期和标签筛选并挑选内容，编辑邮件简报标题，预览、复制或下载 HTML 与纯文本；结果包含文章标题、来源和链接，可自行发送到任意邮件服务。
 - 可选调用本机语音合成引擎生成简报音频；Feedloom 不会把文章发送到在线语音服务。
 - 提供本地样例端到端冒烟命令，验证 OPML 导入、重启读取与导出，以及网页清单操作和 Markdown 导出。
 - 通过本地 HTTP 文章源验证全文提取、排除导航与广告、保留失败摘要，以及重启后的离线阅读。
@@ -39,7 +40,7 @@ export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
 uv run python -m feedloom web
 ```
 
-浏览器打开 <http://127.0.0.1:8000> 即可查看订阅文章。网页可浏览订阅源和文章、搜索内容、更新订阅并生成简报，也可预览并确认导入 OPML、导出订阅清单。文章列表和展开的详情页均可将文章加入稍后阅读清单；清单支持按主题和未读状态筛选、标记已读、移除文章及导出 Markdown。
+浏览器打开 <http://127.0.0.1:8000> 即可查看订阅文章。网页可浏览订阅源和文章、搜索内容、更新订阅并生成每日摘要和简报，也可预览并确认导入 OPML、导出订阅清单。文章列表和展开的详情页均可将文章加入稍后阅读清单；清单支持按主题和未读状态筛选、标记已读、移除文章及导出 Markdown。
 
 ### 识别与归并重复文章
 
@@ -89,6 +90,10 @@ uv run python -m feedloom web
 
 在「订阅文章」列表中搜索并勾选要分享的文章，创建专题简报并填写标题。保存后可打开简报继续调整标题和所选文章，查看网页预览，并下载 Markdown 文件。导出内容包含各篇文章的标题、摘要、文章来源和可访问的原文链接，适合团队分享或留档。订阅源和文章需要先更新到本地，列表中才会显示可选内容。
 
+### 制作邮件简报
+
+打开「订阅文章」，按发布日期和标签筛选文章，再勾选要放入邮件的内容。输入简报标题后即可生成邮件简报；页面提供 HTML 和纯文本预览，以及复制和下载入口。导出结果包含标题、文章来源和原文链接，下载后可按需修改并粘贴到邮件客户端或发送服务中。Feedloom 只负责生成文件，不要求绑定或配置邮件服务。
+
 移除订阅时，可传入添加时使用的订阅地址或列表中显示的标识：
 
 ```sh
@@ -98,21 +103,25 @@ uv run python -m feedloom remove https://feeds.bbci.co.uk/news/world/rss.xml
 
 ## 导入与导出 OPML
 
-仓库提供了包含三条订阅、两层分组的 [OPML 导入示例](examples/opml_transfer/subscriptions.opml)。在网页中点击「导入 OPML」并选择该文件，可预览订阅地址和分组。Feedloom 按订阅地址识别已有项目，并在预览中标明状态；勾选要导入的项目后确认，新订阅会保留对应的分组路径，随后自动调用网页的订阅更新流程抓取文章。命令行可运行 `update` 更新全部订阅。也可以先用命令行预览文件，再加上 `--confirm` 导入尚未订阅的地址：
+仓库提供了包含中文标题、真实 RSS 地址和多层分组的 [OPML 迁移示例](examples/opml_portability/subscriptions.opml)。在网页中点击「导入 OPML」并选择文件，即可查看订阅标题、地址和将保存的分类路径，勾选要导入的订阅后确认。嵌套分组会按完整路径保存为订阅分类，例如「新闻 / 国际」；Feedloom 按订阅地址识别已有订阅，在预览中标为已存在且不会重复创建。网页导入后会更新新订阅并抓取文章。
+
+命令行可先预览，再确认导入；导入后运行 `update` 抓取文章：
 
 ```sh
 export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
-uv run python -m feedloom opml import examples/opml_transfer/subscriptions.opml
-uv run python -m feedloom opml import examples/opml_transfer/subscriptions.opml --confirm
+uv run python -m feedloom opml preview examples/opml_portability/subscriptions.opml
+uv run python -m feedloom opml import examples/opml_portability/subscriptions.opml --yes
+uv run python -m feedloom update
 ```
 
-导出当前全部订阅。指定 `-o` 可写入文件，省略时将 OPML 内容输出到终端：
+不指定分组时导出全部订阅。指定 `-o` 可写入文件，省略时将 OPML 内容输出到终端。使用 `--group` 可只导出该分组及其子分组，例如「新闻」会包含其下的「国际」和「科技」：
 
 ```sh
 uv run python -m feedloom opml export --output 我的订阅.opml
+uv run python -m feedloom opml export --group "新闻 / 科技" --output 科技订阅.opml
 ```
 
-OPML 中的嵌套文件夹会作为订阅分类保留。网页顶部也提供「导入 OPML」和「导出 OPML」入口：选择文件后可检查预览并勾选要添加的订阅，再确认导入；重复地址会标注为已存在并跳过，结果汇总会显示新增和跳过的数量。导出会包含当前全部订阅及其分组，可在另一份 Feedloom 数据目录中重新导入。
+导出文件会保留订阅标题、RSS/Atom 地址、可用的网站地址和分组结构，可在另一份 Feedloom 数据目录中重新导入。网页顶部也提供 OPML 导入和导出入口；导入预览会显示每个订阅的分类映射及已有状态，确认时只添加勾选的订阅。导出时可选择全部订阅或某个分组，选择上级分组会一并导出其下级分组。
 
 ## 命令
 
@@ -124,8 +133,9 @@ OPML 中的嵌套文件夹会作为订阅分类保留。网页顶部也提供「
 | `remove <地址或标识>` | 移除订阅源 |
 | `update [地址或标识]` | 更新指定订阅源；省略参数时更新全部订阅 |
 | `list` | 列出已保存的订阅源 |
-| `opml import <文件> [--confirm]` | 预览 OPML 中的订阅；添加 `--confirm` 后确认导入新订阅 |
-| `opml export [-o 文件]` | 导出订阅为 OPML；省略文件时输出到终端 |
+| `opml preview <文件>` | 预览 OPML 订阅、分组映射和已存在状态 |
+| `opml import <文件> [--yes]` | 导入 OPML 中的订阅；已有地址会跳过 |
+| `opml export [--group 分组] [-o 文件]` | 导出全部订阅或指定分组；省略文件时输出到终端 |
 | `articles [--feed 标识] [--search 关键词]` | 浏览文章，并按订阅源或关键词筛选 |
 | `queue add <文章标识> [--topic 主题]` | 将文章加入稍后阅读清单 |
 | `queue list [--topic 主题] [--unread-only]` | 按主题查看清单，可仅查看未读文章 |

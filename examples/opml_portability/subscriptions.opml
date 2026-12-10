@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Feedloom 中文订阅迁移示例</title>
+  </head>
+  <body>
+    <outline text="新闻" title="新闻">
+      <outline text="国际" title="国际">
+        <outline type="rss" text="BBC 国际新闻" title="BBC 国际新闻"
+          xmlUrl="https://feeds.bbci.co.uk/news/world/rss.xml"
+          htmlUrl="https://www.bbc.com/news/world" />
+      </outline>
+      <outline text="科技" title="科技">
+        <outline type="rss" text="BBC 科技新闻" title="BBC 科技新闻"
+          xmlUrl="https://feeds.bbci.co.uk/news/technology/rss.xml"
+          htmlUrl="https://www.bbc.com/news/technology" />
+      </outline>
+    </outline>
+    <outline text="科学" title="科学">
+      <outline text="空间探索" title="空间探索">
+        <outline type="rss" text="NPR 太空新闻" title="NPR 太空新闻"
+          xmlUrl="https://feeds.npr.org/1024/rss.xml"
+          htmlUrl="https://www.npr.org/sections/space/" />
+      </outline>
+    </outline>
+  </body>
+</opml>
