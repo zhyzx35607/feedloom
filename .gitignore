@@ -9,3 +9,5 @@ dist/
 .venv/
 venv/
 feedloom.json
+/.factory-verify/
+/.factory-worker-*/
