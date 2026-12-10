@@ -12,7 +12,7 @@ import tempfile
 import threading
 import time
 import unittest
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from feedloom.store import Store
@@ -179,6 +179,29 @@ class OpmlTransferSmokeTests(unittest.TestCase):
                             (feeds[1]["url"], feeds[1]["category"], False),
                             (feeds[2]["url"], feeds[2]["category"], False),
                         ],
+                    )
+
+                    with self.assertRaises(HTTPError) as invalid_import:
+                        _json_request(
+                            f"{first_url}/api/opml/import",
+                            "POST",
+                            {
+                                "feeds": [
+                                    {
+                                        "url": f"{rss_base}/rss/partial.xml",
+                                        "title": "不应写入",
+                                    },
+                                    {"url": "无效地址"},
+                                ]
+                            },
+                        )
+                    self.assertEqual(invalid_import.exception.code, 400)
+                    self.assertEqual(
+                        [
+                            feed["url"]
+                            for feed in _json_request(f"{first_url}/api/feeds")["feeds"]
+                        ],
+                        [feeds[0]["url"]],
                     )
 
                     # The request represents the three rows selected in the preview.

@@ -32,15 +32,18 @@ def import_selected(
     feeds: Iterable[Mapping[str, object]],
 ) -> dict[str, int]:
     """Add selected preview entries, skipping subscriptions already in the store."""
+    selected = []
+    for feed in feeds:
+        url = str(feed.get("url", "")).strip()
+        if not valid_feed_url(url):
+            raise ValueError(f"无效订阅地址：{url}")
+        selected.append((feed, url, url_identity(url)))
+
     existing = {url_identity(feed["url"]) for feed in store.feeds()}
     added = 0
     skipped = 0
 
-    for feed in feeds:
-        url = str(feed.get("url", "")).strip()
-        identity = url_identity(url)
-        if not valid_feed_url(url):
-            raise ValueError(f"无效订阅地址：{url}")
+    for feed, url, identity in selected:
         if identity in existing:
             skipped += 1
             continue
