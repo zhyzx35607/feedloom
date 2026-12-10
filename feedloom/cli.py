@@ -9,7 +9,7 @@ from pathlib import Path
 from .briefing import generate_briefing
 from .feeds import refresh
 from .opml_portability import export_opml, import_selected, preview_opml
-from .reading_digest import export_digest_markdown, generate_digest
+from .daily_digest import export_digest_markdown, generate_digest
 from .store import Store
 
 

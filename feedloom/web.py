@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from .briefing import briefing_articles, generate_briefing
 from .feeds import refresh
 from .opml_transfer import export_opml, import_selected, preview_opml
-from .reading_digest import generate_digest
+from .daily_digest import generate_digest
 from .reading_epub import article_reading_status, generate_epub_from_store
 from .newsletter_export import generate_newsletter
 from .store import Store
@@ -41,6 +41,13 @@ def _with_queue_state(store: Store, articles: list[dict]) -> list[dict]:
         }
         for article in articles
     ]
+
+
+def _with_digest_queue_state(store: Store, digest: dict) -> dict:
+    queued_ids = {item["id"] for item in store.list_queue()}
+    for article in digest["articles"]:
+        article["in_queue"] = article.get("id") in queued_ids
+    return digest
 
 
 def _topic_preview_html(briefing: dict, markdown: str) -> str:
@@ -117,9 +124,10 @@ main.digest-mode,main.queue-mode,main.topic-mode,main.rules-mode,main.health-mod
 <aside class="sidebar" hidden><h2>订阅源</h2><div class="feed-list" id="feeds"><div class="feed">正在加载…</div></div></aside>
 <section class="content"><section class="panel opml-panel" id="opmlPanel" hidden><h2>导入 OPML 订阅</h2><p class="notice" id="opmlSummary"></p><div class="opml-list" id="opmlList"></div><div class="opml-actions"><button id="opmlConfirm" type="button">确认导入所选订阅</button><button class="secondary" id="opmlCancel" type="button">取消</button></div></section><nav class="navigation" aria-label="阅读导航"><button class="active" id="digestTab" type="button">每日摘要</button><button class="secondary" id="articlesTab" type="button">订阅文章</button><button class="secondary" id="queueTab" type="button">稍后阅读</button><button class="secondary" id="highlightsTab" type="button">摘录</button><button class="secondary" id="topicsTab" type="button">专题简报</button><button class="secondary" id="rulesTab" type="button">自动分类</button><button class="secondary" id="healthTab" type="button">订阅源状态</button></nav><p class="notice" id="notice" aria-live="polite"></p><section id="healthView" hidden><div class="tools"><p class="notice">查看每个订阅源的最近抓取时间、收录文章数和错误原因。失败的来源可以单独重试。</p><button class="secondary" id="healthReload" type="button">刷新状态</button></div><div class="health-list" id="healthFeeds"></div><section class="panel health-result" id="healthResult" hidden><h2>本次抓取结果</h2><p id="healthResultSummary"></p><div id="healthResultError"></div><div class="health-result-articles" id="healthResultArticles"></div><div class="health-result-actions"><button class="secondary" id="healthResultOpen" type="button" hidden>在订阅文章中查看</button></div></section></section><section id="digestView">
 <div class="tools digest-controls">
-<label class="digest-filter">日期<select id="digestDate" aria-label="按日期筛选每日摘要"><option value="">最近有未读的日期</option></select></label>
+<label class="digest-filter">日期<select id="digestDate" aria-label="按日期筛选每日摘要"><option value="">今天</option></select></label>
 <label class="digest-filter">订阅源<select id="digestFeed" aria-label="按订阅源筛选每日摘要"><option value="">全部订阅源</option></select></label>
 <label class="digest-filter">标签<select id="digestTag" aria-label="按标签筛选每日摘要"><option value="">全部标签</option></select></label>
+<label class="digest-filter">分组<select id="digestGroupBy" aria-label="选择每日摘要分组方式"><option value="topic">主题</option><option value="source">订阅源</option><option value="tag">标签</option></select></label>
 <button class="secondary" id="digestClearBtn" type="button">清除筛选</button>
 </div>
 <p class="digest-status" id="digestStatus" aria-live="polite">正在整理未读文章…</p>
@@ -148,6 +156,7 @@ function say(text){noticeNode.textContent=text}
 const digestDate=document.querySelector('#digestDate');
 const digestFeed=document.querySelector('#digestFeed');
 const digestTag=document.querySelector('#digestTag');
+const digestGroupBy=document.querySelector('#digestGroupBy');
 const digestGroups=document.querySelector('#digestGroups');
 const digestStatus=document.querySelector('#digestStatus');
 let digestRequest=0;
@@ -156,12 +165,13 @@ function digestParams(){
  if(digestDate.value)params.set('date',digestDate.value);
  if(digestFeed.value)params.set('feed',digestFeed.value);
  if(digestTag.value)params.set('tag',digestTag.value);
+ params.set('group_by',digestGroupBy.value||'topic');
  return params;
 }
 function renderDigest(data){
  const selectedDate=digestDate.value||data.date;
  const dates=[...new Set([selectedDate,...data.available_dates].filter(Boolean))].sort().reverse();
- digestDate.replaceChildren(new Option('最近有未读的日期',''));
+ digestDate.replaceChildren(new Option('今天',''));
  for(const day of dates)digestDate.add(new Option(day,day));
  digestDate.value=selectedDate||'';
  const methods={local:'本地摘句',model:'模型摘要',mixed:'模型与本地摘句'};
@@ -175,17 +185,21 @@ function renderDigest(data){
   empty.textContent='当前筛选下没有未读文章。可调整日期或订阅源，或导入订阅后更新。';
   digestGroups.append(empty);return;
  }
+ const groupingLabels={topic:'主题',source:'订阅源',tag:'标签'};
+ digestGroupBy.value=data.group_by||'topic';
  for(const group of data.groups){
   const section=document.createElement('section');section.className='digest-group';
-  const heading=document.createElement('h2');heading.textContent=group.topic;section.append(heading);
+  const heading=document.createElement('h2');heading.textContent=group.topic;heading.setAttribute('aria-label',`${groupingLabels[data.group_by||'topic']||'主题'}：${group.topic}`);section.append(heading);
   for(const article of group.articles){
    const card=document.createElement('article');card.className='panel article';card.dataset.articleId=article.id;
    const title=document.createElement('h3');title.textContent=article.title||'（无标题）';
    const meta=document.createElement('div');meta.className='meta';meta.textContent=[article.feed_title,article.published].filter(Boolean).join(' · ');
    const summary=document.createElement('p');summary.className='summary';summary.textContent=article.digest_summary;
    const actions=document.createElement('div');actions.className='queue-actions';addOriginalLink(actions,article);
+   const queue=document.createElement('button');queue.type='button';queue.className='secondary';queue.dataset.digestQueue=article.id;queue.textContent=article.in_queue?'已加入稍后阅读':'加入稍后阅读';queue.disabled=Boolean(article.in_queue);actions.append(queue);
    const read=document.createElement('button');read.type='button';read.className='secondary';read.dataset.digestRead=article.id;read.textContent='标记已读';actions.append(read);
-   card.append(title,meta,summary,actions);section.append(card);
+   const readerDetails=document.createElement('details');readerDetails.className='article-detail';const readerSummary=document.createElement('summary');readerSummary.textContent='在 Feedloom 中阅读';readerDetails.append(readerSummary,makeFulltextReader(article));
+   card.append(title,meta,summary,actions,readerDetails);section.append(card);
   }
   digestGroups.append(section);
  }
@@ -204,15 +218,20 @@ async function loadDigest(regenerate=false){
  }catch(error){if(request===digestRequest){digestStatus.textContent='摘要生成失败，请重试。';say(error.message)}}
  finally{if(request===digestRequest)button.disabled=false}
 }
-for(const select of [digestDate,digestFeed,digestTag])select.addEventListener('change',()=>loadDigest());
-document.querySelector('#digestClearBtn').onclick=()=>{digestDate.value='';digestFeed.value='';digestTag.value='';loadDigest()};
+for(const select of [digestDate,digestFeed,digestTag,digestGroupBy])select.addEventListener('change',()=>loadDigest());
+document.querySelector('#digestClearBtn').onclick=()=>{digestDate.value='';digestFeed.value='';digestTag.value='';digestGroupBy.value='topic';loadDigest()};
 document.querySelector('#digestGenerateBtn').onclick=()=>{showView('digest',false);loadDigest(true)};
 digestGroups.addEventListener('click',async event=>{
- const button=event.target.closest('button[data-digest-read]');if(!button)return;
+ const button=event.target.closest('button[data-digest-read],button[data-digest-queue]');if(!button)return;
  button.disabled=true;
  try{
-  await api('/api/digest/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:button.dataset.digestRead})});
-  say('文章已标记为已读。');await loadDigest();
+  if(button.hasAttribute('data-digest-queue')){
+   await api('/api/queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:button.dataset.digestQueue,topic:'每日摘要'})});
+   button.textContent='已加入稍后阅读';say('文章已加入稍后阅读队列。');
+  }else{
+   await api('/api/digest/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:button.dataset.digestRead})});
+   say('文章已标记为已读。');await loadDigest();
+  }
  }catch(error){say(error.message);button.disabled=false}
 });
 function updateTopicSelection(){const count=selectedTopicArticles.size;document.querySelector('#selectionCount').textContent=`已选 ${count} 篇文章`;for(const id of ['saveTopicBtn','saveTopicInViewBtn']){const button=document.querySelector('#'+id);button.disabled=!count;button.textContent=editingBriefingId?'保存专题修改':'创建专题简报'}for(const checkbox of document.querySelectorAll('.topic-select input'))checkbox.checked=selectedTopicArticles.has(checkbox.value)}
@@ -600,8 +619,9 @@ def serve(
                         target_date=(params.get("date") or [None])[0],
                         feed_id=(params.get("feed") or [None])[0],
                         tag=(params.get("tag") or [None])[0],
+                        group_by=(params.get("group_by") or ["topic"])[0],
                     )
-                    self._json(200, digest)
+                    self._json(200, _with_digest_queue_state(store, digest))
                 except ValueError as exc:
                     self._json(400, {"error": str(exc)})
                 return
@@ -785,8 +805,9 @@ def serve(
                         target_date=payload.get("date") or None,
                         feed_id=payload.get("feed") or None,
                         tag=payload.get("tag") or None,
+                        group_by=payload.get("group_by") or "topic",
                     )
-                    self._json(200, digest)
+                    self._json(200, _with_digest_queue_state(store, digest))
                 except ValueError as exc:
                     self._json(400, {"error": str(exc)})
                 return
@@ -800,6 +821,48 @@ def serve(
                     self._json(200, {"ok": True})
                 else:
                     self._json(404, {"error": "找不到文章"})
+                return
+            if path.startswith("/api/articles/") and path.endswith("/highlights"):
+                article_id = unquote(path.removeprefix("/api/articles/").removesuffix("/highlights"))
+                if store.get_article(article_id) is None:
+                    self._json(404, {"error": "找不到文章"})
+                    return
+                payload = self._json_body()
+                if payload is None:
+                    self._json(400, {"error": "请求内容无效"})
+                    return
+                quote = payload.get("quote")
+                note = payload.get("note", "")
+                start_offset = payload.get("start_offset")
+                end_offset = payload.get("end_offset")
+                if (
+                    not isinstance(quote, str)
+                    or not isinstance(note, str)
+                    or (start_offset is not None and not isinstance(start_offset, int))
+                    or (end_offset is not None and not isinstance(end_offset, int))
+                ):
+                    self._json(400, {"error": "摘录内容或位置格式无效"})
+                    return
+                try:
+                    highlight = store.add_highlight(
+                        article_id, quote, note, start_offset, end_offset
+                    )
+                except ValueError as exc:
+                    self._json(400, {"error": str(exc)})
+                    return
+                self._json(201, {"highlight": highlight})
+                return
+            if path.startswith("/api/highlights/"):
+                highlight_id = unquote(path.removeprefix("/api/highlights/"))
+                payload = self._json_body()
+                if payload is None or not isinstance(payload.get("note"), str):
+                    self._json(400, {"error": "请求内容无效"})
+                    return
+                highlight = store.update_highlight(highlight_id, payload["note"])
+                if highlight is None:
+                    self._json(404, {"error": "找不到摘录"})
+                else:
+                    self._json(200, {"highlight": highlight})
                 return
             if path in {"/api/tag-rules", "/api/tag-rules/preview"}:
                 payload = self._json_body()
@@ -951,6 +1014,18 @@ def serve(
 
         def do_PUT(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
             path = urlparse(self.path).path
+            if path.startswith("/api/highlights/"):
+                highlight_id = unquote(path.removeprefix("/api/highlights/"))
+                payload = self._json_body()
+                if payload is None or not isinstance(payload.get("note"), str):
+                    self._json(400, {"error": "请求内容无效"})
+                    return
+                highlight = store.update_highlight(highlight_id, payload["note"])
+                if highlight is None:
+                    self._json(404, {"error": "找不到摘录"})
+                else:
+                    self._json(200, {"highlight": highlight})
+                return
             if path.startswith("/api/tag-rules/"):
                 rule_id = unquote(path.removeprefix("/api/tag-rules/"))
                 payload = self._json_body()
@@ -984,6 +1059,13 @@ def serve(
 
         def do_DELETE(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
             parsed = urlparse(self.path)
+            if parsed.path.startswith("/api/highlights/"):
+                highlight_id = unquote(parsed.path.removeprefix("/api/highlights/"))
+                if store.delete_highlight(highlight_id):
+                    self._json(200, {"ok": True})
+                else:
+                    self._json(404, {"error": "找不到摘录"})
+                return
             if parsed.path.startswith("/api/tag-rules/"):
                 rule_id = unquote(parsed.path.removeprefix("/api/tag-rules/"))
                 if store.delete_tag_rule(rule_id):

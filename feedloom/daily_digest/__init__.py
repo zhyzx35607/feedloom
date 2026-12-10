@@ -1,4 +1,4 @@
-"""按日期和主题整理未读订阅文章。"""
+"""按日期整理未读订阅文章。"""
 
 from __future__ import annotations
 
@@ -138,8 +138,11 @@ def generate_digest(
     target_date: str | date | None = None,
     feed_id: str | None = None,
     tag: str | None = None,
+    group_by: str = "topic",
 ) -> dict:
-    """生成按日期、订阅源和标签筛选的未读摘要数据。"""
+    """生成按日期、订阅源和标签筛选，并可切换分组方式的未读摘要数据。"""
+    if group_by not in {"topic", "source", "tag"}:
+        raise ValueError("分组方式必须是 topic、source 或 tag")
     selected_date = _parse_target_date(target_date)
     articles = store.articles(feed_id=feed_id, limit=None, tag=tag)
     dated_articles = [(article, _article_date(article)) for article in articles]
@@ -151,7 +154,7 @@ def generate_digest(
         if not article.get("read_at")
     ]
     if selected_date is None:
-        selected_date = max((day for _, day in unread), default=date.today().isoformat())
+        selected_date = date.today().isoformat()
     selected = [
         dict(article, digest_date=day, topic=_topic(article), digest_summary=_local_summary(article))
         for article, day in unread
@@ -175,12 +178,23 @@ def generate_digest(
 
     grouped: dict[str, list[dict]] = {}
     for article in selected:
-        grouped.setdefault(article["topic"], []).append(article)
+        if group_by == "source":
+            keys = [str(article.get("feed_title") or article.get("feed_id") or "未知订阅源")]
+        elif group_by == "tag":
+            tags = article.get("tags", [])
+            keys = list(dict.fromkeys(str(value).strip() for value in tags if str(value).strip()))
+            if not keys:
+                keys = ["未分类"]
+        else:
+            keys = [article["topic"]]
+        for key in keys:
+            grouped.setdefault(key, []).append(article)
     groups = [{"topic": topic, "articles": entries} for topic, entries in grouped.items()]
     return {
         "date": selected_date,
         "feed_id": feed_id or "",
         "tag": tag or "",
+        "group_by": group_by,
         "available_dates": available_dates,
         "articles": selected,
         "groups": groups,
