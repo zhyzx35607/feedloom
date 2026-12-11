@@ -1,2 +1,0 @@
-<?xml version='1.0' encoding='utf-8'?>
-<opml version="2.0"><head><title>Feedloom 订阅清单</title><dateCreated>Fri, 11 Dec 2026 13:52:42 +0000</dateCreated></head><body><outline text="研究" title="研究"><outline type="atom" text="本地 Atom 示例" title="本地 Atom 示例" xmlUrl="https://example.org/research.atom" htmlUrl="https://example.org/research" /></outline><outline text="技术" title="技术"><outline type="rss" text="本地 RSS 示例" title="本地 RSS 示例" xmlUrl="https://example.com/technology.xml" htmlUrl="https://example.com/technology" /></outline></body></opml>

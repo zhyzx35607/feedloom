@@ -11,3 +11,8 @@ venv/
 feedloom.json
 /.factory-verify/
 /.factory-worker-*/
+/.feedloom-*-smoke-*/
+/.feedloom-smoke-*/
+/.feedloom-mute-*/
+/.tmp-browser/
+/.tmp-mute-browser/
