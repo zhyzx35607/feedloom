@@ -30,22 +30,25 @@ def _safe_link(value: object) -> str:
 def generate_newsletter(articles: Iterable[dict], title: str = "订阅简报") -> dict[str, str]:
     """从文章列表生成邮件友好的 HTML 与纯文本简报。
 
-    Each article should provide ``title``, ``feed_title`` and ``link`` fields,
-    matching the dictionaries returned by ``Store.articles``.
+    Each article should provide ``title``, ``summary`` (or ``content``),
+    ``feed_title`` and ``link`` fields, matching the dictionaries returned by
+    ``Store.articles``.  Missing optional fields are rendered as a useful,
+    readable empty value rather than leaking markup into the email.
     """
     newsletter_title = _single_line(title, "订阅简报") or "订阅简报"
-    entries: list[tuple[str, str, str, str]] = []
+    entries: list[tuple[str, str, str, str, str]] = []
     for article in articles:
         article_title = _single_line(article.get("title"), "（无标题）") or "（无标题）"
         source = _single_line(article.get("feed_title"), "未知来源") or "未知来源"
+        summary = _single_line(article.get("summary") or article.get("content"))
         link = _safe_link(article.get("link"))
         published = _single_line(article.get("published"))
-        entries.append((article_title, source, link, published))
+        entries.append((article_title, source, summary, link, published))
 
     escaped_title = escape(newsletter_title, quote=True)
     html_entries = []
     text_entries = []
-    for index, (article_title, source, link, published) in enumerate(entries, 1):
+    for index, (article_title, source, summary, link, published) in enumerate(entries, 1):
         escaped_article_title = escape(article_title, quote=True)
         heading = (
             f'<a href="{escape(link, quote=True)}">{escaped_article_title}</a>'
@@ -55,10 +58,13 @@ def generate_newsletter(articles: Iterable[dict], title: str = "订阅简报") -
         details = [f"来源：{escape(source)}"]
         if published:
             details.append(escape(published))
+        escaped_summary = escape(summary)
+        summary_html = f'<p class="summary">{escaped_summary}</p>' if summary else ""
         html_entries.append(
             "<li>"
             f"<h2>{heading}</h2>"
             f'<p class="source">{" · ".join(details)}</p>'
+            f"{summary_html}"
             "</li>"
         )
 
@@ -66,6 +72,8 @@ def generate_newsletter(articles: Iterable[dict], title: str = "订阅简报") -
         text_entries.append(f"   来源：{source}")
         if published:
             text_entries.append(f"   日期：{published}")
+        if summary:
+            text_entries.append(f"   摘要：{summary}")
         if link:
             text_entries.append(f"   链接：{link}")
         text_entries.append("")
@@ -85,7 +93,8 @@ def generate_newsletter(articles: Iterable[dict], title: str = "订阅简报") -
         "max-width:680px;margin:2rem auto;padding:0 1rem;color:#20242a}"
         "h1{font-size:1.8rem}li{padding:0 0 1rem;margin-bottom:1rem;"
         "border-bottom:1px solid #e5e7eb}h2{font-size:1.15rem;margin-bottom:.3rem}"
-        ".source{color:#606872;font-size:.9rem;margin-top:0}a{color:#155eef}</style>\n"
+        ".source{color:#606872;font-size:.9rem;margin-top:0}.summary{white-space:pre-wrap;"
+        "overflow-wrap:anywhere}a{color:#155eef}</style>\n"
         "</head>\n"
         "<body>\n"
         f"  <main><h1>{escaped_title}</h1><ol>\n"

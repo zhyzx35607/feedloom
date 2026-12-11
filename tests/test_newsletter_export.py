@@ -1,8 +1,14 @@
 from __future__ import annotations
 
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
+from feedloom.cli import main
 from feedloom.newsletter_export import generate_newsletter
+from feedloom.store import Store
 
 
 class NewsletterExportTest(unittest.TestCase):
@@ -12,6 +18,7 @@ class NewsletterExportTest(unittest.TestCase):
                 {
                     "title": "Today <AI>",
                     "feed_title": "Local & safe",
+                    "summary": "A short <summary> & detail.",
                     "link": "https://example.com/article?a=1&b=2",
                     "published": "2026-12-08",
                 }
@@ -25,8 +32,10 @@ class NewsletterExportTest(unittest.TestCase):
             result["html"],
         )
         self.assertIn("来源：Local &amp; safe", result["html"])
+        self.assertIn("<p class=\"summary\">A short &lt;summary&gt; &amp; detail.</p>", result["html"])
         self.assertIn("1. Today <AI>", result["text"])
         self.assertIn("来源：Local & safe", result["text"])
+        self.assertIn("摘要：A short <summary> & detail.", result["text"])
         self.assertIn("链接：https://example.com/article?a=1&b=2", result["text"])
 
     def test_empty_export_has_an_empty_state(self) -> None:
@@ -34,6 +43,74 @@ class NewsletterExportTest(unittest.TestCase):
 
         self.assertIn("当前没有选中的文章。", result["html"])
         self.assertIn("当前没有选中的文章。", result["text"])
+
+    def test_cli_filters_and_exports_selected_articles_as_html_and_text(self) -> None:
+        with TemporaryDirectory() as directory:
+            db = Path(directory) / "local.json"
+            output = Path(directory) / "weekly"
+            store = Store(db)
+            feed = store.add_feed("https://example.com/feed.xml", title="本地订阅")
+            store.save_feed(
+                feed["id"],
+                "本地订阅",
+                "https://example.com/",
+                [
+                    {
+                        "title": "较新的已读文章",
+                        "summary": "不应导出",
+                        "link": "https://example.com/read",
+                        "published": "2026-12-09",
+                    },
+                    {
+                        "title": "第二篇未读",
+                        "summary": "本地摘要二",
+                        "link": "https://example.com/second",
+                        "published": "2026-12-08",
+                    },
+                    {
+                        "title": "第一篇未读",
+                        "summary": "本地摘要一",
+                        "link": "https://example.com/first",
+                        "published": "2026-12-07",
+                    },
+                ],
+            )
+            other_feed = store.add_feed("https://other.example.com/feed.xml", title="其他订阅")
+            store.save_feed(
+                other_feed["id"],
+                "其他订阅",
+                "https://other.example.com/",
+                [
+                    {
+                        "title": "其他来源文章",
+                        "summary": "不应导出",
+                        "link": "https://other.example.com/article",
+                        "published": "2026-12-08",
+                    }
+                ],
+            )
+            read_article = next(
+                article for article in store.articles(limit=None)
+                if article["title"] == "较新的已读文章"
+            )
+            store.mark_article_read(read_article["id"])
+
+            with redirect_stdout(StringIO()):
+                result = main([
+                    "--db", str(db), "newsletter", "--from-date", "2026-12-07",
+                    "--to-date", "2026-12-09", "--feed", feed["id"], "--status", "unread",
+                    "--sort", "oldest",
+                    "--output", str(output),
+                ])
+
+            self.assertEqual(result, 0)
+            html = output.with_suffix(".html").read_text(encoding="utf-8")
+            text = output.with_suffix(".txt").read_text(encoding="utf-8")
+            self.assertLess(text.index("第一篇未读"), text.index("第二篇未读"))
+            self.assertIn("本地摘要一", html)
+            self.assertIn("https://example.com/second", text)
+            self.assertNotIn("较新的已读文章", text)
+            self.assertNotIn("其他来源文章", text)
 
 
 if __name__ == "__main__":

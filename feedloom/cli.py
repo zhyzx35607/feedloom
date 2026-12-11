@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import date
 from pathlib import Path
 
 from .briefing import generate_briefing
 from .feeds import refresh
 from .opml_portability import export_opml, import_selected, preview_opml
 from .daily_digest import export_digest_markdown, generate_digest
+from .newsletter_export import generate_newsletter
 from .store import Store
 
 
@@ -117,6 +119,31 @@ def _parser() -> argparse.ArgumentParser:
     digest.add_argument("--tag", help="按文章标签筛选")
     digest.add_argument("--output", "-o", help="Markdown 输出文件；省略时打印到终端")
 
+    newsletter = commands.add_parser(
+        "newsletter", aliases=["export-newsletter"],
+        help="按筛选条件生成可发送的 HTML 和纯文本邮件简报",
+    )
+    newsletter.add_argument("--date", help="只包含指定日期的文章（格式：YYYY-MM-DD）")
+    newsletter.add_argument("--from-date", help="起始日期（含当天，格式：YYYY-MM-DD）")
+    newsletter.add_argument("--to-date", help="结束日期（含当天，格式：YYYY-MM-DD）")
+    newsletter.add_argument("--feed", help="按订阅源 ID 筛选")
+    newsletter.add_argument(
+        "--status", choices=["all", "unread", "read"], default="all",
+        help="阅读状态：all 全部、unread 未读、read 已读（默认 all）",
+    )
+    newsletter.add_argument(
+        "--sort", choices=["newest", "oldest", "title"], default="newest",
+        help="排序方式：newest 最新、oldest 最早、title 标题（默认 newest）",
+    )
+    newsletter.add_argument("--title", default="订阅简报", help="简报标题")
+    newsletter.add_argument(
+        "--format", choices=["html", "text", "both"], default="both",
+        help="输出格式（默认同时生成 html 和 text）",
+    )
+    newsletter.add_argument(
+        "--output", "-o", help="输出文件；both 格式会生成同名 .html 和 .txt 文件",
+    )
+
     epub = commands.add_parser("epub", help="将指定文章按给定顺序导出为离线 EPUB 杂志")
     epub.add_argument(
         "article_ids", nargs="+", help="文章 ID，按输入顺序编排；可从 articles 命令查看"
@@ -188,6 +215,84 @@ def _parser() -> argparse.ArgumentParser:
 
     commands.add_parser("smoke", help="用本地样例验证 OPML、网页阅读清单和导出")
     return parser
+
+
+def _article_day(article: dict) -> str:
+    """返回文章的可筛选日期，优先使用发布时间。"""
+    for value in (article.get("published"), article.get("fetched_at")):
+        candidate = str(value or "")[:10]
+        try:
+            return date.fromisoformat(candidate).isoformat()
+        except ValueError:
+            continue
+    return ""
+
+
+def _newsletter_export(store: Store, args: argparse.Namespace) -> int:
+    """筛选文章并写出邮件简报文件。"""
+    try:
+        selected_date = date.fromisoformat(args.date).isoformat() if args.date else None
+        from_date = date.fromisoformat(args.from_date).isoformat() if args.from_date else None
+        to_date = date.fromisoformat(args.to_date).isoformat() if args.to_date else None
+    except ValueError:
+        print("日期必须使用 YYYY-MM-DD 格式。", file=sys.stderr)
+        return 1
+    if from_date and to_date and from_date > to_date:
+        print("起始日期不能晚于结束日期。", file=sys.stderr)
+        return 1
+
+    articles = store.articles(feed_id=args.feed, limit=None)
+    filtered = []
+    for article in articles:
+        article_day = _article_day(article)
+        if selected_date and article_day != selected_date:
+            continue
+        if from_date and (not article_day or article_day < from_date):
+            continue
+        if to_date and (not article_day or article_day > to_date):
+            continue
+        is_read = bool(article.get("read_at"))
+        if args.status == "read" and not is_read:
+            continue
+        if args.status == "unread" and is_read:
+            continue
+        filtered.append(article)
+
+    if args.sort == "title":
+        filtered.sort(key=lambda item: str(item.get("title") or "").casefold())
+    else:
+        filtered.sort(
+            key=lambda item: (_article_day(item), str(item.get("fetched_at") or "")),
+            reverse=args.sort == "newest",
+        )
+
+    result = generate_newsletter(filtered, title=args.title)
+    formats = {args.format} if args.format != "both" else {"html", "text"}
+    if args.output:
+        target = Path(args.output).expanduser()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        targets = {}
+        if args.format == "both":
+            stem = target.with_suffix("") if target.suffix else target
+            targets = {"html": stem.with_suffix(".html"), "text": stem.with_suffix(".txt")}
+        else:
+            targets = {args.format: target}
+        for output_format in ("html", "text"):
+            if output_format not in formats:
+                continue
+            output_path = targets[output_format]
+            output_path.write_text(result[output_format], encoding="utf-8")
+            print(f"简报 {output_format.upper()} 已导出：{output_path}")
+        return 0
+
+    if args.format == "both":
+        sys.stdout.write("===== HTML 简报 =====\n")
+        sys.stdout.write(result["html"])
+        sys.stdout.write("\n===== 纯文本简报 =====\n")
+        sys.stdout.write(result["text"])
+    else:
+        sys.stdout.write(result[args.format])
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -485,6 +590,8 @@ def main(argv: list[str] | None = None) -> int:
         if not found:
             print("没有找到文章。可先运行 `feedloom update` 抓取订阅源。")
         return 0
+    if args.command in {"newsletter", "export-newsletter"}:
+        return _newsletter_export(store, args)
     if args.command == "queue":
         if args.queue_command == "add":
             store.add_to_queue(args.article_id, topic=args.topic)
