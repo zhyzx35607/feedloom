@@ -60,7 +60,8 @@ class ReadingHighlightsTest(unittest.TestCase):
                 "让数据沿着清晰的路径流动。",
             )
             highlight = store.add_highlight(
-                article["id"], "让数据沿着清晰的路径流动。", start_offset=0, end_offset=13
+                article["id"], "让数据沿着清晰的路径流动。", start_offset=0, end_offset=13,
+                context_before="先看这段", context_after="再检查结果", source="fulltext",
             )
             self.assertEqual(highlight["feed_title"], "科技周刊")
 
@@ -71,6 +72,9 @@ class ReadingHighlightsTest(unittest.TestCase):
                 )
                 self.assertEqual([item["id"] for item in found], [highlight["id"]])
                 self.assertEqual(found[0]["start_offset"], 0)
+                self.assertEqual(found[0]["context_before"], "先看这段")
+                self.assertEqual(found[0]["context_after"], "再检查结果")
+                self.assertEqual(found[0]["source"], "fulltext")
             self.assertEqual(found[0]["end_offset"], len(found[0]["quote"]))
 
             updated = restored.update_highlight(highlight["id"], "提醒自己检查数据边界")
@@ -155,7 +159,7 @@ class ReadingHighlightsTest(unittest.TestCase):
                 self.assertNotIn("另一篇的批注", markdown)
 
                 updated = post_json(base, f"/api/highlights/{first_highlight['id']}",
-                                    {"note": "刷新后仍能看到的批注"}, method="PATCH")
+                                    {"note": "刷新后仍能看到的批注"}, method="PUT")
                 self.assertEqual(updated["highlight"]["note"], "刷新后仍能看到的批注")
                 request = Request(base + f"/api/highlights/{second_highlight['id']}", method="DELETE")
                 with urlopen(request, timeout=5) as response:

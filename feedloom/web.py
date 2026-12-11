@@ -6,13 +6,14 @@ import json
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from datetime import date, datetime, timedelta, timezone
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from .briefing import briefing_articles, generate_briefing
 from .feeds import refresh
 from .opml_transfer import export_opml, import_selected, preview_opml
 from .daily_digest import generate_digest
 from .reading_epub import article_reading_status, generate_epub_from_store
+from .reading_highlights.markdown import export_highlights_markdown
 from .reading_stats import build_weekly_stats
 from .newsletter_export import generate_newsletter
 from .store import Store
@@ -133,7 +134,7 @@ body.opml-dragging{outline:3px dashed var(--green);outline-offset:-8px}
 main.digest-mode,main.queue-mode,main.topic-mode,main.rules-mode,main.keywordWatch-mode,main.keywordRules-mode,main.muteRules-mode,main.health-mode,main.highlights-mode{grid-template-columns:minmax(0,1fr)}
 main.mutedArticles-mode{grid-template-columns:minmax(0,1fr)}
 .mute-view{display:grid;gap:14px}.mute-editor,.mute-list,.mute-preview{padding:17px}.mute-editor h2,.mute-list h2,.mute-preview h2{font-size:17px;margin:0 0 10px}.mute-editor p,.mute-preview p{margin:0 0 12px;color:var(--muted);font-size:13px}.mute-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.mute-form input[type=text],.mute-form select{min-width:0;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit;background:#fff}.mute-form .mute-form-wide{grid-column:1/-1}.mute-form label{display:flex;align-items:center;gap:7px;font-size:14px}.mute-form label input{width:17px;height:17px;accent-color:var(--green)}.mute-actions,.mute-row-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.mute-rules,.muted-article-list{display:grid;gap:10px}.mute-rule-row,.muted-article{padding:12px 0;border-bottom:1px solid var(--line)}.mute-rule-row:last-child,.muted-article:last-child{border-bottom:0;padding-bottom:0}.mute-rule-row h3,.muted-article h3{margin:0 0 4px;font-size:16px}.mute-rule-meta,.mute-article-meta{color:var(--muted);font-size:13px}.mute-rule-reasons{margin:10px 0 0;padding-left:20px;color:#405158;font-size:13px}.mute-preview-list{display:grid;gap:9px;margin-top:12px}.mute-preview-article{padding:11px;border:1px solid var(--line);border-radius:8px}.mute-preview-article h3{font-size:15px;margin:0 0 4px}.mute-preview-article p{margin:0;color:var(--muted);font-size:13px}.muted-article h3 a{color:inherit;text-decoration:none}.muted-article h3 a:hover{color:var(--green)}.mute-article-reasons{display:grid;gap:3px;margin:8px 0;color:#405158;font-size:13px}
-.highlight-list{display:grid;gap:12px}.highlight-card{padding:17px 19px}.highlight-card h2{font-size:17px;line-height:1.4;margin:0 0 6px}.highlight-meta{font-size:12px;color:var(--muted);margin-bottom:11px}.highlight-quote{margin:0 0 12px;padding-left:13px;border-left:3px solid var(--green);white-space:pre-wrap;overflow-wrap:anywhere}.highlight-note{margin:0 0 12px;color:#53636a;white-space:pre-wrap;overflow-wrap:anywhere}.highlight-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.highlight-actions button{padding:7px 10px;font-size:13px}
+.highlight-list{display:grid;gap:12px}.highlight-card{padding:17px 19px}.highlight-card h2{font-size:17px;line-height:1.4;margin:0 0 6px}.highlight-meta{font-size:12px;color:var(--muted);margin-bottom:11px}.highlight-quote{margin:0 0 12px;padding-left:13px;border-left:3px solid var(--green);white-space:pre-wrap;overflow-wrap:anywhere}.highlight-note{margin:0 0 12px;color:#53636a;white-space:pre-wrap;overflow-wrap:anywhere}.highlight-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.highlight-actions button{padding:7px 10px;font-size:13px}.highlight-select{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}.highlight-select input{width:auto;flex:none;accent-color:var(--green)}
 .reader-highlights{margin-top:14px;padding:12px;background:#f7faf8;border:1px solid var(--line);border-radius:9px}.reader-highlights h4{font-size:15px;margin:0 0 8px}.reader-highlight-form,.reader-highlight-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}.reader-highlight-form{margin:8px 0 12px}.reader-highlight-form textarea,.reader-highlight-item textarea{width:100%;min-height:62px;border:1px solid var(--line);border-radius:7px;padding:8px;font:inherit;resize:vertical}.reader-highlight-list{display:grid;gap:8px}.reader-highlight-item{padding:8px 0;border-top:1px solid var(--line)}.reader-highlight-item blockquote{grid-column:1/-1;margin:0;padding-left:10px;border-left:3px solid var(--green);white-space:pre-wrap}.reader-highlight-actions{display:flex;gap:6px;flex-wrap:wrap}.reader-highlight-actions button{padding:6px 9px;font-size:12px}
 .rule-editor,.rule-list,.rule-preview{padding:17px}.rule-editor h2,.rule-list h2,.rule-preview h2{font-size:17px;margin:0 0 10px}.rule-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.rule-form input[type=text],.rule-form select{min-width:0;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit;background:#fff}.rule-form .rule-checks{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.rule-form .rule-checks label{display:flex;gap:6px;align-items:center;font-size:14px}.rule-form .rule-buttons{display:flex;gap:8px;flex-wrap:wrap}.rule-row{padding:13px 0;border-bottom:1px solid var(--line)}.rule-row:last-child{border-bottom:0;padding-bottom:0}.rule-row h3{margin:0 0 3px;font-size:16px}.rule-row small{color:var(--muted)}.rule-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}.rule-preview .article{margin-top:10px}.tag-filter{max-width:220px}
 .newsletter-panel{padding:17px;margin-top:18px}.newsletter-panel h2{font-size:17px;margin:0 0 10px}.newsletter-panel .newsletter-tools{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.newsletter-panel input[type=text]{flex:1;min-width:190px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit}.newsletter-previews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}.newsletter-preview{min-width:0}.newsletter-preview h3{font-size:14px;margin:0 0 7px}.newsletter-preview iframe,.newsletter-preview pre{width:100%;height:420px;border:1px solid var(--line);border-radius:8px;background:#fff}.newsletter-preview pre{padding:12px;white-space:pre-wrap;overflow:auto;font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;margin:0}.newsletter-preview iframe{display:block}@media(max-width:700px){.newsletter-previews{grid-template-columns:1fr}.newsletter-preview iframe,.newsletter-preview pre{height:320px}}
@@ -161,7 +162,7 @@ main.mutedArticles-mode{grid-template-columns:minmax(0,1fr)}
 </div>
 <p class="digest-status" id="digestStatus" aria-live="polite">正在整理未读文章…</p>
 <div id="digestGroups"></div>
-</section><section id="articleView" hidden><div class="tools"><input id="search" type="search" placeholder="搜索文章标题和正文…" aria-label="搜索文章标题和正文"><select id="articleDateFilter" aria-label="按日期筛选文章"><option value="">全部日期</option></select><select id="articleReadFilter" aria-label="按阅读状态筛选"><option value="">全部阅读状态</option><option value="read">已读</option><option value="unread">未读</option></select><label class="health-filter">已读统计周<input id="articleReadWeek" type="date" aria-label="已读统计周，按所选日期所在周筛选"></label><select id="tagFilter" class="tag-filter" aria-label="按标签筛选"><option value="">全部标签</option></select><select id="articleSort" aria-label="文章列表排序"><option value="newest">最新优先</option><option value="oldest">最早优先</option><option value="title">标题排序</option></select><button class="secondary" id="clearBtn">清除筛选</button></div><section class="panel newsletter-panel" id="newsletterPanel"><h2>邮件简报</h2><p class="notice">按日期、订阅源和阅读状态筛选后勾选文章。选择会跨筛选保留，并可单独设置简报排序。</p><div class="newsletter-tools"><strong id="newsletterSelectionCount">已选 0 篇文章</strong><select id="newsletterSort" aria-label="简报文章排序"><option value="newest">最新优先</option><option value="oldest">最早优先</option><option value="title">标题排序</option><option value="selected">按加入选择顺序</option></select><input id="newsletterTitle" type="text" value="订阅文章简报" aria-label="邮件简报标题" placeholder="邮件简报标题"><button id="generateNewsletterBtn" type="button" disabled>生成邮件简报</button><button class="secondary" id="selectNewsletterResults" type="button">选择当前筛选结果</button><button class="secondary" id="clearNewsletterSelection" type="button">清空选择</button></div><section id="newsletterPreview" hidden><p class="notice" id="newsletterStatus" aria-live="polite"></p><div class="newsletter-tools"><button class="secondary" id="copyNewsletterHtml" type="button">复制 HTML</button><button class="secondary" id="copyNewsletterText" type="button">复制纯文本</button><button class="secondary" id="downloadNewsletterHtml" type="button">下载 HTML</button><button class="secondary" id="downloadNewsletterText" type="button">下载纯文本</button></div><div class="newsletter-previews"><section class="newsletter-preview"><h3>HTML 预览</h3><iframe id="newsletterHtmlPreview" title="邮件简报 HTML 预览" sandbox=""></iframe></section><section class="newsletter-preview"><h3>纯文本预览</h3><pre id="newsletterTextPreview"></pre></section></div></section></section><section class="panel epub-panel"><h2>制作离线电子杂志</h2><p>勾选文章并调整章节顺序。仅使用已保存内容；只有摘要的文章会在书中明确标注。</p><div class="epub-tools"><strong class="epub-count" id="epubSelectionCount">已选 0 篇</strong><input id="epubTitle" type="text" value="Feedloom 离线杂志" aria-label="电子杂志标题" placeholder="电子杂志标题"><button id="downloadEpub" type="button" disabled>下载 EPUB</button><button class="secondary" id="clearEpubSelection" type="button">清空选择</button></div><ol id="epubSelected" class="epub-selected"></ol></section><div class="selection-toolbar"><strong id="selectionCount">已选 0 篇文章</strong><input id="topicTitle" type="text" placeholder="输入专题标题，例如：本周人工智能动态" aria-label="专题标题"><button id="saveTopicBtn" type="button" disabled>创建专题简报</button><button class="secondary" id="clearTopicSelection" type="button">清空选择</button></div><div class="articles" id="articles"></div></section><section id="highlightsView" hidden><div class="tools"><input id="highlightSearch" type="search" placeholder="搜索摘录、备注或文章标题…" aria-label="搜索摘录、备注或文章标题"><select id="highlightFeed" aria-label="按订阅来源筛选摘录"><option value="">全部订阅来源</option></select><select id="highlightTag" aria-label="按文章标签筛选摘录"><option value="">全部标签</option></select></div><div class="highlight-list" id="highlights"></div></section><section id="queueView" hidden><div class="tools"><select id="queueTopic" aria-label="按主题筛选"><option value="">全部主题</option></select><label class="queue-filter"><input id="unreadOnly" type="checkbox">只看未读</label><a class="download" id="queueExport" href="/queue.md" download="feedloom-reading-queue.md">导出 Markdown</a></div><section class="panel queue-reader" id="queueReader" hidden><h2 id="queueReaderTitle"></h2><p class="queue-reader-status" id="queueReaderStatus" aria-live="polite"></p><div id="queueReaderContent"></div></section><div class="articles" id="queueArticles"></div></section><section id="topicView" class="topic-view" hidden><section class="panel topic-editor"><h2>创建与编辑专题简报</h2><p>先在“订阅文章”中勾选多篇文章，再填写标题并保存。已保存的专题可继续编辑、预览或下载 Markdown。</p><div class="topic-editor"><input id="topicTitleInView" type="text" placeholder="专题标题" aria-label="专题标题"><button id="chooseArticlesBtn" class="secondary" type="button">选择文章</button><button id="saveTopicInViewBtn" type="button">创建专题简报</button></div></section><section class="panel topic-list"><h2>已保存的专题</h2><div id="topicBriefings"></div></section><section class="panel topic-preview" id="topicPreview" hidden></section></section><section id="rulesView" class="topic-view" hidden><section class="panel rule-editor"><h2>创建与编辑自动分类规则</h2><form id="ruleForm" class="rule-form"><input id="ruleName" type="text" placeholder="规则名称，例如：招聘文章" aria-label="规则名称"><select id="ruleFeed" aria-label="订阅来源"><option value="">所有订阅来源</option></select><input id="ruleKeyword" type="text" placeholder="关键词，可留空以匹配所选来源的全部文章" aria-label="关键词"><div class="rule-checks"><label><input id="ruleTitle" type="checkbox" checked>匹配标题</label><label><input id="ruleContent" type="checkbox" checked>匹配正文</label></div><input id="ruleTag" type="text" placeholder="要添加的标签" aria-label="要添加的标签"><label class="rule-checks"><input id="ruleEnabled" type="checkbox" checked>启用规则</label><div class="rule-buttons"><button id="rulePreviewDraft" class="secondary" type="button">预览当前条件</button><button id="ruleSave" type="submit" disabled>保存规则</button><button id="ruleReset" class="secondary" type="button">新建规则</button></div></form><div id="ruleDraftPreview" class="rule-preview" hidden></div></section><section class="panel rule-list"><h2>已保存规则</h2><div id="tagRules"></div></section><section id="savedRulePreview" class="panel rule-preview" hidden></section></section><section id="keywordWatchView" class="topic-view" hidden><section class="panel topic-list"><h2>关键词关注列表</h2><p class="notice">新抓取文章命中启用中的规则后会自动出现在这里。停用规则不会移除已有命中。</p><div id="keywordWatchArticles"></div></section></section><section id="keywordRulesView" class="topic-view" hidden><section class="panel rule-editor"><h2>创建与编辑关键词关注规则</h2><form id="keywordRuleForm" class="rule-form"><input id="keywordRuleName" type="text" placeholder="规则名称，例如：Python 发布" aria-label="规则名称"><input id="keywordRuleKeyword" type="text" placeholder="关注关键词，例如：Python 3.14" aria-label="关注关键词"><div class="rule-checks"><label><input id="keywordRuleTitle" type="checkbox" checked>标题</label><label><input id="keywordRuleSummary" type="checkbox" checked>摘要</label><label><input id="keywordRuleContent" type="checkbox">正文</label><label><input id="keywordRuleAuthor" type="checkbox">作者</label></div><label class="rule-checks"><input id="keywordRuleActive" type="checkbox" checked>启用规则</label><div class="rule-buttons"><button id="keywordRuleSave" type="submit" disabled>保存规则</button><button id="keywordRuleReset" class="secondary" type="button">新建规则</button></div></form></section><section class="panel rule-list"><h2>已保存规则</h2><div id="keywordRules"></div></section></section></section><section id="muteRulesView" class="mute-view" hidden>
+</section><section id="articleView" hidden><div class="tools"><input id="search" type="search" placeholder="搜索文章标题和正文…" aria-label="搜索文章标题和正文"><select id="articleDateFilter" aria-label="按日期筛选文章"><option value="">全部日期</option></select><select id="articleReadFilter" aria-label="按阅读状态筛选"><option value="">全部阅读状态</option><option value="read">已读</option><option value="unread">未读</option></select><label class="health-filter">已读统计周<input id="articleReadWeek" type="date" aria-label="已读统计周，按所选日期所在周筛选"></label><select id="tagFilter" class="tag-filter" aria-label="按标签筛选"><option value="">全部标签</option></select><select id="articleSort" aria-label="文章列表排序"><option value="newest">最新优先</option><option value="oldest">最早优先</option><option value="title">标题排序</option></select><button class="secondary" id="clearBtn">清除筛选</button></div><section class="panel newsletter-panel" id="newsletterPanel"><h2>邮件简报</h2><p class="notice">按日期、订阅源和阅读状态筛选后勾选文章。选择会跨筛选保留，并可单独设置简报排序。</p><div class="newsletter-tools"><strong id="newsletterSelectionCount">已选 0 篇文章</strong><select id="newsletterSort" aria-label="简报文章排序"><option value="newest">最新优先</option><option value="oldest">最早优先</option><option value="title">标题排序</option><option value="selected">按加入选择顺序</option></select><input id="newsletterTitle" type="text" value="订阅文章简报" aria-label="邮件简报标题" placeholder="邮件简报标题"><button id="generateNewsletterBtn" type="button" disabled>生成邮件简报</button><button class="secondary" id="selectNewsletterResults" type="button">选择当前筛选结果</button><button class="secondary" id="clearNewsletterSelection" type="button">清空选择</button></div><section id="newsletterPreview" hidden><p class="notice" id="newsletterStatus" aria-live="polite"></p><div class="newsletter-tools"><button class="secondary" id="copyNewsletterHtml" type="button">复制 HTML</button><button class="secondary" id="copyNewsletterText" type="button">复制纯文本</button><button class="secondary" id="downloadNewsletterHtml" type="button">下载 HTML</button><button class="secondary" id="downloadNewsletterText" type="button">下载纯文本</button></div><div class="newsletter-previews"><section class="newsletter-preview"><h3>HTML 预览</h3><iframe id="newsletterHtmlPreview" title="邮件简报 HTML 预览" sandbox=""></iframe></section><section class="newsletter-preview"><h3>纯文本预览</h3><pre id="newsletterTextPreview"></pre></section></div></section></section><section class="panel epub-panel"><h2>制作离线电子杂志</h2><p>勾选文章并调整章节顺序。仅使用已保存内容；只有摘要的文章会在书中明确标注。</p><div class="epub-tools"><strong class="epub-count" id="epubSelectionCount">已选 0 篇</strong><input id="epubTitle" type="text" value="Feedloom 离线杂志" aria-label="电子杂志标题" placeholder="电子杂志标题"><button id="downloadEpub" type="button" disabled>下载 EPUB</button><button class="secondary" id="clearEpubSelection" type="button">清空选择</button></div><ol id="epubSelected" class="epub-selected"></ol></section><div class="selection-toolbar"><strong id="selectionCount">已选 0 篇文章</strong><input id="topicTitle" type="text" placeholder="输入专题标题，例如：本周人工智能动态" aria-label="专题标题"><button id="saveTopicBtn" type="button" disabled>创建专题简报</button><button class="secondary" id="clearTopicSelection" type="button">清空选择</button></div><div class="articles" id="articles"></div></section><section id="highlightsView" hidden><div class="tools"><input id="highlightSearch" type="search" placeholder="搜索摘录、备注或文章标题…" aria-label="搜索摘录、备注或文章标题"><select id="highlightFeed" aria-label="按订阅来源筛选摘录"><option value="">全部订阅来源</option></select><select id="highlightTag" aria-label="按文章标签筛选摘录"><option value="">全部标签</option></select><strong id="highlightSelectionCount">已选 0 条摘录</strong><button class="secondary" id="exportHighlightsBtn" type="button" disabled>导出所选摘录</button></div><div class="highlight-list" id="highlights"></div></section><section id="queueView" hidden><div class="tools"><select id="queueTopic" aria-label="按主题筛选"><option value="">全部主题</option></select><label class="queue-filter"><input id="unreadOnly" type="checkbox">只看未读</label><a class="download" id="queueExport" href="/queue.md" download="feedloom-reading-queue.md">导出 Markdown</a></div><section class="panel queue-reader" id="queueReader" hidden><h2 id="queueReaderTitle"></h2><p class="queue-reader-status" id="queueReaderStatus" aria-live="polite"></p><div id="queueReaderContent"></div></section><div class="articles" id="queueArticles"></div></section><section id="topicView" class="topic-view" hidden><section class="panel topic-editor"><h2>创建与编辑专题简报</h2><p>先在“订阅文章”中勾选多篇文章，再填写标题并保存。已保存的专题可继续编辑、预览或下载 Markdown。</p><div class="topic-editor"><input id="topicTitleInView" type="text" placeholder="专题标题" aria-label="专题标题"><button id="chooseArticlesBtn" class="secondary" type="button">选择文章</button><button id="saveTopicInViewBtn" type="button">创建专题简报</button></div></section><section class="panel topic-list"><h2>已保存的专题</h2><div id="topicBriefings"></div></section><section class="panel topic-preview" id="topicPreview" hidden></section></section><section id="rulesView" class="topic-view" hidden><section class="panel rule-editor"><h2>创建与编辑自动分类规则</h2><form id="ruleForm" class="rule-form"><input id="ruleName" type="text" placeholder="规则名称，例如：招聘文章" aria-label="规则名称"><select id="ruleFeed" aria-label="订阅来源"><option value="">所有订阅来源</option></select><input id="ruleKeyword" type="text" placeholder="关键词，可留空以匹配所选来源的全部文章" aria-label="关键词"><div class="rule-checks"><label><input id="ruleTitle" type="checkbox" checked>匹配标题</label><label><input id="ruleContent" type="checkbox" checked>匹配正文</label></div><input id="ruleTag" type="text" placeholder="要添加的标签" aria-label="要添加的标签"><label class="rule-checks"><input id="ruleEnabled" type="checkbox" checked>启用规则</label><div class="rule-buttons"><button id="rulePreviewDraft" class="secondary" type="button">预览当前条件</button><button id="ruleSave" type="submit" disabled>保存规则</button><button id="ruleReset" class="secondary" type="button">新建规则</button></div></form><div id="ruleDraftPreview" class="rule-preview" hidden></div></section><section class="panel rule-list"><h2>已保存规则</h2><div id="tagRules"></div></section><section id="savedRulePreview" class="panel rule-preview" hidden></section></section><section id="keywordWatchView" class="topic-view" hidden><section class="panel topic-list"><h2>关键词关注列表</h2><p class="notice">新抓取文章命中启用中的规则后会自动出现在这里。停用规则不会移除已有命中。</p><div id="keywordWatchArticles"></div></section></section><section id="keywordRulesView" class="topic-view" hidden><section class="panel rule-editor"><h2>创建与编辑关键词关注规则</h2><form id="keywordRuleForm" class="rule-form"><input id="keywordRuleName" type="text" placeholder="规则名称，例如：Python 发布" aria-label="规则名称"><input id="keywordRuleKeyword" type="text" placeholder="关注关键词，例如：Python 3.14" aria-label="关注关键词"><div class="rule-checks"><label><input id="keywordRuleTitle" type="checkbox" checked>标题</label><label><input id="keywordRuleSummary" type="checkbox" checked>摘要</label><label><input id="keywordRuleContent" type="checkbox">正文</label><label><input id="keywordRuleAuthor" type="checkbox">作者</label></div><label class="rule-checks"><input id="keywordRuleActive" type="checkbox" checked>启用规则</label><div class="rule-buttons"><button id="keywordRuleSave" type="submit" disabled>保存规则</button><button id="keywordRuleReset" class="secondary" type="button">新建规则</button></div></form></section><section class="panel rule-list"><h2>已保存规则</h2><div id="keywordRules"></div></section></section></section><section id="muteRulesView" class="mute-view" hidden>
 <section class="panel mute-editor"><h2>标题关键词屏蔽</h2><p>命中标题的文章会从普通文章列表和摘要中隐藏。文章原文会保留，可在“已隐藏文章”中恢复显示。保存前先预览已有文章。</p>
 <form id="muteRuleForm" class="mute-form"><input id="muteRuleName" type="text" placeholder="规则名称（可选）" aria-label="规则名称"><input id="muteRuleKeyword" type="text" placeholder="标题关键词，例如：限时优惠" aria-label="标题关键词" required>
 <label class="mute-form-wide">适用来源<select id="muteRuleFeed"><option value="">所有订阅来源</option></select></label>
@@ -201,6 +202,8 @@ let mutePreviewFingerprint='';
 const selectedTopicArticles=new Set();
 const selectedNewsletterArticles=new Set();
 const selectedEpubArticles=new Map();
+const selectedHighlightIds=new Set();
+let exportingHighlights=false;
 let newsletterResult=null;
 let editingBriefingId='';
 async function api(url,options){const response=await fetch(url,options);const data=response.status===204?{}:await response.json();if(!response.ok)throw new Error(data.error||'请求失败');return data}
@@ -391,17 +394,98 @@ async function retryFeed(button){
 }
 function makeFulltextReader(article,queueItems=[],onQueueNavigate=null,finished=false){
  const wrapper=document.createElement('section');
+ wrapper.className='fulltext-reader';
  const controls=document.createElement('div');controls.className='fulltext-controls';
  const originalButton=document.createElement('button');originalButton.type='button';originalButton.className='secondary';originalButton.textContent='阅读订阅内容';
  const fulltextButton=document.createElement('button');fulltextButton.type='button';fulltextButton.className='secondary';fulltextButton.textContent='阅读提取全文';
  const fetchButton=document.createElement('button');fetchButton.type='button';fetchButton.textContent=article.fulltext_fetched_at?'重新获取全文':'获取全文';
  const status=document.createElement('p');status.className='fulltext-status';status.setAttribute('aria-live','polite');
  const originalPane=document.createElement('div');originalPane.className='fulltext-pane';
- const originalText=document.createElement('p');originalText.className='full-content';originalText.textContent=article.content||article.summary||'';originalPane.append(originalText);
+ const originalText=document.createElement('p');originalText.className='full-content';originalText.dataset.highlightSource='subscription';originalText.textContent=article.content||article.summary||'';originalPane.append(originalText);
  const fulltextPane=document.createElement('div');fulltextPane.className='fulltext-pane';fulltextPane.hidden=true;
  const fulltextTitle=document.createElement('h3');
- const fulltextBody=document.createElement('div');fulltextBody.className='fulltext-body';
+ const fulltextBody=document.createElement('div');fulltextBody.className='fulltext-body';fulltextBody.dataset.highlightSource='fulltext';
  fulltextPane.append(fulltextTitle,fulltextBody);
+ const highlightPanel=document.createElement('section');highlightPanel.className='reader-highlights';
+ const highlightHeading=document.createElement('h4');highlightHeading.textContent='阅读重点';
+ const highlightHint=document.createElement('p');highlightHint.className='reader-highlight-hint';highlightHint.textContent='在正文中选中一段文字，可保存引文并添加批注。';
+ const highlightForm=document.createElement('div');highlightForm.className='reader-highlight-form';
+ const selectedQuote=document.createElement('blockquote');selectedQuote.className='reader-highlight-quote';selectedQuote.textContent='尚未选择文字';
+ const highlightNote=document.createElement('textarea');highlightNote.placeholder='写下你的想法（可选）';highlightNote.setAttribute('aria-label','摘录批注');
+ const saveHighlightButton=document.createElement('button');saveHighlightButton.type='button';saveHighlightButton.textContent='保存重点';saveHighlightButton.disabled=true;
+ highlightForm.append(selectedQuote,highlightNote,saveHighlightButton);
+ const highlightList=document.createElement('div');highlightList.className='reader-highlight-list';highlightList.setAttribute('aria-live','polite');
+ highlightPanel.append(highlightHeading,highlightHint,highlightForm,highlightList);
+ let pendingHighlight=null;
+ const highlightRoots={subscription:originalText,fulltext:fulltextBody};
+ const normalizeHighlightText=value=>String(value||'').replace(/\s+/g,' ').trim();
+ function highlightTextRange(root,start,end){
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node,position=0,startPoint=null,endPoint=null;
+  while((node=walker.nextNode())){const next=position+node.textContent.length;if(!startPoint&&start<=next)startPoint={node,offset:Math.max(0,start-position)};if(!endPoint&&end<=next){endPoint={node,offset:Math.max(0,end-position)};break}position=next}
+  if(!startPoint||!endPoint)return null;
+  const range=document.createRange();range.setStart(startPoint.node,Math.min(startPoint.offset,startPoint.node.textContent.length));range.setEnd(endPoint.node,Math.min(endPoint.offset,endPoint.node.textContent.length));return range;
+ }
+ function findHighlightRange(root,item){
+  const text=root.textContent||'',quote=normalizeHighlightText(item.quote);
+  if(Number.isInteger(item.start_offset)&&Number.isInteger(item.end_offset)&&item.start_offset>=0&&item.end_offset>item.start_offset&&item.end_offset<=text.length){
+   const range=highlightTextRange(root,item.start_offset,item.end_offset);
+   if(range&&normalizeHighlightText(range.toString())===quote)return range;
+  }
+  if(!quote)return null;
+  const pattern=quote.split(/\s+/).map(part=>part.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s+');
+  let matches=[];try{const expression=new RegExp(pattern,'giu');let match;while((match=expression.exec(text))){matches.push({start:match.index,end:match.index+match[0].length});if(!match[0].length)expression.lastIndex++}}catch{return null}
+  if(!matches.length)return null;
+  const before=normalizeHighlightText(item.context_before),after=normalizeHighlightText(item.context_after);
+  matches.sort((left,right)=>{
+   const score=point=>Number(Boolean(before&&normalizeHighlightText(text.slice(Math.max(0,point.start-100),point.start)).endsWith(before)))+Number(Boolean(after&&normalizeHighlightText(text.slice(point.end,point.end+100)).startsWith(after)));
+   return score(right)-score(left)
+  });
+  return highlightTextRange(root,matches[0].start,matches[0].end);
+ }
+ function goToArticleHighlight(item){
+  const preferred=item.source&&highlightRoots[item.source];
+  const roots=preferred?[preferred,...Object.values(highlightRoots).filter(root=>root!==preferred)]:Object.values(highlightRoots);
+  for(const root of roots){const range=findHighlightRange(root,item);if(!range)continue;
+   originalPane.hidden=root!==originalText;fulltextPane.hidden=root!==fulltextBody;bilingualPane.hidden=true;
+   root.scrollIntoView({behavior:'smooth',block:'center'});const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);return true
+  }
+  return false;
+ }
+ wrapper.openHighlight=item=>{const located=goToArticleHighlight(item);if(!located)status.textContent='正文中已找不到这段引文，已保存的摘录仍可查看。';return located};
+ async function loadArticleHighlights(){
+  try{const result=await api('/api/highlights?article_id='+encodeURIComponent(article.id));highlightList.replaceChildren();const items=result.highlights||[];
+   if(!items.length){const empty=document.createElement('p');empty.className='reader-highlight-empty';empty.textContent='这篇文章还没有保存的重点。';highlightList.append(empty);return}
+   for(const item of items){const row=document.createElement('article');row.className='reader-highlight-item';
+    const quote=document.createElement('blockquote');quote.textContent=item.quote||'';quote.tabIndex=0;quote.title='点击回到正文位置';quote.onclick=()=>{if(!goToArticleHighlight(item))status.textContent='正文中已找不到这段引文，已保存的摘录仍可查看。'};quote.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();quote.click()}};
+    const note=document.createElement('p');note.className='reader-highlight-note';note.textContent=item.note||'尚未添加批注。';
+    const actions=document.createElement('div');actions.className='reader-highlight-actions';
+    const edit=document.createElement('button');edit.type='button';edit.className='secondary';edit.textContent='编辑批注';
+    const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.textContent='删除';
+    edit.onclick=()=>{const editor=document.createElement('textarea');editor.value=item.note||'';editor.setAttribute('aria-label','编辑摘录批注');const save=document.createElement('button');save.type='button';save.textContent='保存修改';const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent='取消';actions.replaceChildren(save,cancel);row.replaceChild(editor,note);save.onclick=async()=>{save.disabled=true;try{await api('/api/highlights/'+encodeURIComponent(item.id),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({note:editor.value})});await loadArticleHighlights();status.textContent='批注已更新。'}catch(error){status.textContent='更新批注失败：'+error.message;save.disabled=false}};cancel.onclick=()=>loadArticleHighlights()};
+    remove.onclick=async()=>{remove.disabled=true;try{await api('/api/highlights/'+encodeURIComponent(item.id),{method:'DELETE'});selectedHighlightIds.delete(item.id);updateHighlightSelection();await loadArticleHighlights();status.textContent='摘录已删除。'}catch(error){status.textContent='删除摘录失败：'+error.message;remove.disabled=false}};
+    actions.append(edit,remove);row.append(quote,note,actions);highlightList.append(row)
+   }
+  }catch(error){highlightList.replaceChildren();const failed=document.createElement('p');failed.className='reader-highlight-empty';failed.textContent='无法加载文章重点：'+error.message;highlightList.append(failed)}
+ }
+ function captureHighlightSelection(){
+  const selection=window.getSelection();if(!selection||selection.isCollapsed||!selection.rangeCount)return;
+  const range=selection.getRangeAt(0);let root=null,source='';
+  for(const [name,candidate] of Object.entries(highlightRoots)){if(candidate.contains(range.startContainer)&&candidate.contains(range.endContainer)&&!(name==='subscription'?originalPane.hidden:fulltextPane.hidden)){root=candidate;source=name;break}}
+  if(!root)return;
+  const prefix=document.createRange();prefix.selectNodeContents(root);prefix.setEnd(range.startContainer,range.startOffset);const start=prefix.toString().length;
+  const through=document.createRange();through.selectNodeContents(root);through.setEnd(range.endContainer,range.endOffset);const end=through.toString().length;
+  const quote=range.toString();if(!normalizeHighlightText(quote)||end<=start)return;
+  const text=root.textContent||'';pendingHighlight={source,quote,start_offset:start,end_offset:end,context_before:text.slice(Math.max(0,start-80),start),context_after:text.slice(end,end+80)};
+  selectedQuote.textContent=quote;saveHighlightButton.disabled=false;highlightHint.textContent='已选中引文；可填写批注后保存。';
+ }
+ originalPane.addEventListener('mouseup',captureHighlightSelection);originalPane.addEventListener('keyup',captureHighlightSelection);
+ fulltextPane.addEventListener('mouseup',captureHighlightSelection);fulltextPane.addEventListener('keyup',captureHighlightSelection);
+ saveHighlightButton.onclick=async()=>{
+  if(!pendingHighlight)return;saveHighlightButton.disabled=true;status.textContent='正在保存阅读重点…';
+  try{await api('/api/articles/'+encodeURIComponent(article.id)+'/highlights',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...pendingHighlight,note:highlightNote.value})});pendingHighlight=null;highlightNote.value='';selectedQuote.textContent='尚未选择文字';highlightHint.textContent='在正文中选中一段文字，可保存引文并添加批注。';window.getSelection().removeAllRanges();await loadArticleHighlights();status.textContent='阅读重点已保存。'}
+  catch(error){status.textContent='保存阅读重点失败：'+error.message;saveHighlightButton.disabled=false}
+ };
+ loadArticleHighlights();
  const bilingualControls=document.createElement('div');bilingualControls.className='fulltext-controls bilingual-controls';
  const bilingualHeading=document.createElement('h4');bilingualHeading.className='bilingual-entry-title';bilingualHeading.textContent='双语阅读';
  const bilingualHint=document.createElement('p');bilingualHint.className='bilingual-entry-hint';bilingualHint.textContent='按段落对照原文与中文，生成后会保存在本机；未配置翻译服务时会显示启用说明。';
@@ -449,7 +533,7 @@ function makeFulltextReader(article,queueItems=[],onQueueNavigate=null,finished=
  controls.append(originalButton,fulltextButton,fetchButton);
  bilingualControls.append(bilingualHeading,bilingualHint,generateBilingualButton,openBilingualButton);
  if(queueItems.length&&onQueueNavigate){const index=queueItems.findIndex(item=>item.id===article.id),previous=document.createElement('button'),next=document.createElement('button'),done=document.createElement('button');previous.type=next.type=done.type='button';previous.className=next.className='secondary';previous.textContent='上一篇';next.textContent='下一篇';done.textContent='读完并继续';previous.disabled=index<=0;next.disabled=index<0||index>=queueItems.length-1;done.disabled=finished;previous.onclick=()=>{if(index>0)onQueueNavigate(queueItems[index-1].id)};next.onclick=()=>{if(index>=0&&index<queueItems.length-1)onQueueNavigate(queueItems[index+1].id)};done.onclick=async()=>{done.disabled=true;status.textContent='正在保存阅读状态…';try{const result=await api('/api/queue/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:article.id})});if(result.next_article_id)await onQueueNavigate(result.next_article_id);else{status.textContent='已完成，队列中没有下一篇未读文章。';await onQueueNavigate(article.id,true)}}catch(error){status.textContent=error.message;done.disabled=false}};controls.append(previous,next,done)}
- wrapper.append(controls,originalPane,fulltextPane,bilingualControls,bilingualPane,status);return wrapper;
+ wrapper.append(controls,originalPane,fulltextPane,highlightPanel,bilingualControls,bilingualPane,status);return wrapper;
 }
 function safeOriginalUrl(value){try{const parsed=new URL(value);return ['http:','https:'].includes(parsed.protocol)?parsed.href:''}catch{return ''}}
 function makeDuplicateDetails(article){
@@ -549,6 +633,21 @@ async function loadArticles(){
   updateTopicSelection();renderEpubSelection();updateNewsletterSelection();
  }catch(error){say(error.message)}
 }
+async function openHighlight(articleId,item={}){
+ const id=String(articleId||'');if(!id){say('摘录没有关联文章。');return}
+ selectedFeed='';searchNode.value='';
+ for(const selector of ['#articleDateFilter','#articleReadFilter','#articleReadWeek','#tagFilter'])document.querySelector(selector).value='';
+ selectedArticleIds=[id];showView('articles',false);await loadArticles();
+ const target=[...articlesNode.querySelectorAll(':scope > .article')].find(card=>card.dataset.articleId===id);
+ const detail=target?.querySelector(':scope > details.article-detail');
+ if(!target||!detail){say('找不到这篇文章，已保存的引文仍可在摘录列表中查看。');return}
+ detail.open=true;detail.scrollIntoView({behavior:'smooth',block:'start'});
+ const reader=detail.querySelector('.fulltext-reader')||detail.querySelector('.fulltext-controls')?.parentElement;
+ if(typeof reader?.openHighlight==='function'){
+  try{await reader.openHighlight(item)}catch(error){say('无法定位正文，已保存的引文仍可在摘录列表中查看：'+error.message)}
+ }else say('正文已打开，但当前阅读器无法定位该摘录；已保存的引文仍可在摘录列表中查看。');
+}
+window.openHighlight=openHighlight;
 function tagRulePayload(){const fields=[];if(document.querySelector('#ruleTitle').checked)fields.push('title');if(document.querySelector('#ruleContent').checked)fields.push('content');return{name:document.querySelector('#ruleName').value.trim(),feed_id:document.querySelector('#ruleFeed').value,keyword:document.querySelector('#ruleKeyword').value.trim(),fields,tag:document.querySelector('#ruleTag').value.trim(),enabled:document.querySelector('#ruleEnabled').checked}}
 function updateTagRuleForm(){const rule=tagRulePayload(),valid=Boolean(rule.tag&&(rule.feed_id||rule.keyword)&&(!rule.keyword||rule.fields.length));document.querySelector('#ruleSave').disabled=!valid;document.querySelector('#rulePreviewDraft').disabled=!valid;document.querySelector('#ruleSave').textContent=editingTagRuleId?'保存修改':'保存规则'}
 function resetTagRuleForm(){editingTagRuleId='';document.querySelector('#ruleForm').reset();document.querySelector('#ruleTitle').checked=true;document.querySelector('#ruleContent').checked=true;document.querySelector('#ruleEnabled').checked=true;document.querySelector('#ruleDraftPreview').hidden=true;document.querySelector('#savedRulePreview').hidden=true;loadFeeds();updateTagRuleForm()}
@@ -629,6 +728,10 @@ function highlightParams(){
  if(document.querySelector('#highlightTag').value)params.set('tag',document.querySelector('#highlightTag').value);
  return params;
 }
+function updateHighlightSelection(){
+ document.querySelector('#highlightSelectionCount').textContent=`已选 ${selectedHighlightIds.size} 条摘录`;
+ document.querySelector('#exportHighlightsBtn').disabled=!selectedHighlightIds.size||exportingHighlights;
+}
 async function loadHighlights(){
  const list=document.querySelector('#highlights');
  try{
@@ -644,6 +747,7 @@ async function loadHighlights(){
   feedFilter.value=[...feedFilter.options].some(option=>option.value===selectedFeed)?selectedFeed:'';
   tagFilter.value=[...tagFilter.options].some(option=>option.value===selectedTag)?selectedTag:'';
   list.replaceChildren();
+  updateHighlightSelection();
   if(!data.highlights.length){const empty=document.createElement('div');empty.className='panel empty';empty.textContent='没有符合条件的摘录。';list.append(empty);return}
   for(const item of data.highlights){
    const card=document.createElement('article');card.className='panel highlight-card';
@@ -653,7 +757,10 @@ async function loadHighlights(){
    card.append(title,meta,quote);
    if(item.note){const note=document.createElement('p');note.className='highlight-note';note.textContent=item.note;card.append(note)}
    const actions=document.createElement('div');actions.className='highlight-actions';
-   const jump=document.createElement('button');jump.type='button';jump.className='secondary';jump.dataset.highlightOpen='true';jump.dataset.articleId=item.article_id;jump.dataset.startOffset=String(item.start_offset);jump.dataset.endOffset=String(item.end_offset);jump.textContent='回到原文位置';actions.append(jump);
+   const selectLabel=document.createElement('label');selectLabel.className='highlight-select';
+   const selectInput=document.createElement('input');selectInput.type='checkbox';selectInput.dataset.highlightSelect='true';selectInput.value=item.id;selectInput.checked=selectedHighlightIds.has(item.id);
+   selectLabel.append(selectInput,document.createTextNode('选择导出'));actions.append(selectLabel);
+   const jump=document.createElement('button');jump.type='button';jump.className='secondary';jump.dataset.highlightOpen='true';jump.dataset.articleId=item.article_id;jump.dataset.source=item.source||'subscription';jump.dataset.startOffset=String(item.start_offset);jump.dataset.endOffset=String(item.end_offset);jump.highlightItem={...item,source:item.source||'subscription'};jump.textContent='回到原文位置';actions.append(jump);
    card.append(actions);list.append(card);
   }
  }catch(error){say('加载摘录失败：'+error.message)}
@@ -661,9 +768,24 @@ async function loadHighlights(){
 for(const control of [document.querySelector('#highlightFeed'),document.querySelector('#highlightTag')])control.addEventListener('change',loadHighlights);
 let highlightSearchTimer;
 document.querySelector('#highlightSearch').addEventListener('input',()=>{clearTimeout(highlightSearchTimer);highlightSearchTimer=setTimeout(loadHighlights,180)});
-document.querySelector('#highlights').addEventListener('click',event=>{
+document.querySelector('#highlights').addEventListener('change',event=>{
+ const checkbox=event.target.closest('input[data-highlight-select]');if(!checkbox)return;
+ if(checkbox.checked)selectedHighlightIds.add(checkbox.value);else selectedHighlightIds.delete(checkbox.value);
+ updateHighlightSelection();
+});
+document.querySelector('#exportHighlightsBtn').onclick=async event=>{
+ const button=event.currentTarget;if(!selectedHighlightIds.size)return;
+ exportingHighlights=true;updateHighlightSelection();
+ try{
+  const response=await fetch('/api/highlights/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({highlight_ids:[...selectedHighlightIds]})});
+  if(!response.ok){let error={};try{error=await response.json()}catch{}throw new Error(error.error||'导出摘录失败')}
+  const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='阅读摘录.md';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);say('摘录已导出并开始下载。');
+ }catch(error){say('导出摘录失败：'+error.message)}
+ finally{exportingHighlights=false;updateHighlightSelection()}
+};
+document.querySelector('#highlights').addEventListener('click',async event=>{
  const button=event.target.closest('button[data-highlight-open]');if(!button)return;
- if(typeof window.openHighlight==='function')window.openHighlight(button.dataset.articleId,Number(button.dataset.startOffset),Number(button.dataset.endOffset));
+ if(typeof window.openHighlight==='function')await window.openHighlight(button.dataset.articleId,button.highlightItem||{source:button.dataset.source,start_offset:Number(button.dataset.startOffset),end_offset:Number(button.dataset.endOffset)});
  else say('全文阅读暂不可用，请重试。');
 });
 function keywordRulePayload(){const fields=[];for(const [field,id] of [['title','keywordRuleTitle'],['summary','keywordRuleSummary'],['content','keywordRuleContent'],['author','keywordRuleAuthor']])if(document.querySelector('#'+id).checked)fields.push(field);return{name:document.querySelector('#keywordRuleName').value.trim(),keyword:document.querySelector('#keywordRuleKeyword').value.trim(),fields,active:document.querySelector('#keywordRuleActive').checked}}
@@ -746,7 +868,11 @@ def serve(
             self.send_header("Content-Length", str(len(body)))
             self.send_header("X-Content-Type-Options", "nosniff")
             if filename:
-                self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+                fallback = filename if filename.isascii() else f"download.{filename.rsplit('.', 1)[-1]}"
+                disposition = f'attachment; filename="{fallback}"'
+                if not filename.isascii():
+                    disposition += f"; filename*=UTF-8''{quote(filename, safe='')}"
+                self.send_header("Content-Disposition", disposition)
             self.end_headers()
             self.wfile.write(body)
 
@@ -1009,6 +1135,34 @@ def serve(
 
         def do_POST(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
             path = urlparse(self.path).path
+            if path == "/api/highlights/export":
+                payload = self._json_body()
+                highlight_ids = payload.get("highlight_ids") if payload else None
+                if (
+                    not isinstance(highlight_ids, list)
+                    or not highlight_ids
+                    or any(
+                        not isinstance(item_id, str) or not item_id.strip()
+                        for item_id in highlight_ids
+                    )
+                    or len(set(highlight_ids)) != len(highlight_ids)
+                ):
+                    self._json(400, {"error": "请先选择至少一条不重复的摘录"})
+                    return
+                available = {item["id"]: item for item in store.list_highlights()}
+                if any(item_id not in available for item_id in highlight_ids):
+                    self._json(404, {"error": "所选摘录已不存在，请刷新摘录列表后重试"})
+                    return
+                markdown = export_highlights_markdown(
+                    available[item_id] for item_id in highlight_ids
+                )
+                self._send(
+                    200,
+                    markdown.encode("utf-8"),
+                    "text/markdown; charset=utf-8",
+                    filename="阅读摘录.md",
+                )
+                return
             if path == "/api/mute-rules/preview":
                 payload = self._json_body()
                 if payload is None:
@@ -1189,34 +1343,35 @@ def serve(
                 note = payload.get("note", "")
                 start_offset = payload.get("start_offset")
                 end_offset = payload.get("end_offset")
+                context_before = payload.get("context_before", "")
+                context_after = payload.get("context_after", "")
+                source = payload.get("source")
                 if (
                     not isinstance(quote, str)
                     or not isinstance(note, str)
                     or (start_offset is not None and not isinstance(start_offset, int))
                     or (end_offset is not None and not isinstance(end_offset, int))
+                    or not isinstance(context_before, str)
+                    or not isinstance(context_after, str)
+                    or (source is not None and not isinstance(source, str))
                 ):
                     self._json(400, {"error": "摘录内容或位置格式无效"})
                     return
                 try:
                     highlight = store.add_highlight(
-                        article_id, quote, note, start_offset, end_offset
+                        article_id,
+                        quote,
+                        note,
+                        start_offset,
+                        end_offset,
+                        context_before,
+                        context_after,
+                        source,
                     )
                 except ValueError as exc:
                     self._json(400, {"error": str(exc)})
                     return
                 self._json(201, {"highlight": highlight})
-                return
-            if path.startswith("/api/highlights/"):
-                highlight_id = unquote(path.removeprefix("/api/highlights/"))
-                payload = self._json_body()
-                if payload is None or not isinstance(payload.get("note"), str):
-                    self._json(400, {"error": "请求内容无效"})
-                    return
-                highlight = store.update_highlight(highlight_id, payload["note"])
-                if highlight is None:
-                    self._json(404, {"error": "找不到摘录"})
-                else:
-                    self._json(200, {"highlight": highlight})
                 return
             if path == "/api/keyword-rules":
                 payload = self._json_body()
@@ -1481,6 +1636,10 @@ def serve(
                     self._json(400, {"error": str(exc)})
                 return
             self._json(404, {"error": "未找到接口"})
+
+        def do_PATCH(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
+            """PATCH 与现有界面使用的 PUT 一样更新摘录批注。"""
+            self.do_PUT()
 
         def do_DELETE(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
             parsed = urlparse(self.path)

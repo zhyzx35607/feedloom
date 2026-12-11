@@ -14,6 +14,7 @@ def create_highlight(
     end_offset: int | None = None,
     context_before: str = "",
     context_after: str = "",
+    source: str | None = None,
 ) -> dict:
     """创建一条带有可选正文位置和短上下文的摘录记录。
 
@@ -25,6 +26,8 @@ def create_highlight(
         raise ValueError("文章标识不能为空")
     if not quote:
         raise ValueError("请先选择要保存的文字")
+    if source not in (None, "subscription", "fulltext"):
+        raise ValueError("摘录正文来源无效")
     if (start_offset is None) != (end_offset is None):
         raise ValueError("摘录位置不完整")
     if start_offset is not None:
@@ -49,6 +52,7 @@ def create_highlight(
         "end_offset": end_offset,
         "context_before": context_before,
         "context_after": context_after,
+        "source": source,
         "created_at": created_at,
         "updated_at": created_at,
     }

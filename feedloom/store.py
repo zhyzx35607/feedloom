@@ -1341,6 +1341,7 @@ class Store:
         end_offset: int | None = None,
         context_before: str = "",
         context_after: str = "",
+        source: str | None = None,
     ) -> dict:
         """为已保存文章添加一条摘录。"""
         with self._synchronized():
@@ -1354,6 +1355,7 @@ class Store:
                 end_offset,
                 context_before,
                 context_after,
+                source,
             )
             self._highlights[highlight["id"]] = highlight
             self._save()
@@ -1430,6 +1432,9 @@ class Store:
         feed = self._feeds.get(article.get("feed_id"), {})
         return {
             **highlight,
+            "source": highlight.get("source"),
+            "context_before": highlight.get("context_before", ""),
+            "context_after": highlight.get("context_after", ""),
             "title": article.get("fulltext_title") or article.get("title", ""),
             "link": article.get("link", ""),
             "feed_id": article.get("feed_id", ""),
