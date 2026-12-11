@@ -165,6 +165,17 @@ main.digest-mode,main.queue-mode,main.topic-mode,main.rules-mode,main.keywordWat
 const feedsNode=document.querySelector('#feeds'), articlesNode=document.querySelector('#articles'), searchNode=document.querySelector('#search'), noticeNode=document.querySelector('#notice'), queueArticlesNode=document.querySelector('#queueArticles');
 const queueReaderNode=document.querySelector('#queueReader'),queueReaderTitle=document.querySelector('#queueReaderTitle'),queueReaderStatus=document.querySelector('#queueReaderStatus'),queueReaderContent=document.querySelector('#queueReaderContent');
 const healthFeedsNode=document.querySelector('#healthFeeds'),healthResultNode=document.querySelector('#healthResult');
+const keyboardHelpButton=document.querySelector('#keyboardHelpBtn'),keyboardHelpDialog=document.querySelector('#keyboardHelpDialog'),keyboardHelpClose=document.querySelector('#keyboardHelpClose');
+function toggleKeyboardHelp(){if(keyboardHelpDialog.open){keyboardHelpDialog.close()}else{keyboardHelpDialog.showModal()}keyboardHelpButton.setAttribute('aria-expanded',String(keyboardHelpDialog.open))}
+keyboardHelpButton.addEventListener('click',toggleKeyboardHelp);
+keyboardHelpClose.addEventListener('click',()=>keyboardHelpDialog.close());
+keyboardHelpDialog.addEventListener('close',()=>keyboardHelpButton.setAttribute('aria-expanded','false'));
+function canHandleReadingShortcut(event){
+ const target=event.target;
+ if(target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]'))return false;
+ const selection=window.getSelection?.();
+ return !selection||selection.isCollapsed;
+}
 let selectedFeed='';
 let selectedArticleIds=[];
 let queueOrder=[];
@@ -512,12 +523,12 @@ async function loadArticles(){
   const [data,queueData]=await Promise.all([api('/api/articles?'+params),api('/api/queue')]);queueOrder=queueData.articles||[];window.currentArticles=data.articles||[];dateFilter.replaceChildren(new Option('全部日期',''));for(const day of data.available_dates||[])dateFilter.add(new Option(day,day));dateFilter.value=[...dateFilter.options].some(option=>option.value===selectedDate)?selectedDate:'';articlesNode.replaceChildren();
   if(!data.articles.length){selectedArticleIds=[];const empty=document.createElement('div');empty.className='panel empty';empty.textContent='没有找到文章。可以更新订阅源，或调整搜索词。';articlesNode.append(empty);updateTopicSelection();renderEpubSelection();updateNewsletterSelection();return}
   for(const article of data.articles){
-   const card=document.createElement('article');card.className='panel article';const title=document.createElement('h2');const href=safeOriginalUrl(article.link);
+   const card=document.createElement('article');card.className='panel article';card.dataset.articleId=article.id;const title=document.createElement('h2');const href=safeOriginalUrl(article.link);
    if(href){const link=document.createElement('a');link.href=href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=article.title||'（无标题）';title.append(link)}else title.textContent=article.title||'（无标题）';
    const meta=document.createElement('div');meta.className='meta';meta.textContent=[article.feed_title,article.published].filter(Boolean).join(' · ');
    const tags=document.createElement('div');for(const tag of Array.isArray(article.tags)?article.tags:[]){const label=document.createElement('span');label.className='topic-label';label.textContent=tag;tags.append(label)}
    if(selectedEpubArticles.has(article.id))selectedEpubArticles.set(article.id,article);const duplicate=makeDuplicateDetails(article);const body=document.createElement('p');body.className='summary';body.textContent=article.summary||article.content||'';
-   const detail=document.createElement('details');detail.className='article-detail';const detailSummary=document.createElement('summary');detailSummary.textContent='文章详情';detail.append(detailSummary);if(duplicate)detail.append(duplicate);const navigateQueue=async(id,finished=false)=>{activeQueueArticleId=id;queueFinished=finished;showView('queue',false);await loadQueue();queueReaderNode.scrollIntoView({behavior:'smooth',block:'start'})};detail.append(makeFulltextReader(article,article.in_queue?queueOrder:[],navigateQueue),makeQueueForm(article));addOriginalLink(detail,article);
+   const detail=document.createElement('details');detail.className='article-detail';const detailSummary=document.createElement('summary');detailSummary.textContent='文章详情';detail.append(detailSummary);if(duplicate)detail.append(duplicate);const navigateArticle=async(id)=>{const target=[...articlesNode.querySelectorAll('.article')].find(item=>item.dataset.articleId===String(id));if(!target)return;for(const openDetail of articlesNode.querySelectorAll('.article > details.article-detail[open]'))openDetail.open=false;const targetDetail=target.querySelector(':scope > details.article-detail');if(!targetDetail)return;targetDetail.open=true;targetDetail.scrollIntoView({behavior:'smooth',block:'start'})};const navigateQueue=async(id,finished=false)=>{activeQueueArticleId=id;queueFinished=finished;showView('queue',false);await loadQueue();queueReaderNode.scrollIntoView({behavior:'smooth',block:'start'})};detail.append(makeFulltextReader(article,{articles:window.currentArticles,onNavigate:navigateArticle,queueItems:article.in_queue?queueOrder:[],onQueueNavigate:navigateQueue}),makeQueueForm(article));addOriginalLink(detail,article);
    card.append(title,meta,tags);if(duplicate){const badge=document.createElement('span');badge.className='duplicate-badge';badge.textContent=`重复 · ${Number(article.duplicate_count)||(article.duplicate_sources||[]).length} 个来源`;card.append(badge)}card.append(makeNewsletterSelector(article),makeBriefSelector(article),makeEpubSelector(article),body,makeQueueForm(article),detail);articlesNode.append(card);
   }
   if(selectedArticleIds.length){articlesNode.querySelector('.article')?.scrollIntoView({behavior:'smooth',block:'start'});selectedArticleIds=[]}
