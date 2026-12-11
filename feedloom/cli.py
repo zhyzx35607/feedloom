@@ -144,12 +144,18 @@ def _parser() -> argparse.ArgumentParser:
         "--output", "-o", help="输出文件；both 格式会生成同名 .html 和 .txt 文件",
     )
 
-    epub = commands.add_parser("epub", help="将指定文章按给定顺序导出为离线 EPUB 杂志")
+    epub = commands.add_parser("epub", help="将指定文章按给定顺序导出为离线 EPUB 阅读包")
     epub.add_argument(
         "article_ids", nargs="+", help="文章 ID，按输入顺序编排；可从 articles 命令查看"
     )
-    epub.add_argument("--title", default="Feedloom 离线杂志", help="杂志封面标题")
+    epub.add_argument("--title", default="Feedloom 离线阅读包", help="阅读包书名")
     epub.add_argument("--output", "-o", required=True, help="EPUB 输出文件路径")
+    epub.add_argument(
+        "--summary-policy",
+        choices=["keep", "skip"],
+        default="keep",
+        help="摘要处理方式：keep 保留并标注订阅摘要，skip 跳过只有摘要的文章（默认 keep）",
+    )
 
     queue = commands.add_parser("queue", help="管理稍后阅读清单")
     queue_commands = queue.add_subparsers(dest="queue_command", required=True)
@@ -938,7 +944,7 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.write(markdown)
         return 0
     if args.command == "epub":
-        from .reading_epub import build_epub
+        from .epub_reading_pack import article_reading_status, generate_epub
 
         selected = []
         for article_id in args.article_ids:
@@ -947,19 +953,28 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"找不到文章：{article_id}", file=sys.stderr)
                 return 1
             selected.append(article)
+        statuses = [article_reading_status(article) for article in selected]
         try:
-            contents = build_epub(selected, title=args.title)
+            contents = generate_epub(
+                selected,
+                title=args.title,
+                image_root=store.path.parent,
+                summary_policy=args.summary_policy,
+            )
             target = Path(args.output).expanduser()
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(contents)
         except (OSError, ValueError) as exc:
             print(f"无法导出 EPUB：{exc}", file=sys.stderr)
             return 1
-        full_count = sum(bool(item.get("fulltext_html") or item.get("fulltext_text")) for item in selected)
-        summary_count = len(selected) - full_count
+        saved_content_count = sum(status["kind"] in ("全文", "订阅正文") for status in statuses)
+        summary_count = sum(status["kind"] == "摘要" for status in statuses)
+        included_summary_count = summary_count if args.summary_policy == "keep" else 0
+        skipped_count = len(selected) - saved_content_count - included_summary_count
         print(
-            f"EPUB 杂志已导出：{target}（{len(selected)} 篇；"
-            f"{full_count} 篇已保存正文，{summary_count} 篇使用摘要）"
+            f"EPUB 阅读包已导出：{target}（{saved_content_count + included_summary_count} 篇；"
+            f"{saved_content_count} 篇使用已保存正文，{included_summary_count} 篇使用摘要，"
+            f"{skipped_count} 篇已跳过）"
         )
         return 0
     if args.command == "web":
