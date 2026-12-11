@@ -154,10 +154,10 @@ def _parser() -> argparse.ArgumentParser:
     queue = commands.add_parser("queue", help="管理稍后阅读清单")
     queue_commands = queue.add_subparsers(dest="queue_command", required=True)
 
-    queue_add = queue_commands.add_parser("add", help="将文章加入主题清单")
+    queue_add = queue_commands.add_parser("add", help="将文章加入稍后阅读队列")
     queue_add.add_argument("article_id", help="文章 ID，可从 articles 命令查看")
     queue_add.add_argument(
-        "--topic", default="未分类", help="主题名称（默认：未分类）"
+        "--topic", help="主题名称；新文章默认归入“未分类”"
     )
 
     queue_list = queue_commands.add_parser("list", help="查看稍后阅读文章")
@@ -609,8 +609,15 @@ def main(argv: list[str] | None = None) -> int:
         return _newsletter_export(store, args)
     if args.command == "queue":
         if args.queue_command == "add":
-            store.add_to_queue(args.article_id, topic=args.topic)
-            print(f"已加入稍后阅读：文章 {args.article_id}（主题：{args.topic}）")
+            try:
+                entry = store.add_to_queue(args.article_id, topic=args.topic)
+            except ValueError as exc:
+                print(f"无法加入稍后阅读：{exc}", file=sys.stderr)
+                return 1
+            print(
+                f"已加入稍后阅读：文章 {args.article_id}"
+                f"（主题：{entry.get('topic', '未分类')}）"
+            )
             return 0
         if args.queue_command == "list":
             entries = store.list_queue(topic=args.topic, unread_only=args.unread_only)
