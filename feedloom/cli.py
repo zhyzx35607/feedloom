@@ -814,7 +814,15 @@ def main(argv: list[str] | None = None) -> int:
         for article in found:
             title = article.get("title", "（无标题）")
             link = article.get("link", "")
-            print(f"[{article.get('id', '')}] {title}\n{link}\n")
+            duplicate_count = int(article.get("duplicate_count", 0) or 0)
+            marker = f"（重复，{duplicate_count} 个订阅来源）" if duplicate_count > 1 else ""
+            print(f"[{article.get('id', '')}] {title}{marker}\n{link}")
+            if duplicate_count > 1:
+                for source in article.get("duplicate_sources", []):
+                    source_title = source.get("feed_title") or source.get("feed_id") or "未知来源"
+                    source_link = source.get("link", "")
+                    print(f"  来源：{source_title} {source_link}".rstrip())
+            print()
             summary = article.get("summary") or article.get("content", "")
             if summary:
                 print(f"{summary[:400]}\n")

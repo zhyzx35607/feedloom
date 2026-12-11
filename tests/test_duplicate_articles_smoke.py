@@ -142,6 +142,14 @@ class DuplicateArticlesSmokeTest(unittest.TestCase):
                     self.assertEqual({item["link"] for item in merged["duplicate_sources"]}, {
                         source + "/article-first", source + "/article-second",
                     })
+
+                    # Restart the actual web process against the same database so the
+                    # following checks prove the merged article and its read state survive.
+                    assert web_process is not None
+                    _stop_web(web_process)
+                    web_process = _start_web(database, int(base.rsplit(":", 1)[1]))
+                    _wait_for_web(web_process, base)
+
                     queue = api("/api/queue?unread=1")["articles"]
                     self.assertEqual(len(queue), 1)
                     self.assertEqual(queue[0]["id"], merged["id"])
