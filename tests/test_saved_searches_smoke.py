@@ -110,6 +110,7 @@ class SavedSearchesSmokeTest(unittest.TestCase):
                     },
                 )["search"]
                 search_id = saved["id"]
+                self.assertEqual(api("/api/saved-searches")["searches"], [saved])
                 result_path = f"/api/saved-searches/{quote(search_id, safe='')}/articles"
                 results = api(result_path)["articles"]
                 self.assertEqual({article["title"] for article in results}, {"Python 入门指南", "Python 进阶指南"})
@@ -124,12 +125,20 @@ class SavedSearchesSmokeTest(unittest.TestCase):
                     {"Python 进阶指南" if read_article["title"] == "Python 入门指南" else "Python 入门指南"},
                 )
 
+                api("/api/digest/unread", "POST", {"article_id": read_article["id"]})
+                self.assertEqual(
+                    {article["title"] for article in api(result_path)["articles"]},
+                    {"Python 入门指南", "Python 进阶指南"},
+                )
+
                 edited = api(
                     f"/api/saved-searches/{quote(search_id, safe='')}",
                     "PUT",
                     {"name": "已读 Python 指南", "read_status": "read"},
                 )["search"]
                 self.assertEqual((edited["name"], edited["read_status"]), ("已读 Python 指南", "read"))
+                self.assertEqual(api(result_path)["articles"], [])
+                api("/api/digest/read", "POST", {"article_id": read_article["id"]})
                 self.assertEqual(
                     {article["title"] for article in api(result_path)["articles"]},
                     {read_article["title"]},

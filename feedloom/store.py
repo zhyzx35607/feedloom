@@ -727,6 +727,41 @@ class Store:
             self._save()
             return True
 
+    def mark_article_unread(self, article_id: str) -> bool:
+        """标记任意文章未读，并同步重复来源及稍后阅读队列中的状态。"""
+        with self._synchronized():
+            article = self._articles.get(article_id)
+            if article is None:
+                return False
+            group_ids = {article_id}
+            source_ids = {article_id}
+            while True:
+                previous_state = (len(group_ids), len(source_ids))
+                for candidate in self._articles.values():
+                    candidate_id = candidate.get("id")
+                    candidate_source_ids = {
+                        str(source.get("article_id"))
+                        for source in article_sources(candidate)
+                        if source.get("article_id")
+                    }
+                    if candidate_id in source_ids or candidate_source_ids & source_ids:
+                        if candidate_id:
+                            group_ids.add(candidate_id)
+                        source_ids.update(candidate_source_ids)
+                if (len(group_ids), len(source_ids)) == previous_state:
+                    break
+            for group_id in group_ids:
+                if not group_id:
+                    continue
+                group_article = self._articles.get(group_id)
+                if group_article is not None:
+                    group_article["read_at"] = ""
+                group_queue_item = self._reading_queue.get(group_id)
+                if isinstance(group_queue_item, dict):
+                    group_queue_item["read_at"] = ""
+            self._save()
+            return True
+
     def merge_duplicate_articles(self, article_ids: list[str]) -> dict:
         """Merge a detected duplicate group into its first requested article."""
         with self._synchronized():
