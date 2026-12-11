@@ -22,6 +22,8 @@ from .duplicate_articles import (
 )
 from .reading_highlights import create_highlight
 from .reading_queue import move_queue_item, normalize_queue_order, ordered_queue_ids
+from .saved_searches import matches as saved_search_matches
+from .saved_searches import normalize as normalize_saved_search
 from .keyword_watch import RULE_FIELDS as KEYWORD_RULE_FIELDS, matches as keyword_rule_matches
 from .mute_rules import matches as mute_rule_matches
 from .subscription_opml import url_identity, valid_feed_url
@@ -74,6 +76,7 @@ class Store:
         self._mute_exceptions = data.get("mute_exceptions", {})
         self._highlights = data.get("highlights", {})
         self._bilingual_readings = data.get("bilingual_readings", {})
+        self._saved_searches = data.get("saved_searches", {})
         if (
             not isinstance(self._feeds, dict)
             or not isinstance(self._articles, dict)
@@ -85,6 +88,7 @@ class Store:
             or not isinstance(self._mute_exceptions, dict)
             or not isinstance(self._highlights, dict)
             or not isinstance(self._bilingual_readings, dict)
+            or not isinstance(self._saved_searches, dict)
         ):
             raise ValueError(f"本地数据文件格式无效: {self.path}")
         for article_id, queue_item in self._reading_queue.items():
@@ -142,6 +146,7 @@ class Store:
             "mute_exceptions": self._mute_exceptions,
             "highlights": self._highlights,
             "bilingual_readings": self._bilingual_readings,
+            "saved_searches": self._saved_searches,
         }
         fd, name = tempfile.mkstemp(prefix=".feedloom-", suffix=".json", dir=self.path.parent)
         try:
@@ -372,6 +377,70 @@ class Store:
                 key=lambda article: (article.get("published", ""), article.get("fetched_at", "")),
                 reverse=True,
             )
+            return found if limit is None else found[: max(0, limit)]
+
+    def list_saved_searches(self) -> list[dict]:
+        """List saved article filters, most recently edited first."""
+        with self._synchronized():
+            return sorted(
+                (dict(search) for search in self._saved_searches.values()),
+                key=lambda search: search.get("updated_at", ""),
+                reverse=True,
+            )
+
+    def get_saved_search(self, search_id: str) -> dict | None:
+        """Get one saved article filter by ID."""
+        with self._synchronized():
+            search = self._saved_searches.get(search_id)
+            return dict(search) if isinstance(search, dict) else None
+
+    def create_saved_search(self, values: dict) -> dict:
+        """Save a named combination of article filters."""
+        with self._synchronized():
+            search_values = dict(values) if isinstance(values, dict) else values
+            if isinstance(search_values, dict):
+                search_values.pop("id", None)
+                search_values.pop("created_at", None)
+            search = normalize_saved_search(search_values)
+            self._saved_searches[search["id"]] = search
+            self._save()
+            return dict(search)
+
+    def update_saved_search(self, search_id: str, values: dict) -> dict:
+        """Edit a saved article filter while retaining its ID and creation time."""
+        with self._synchronized():
+            current = self._saved_searches.get(search_id)
+            if current is None:
+                raise ValueError("找不到已保存筛选")
+            search = normalize_saved_search(values, current)
+            search["id"] = search_id
+            search["created_at"] = current.get("created_at", search["created_at"])
+            self._saved_searches[search_id] = search
+            self._save()
+            return dict(search)
+
+    def delete_saved_search(self, search_id: str) -> bool:
+        """Delete a saved article filter."""
+        with self._synchronized():
+            if search_id not in self._saved_searches:
+                return False
+            del self._saved_searches[search_id]
+            self._save()
+            return True
+
+    def run_saved_search(
+        self, search_id: str, limit: int | None = None
+    ) -> list[dict]:
+        """Run saved conditions over the current local article data."""
+        with self._synchronized():
+            search = self._saved_searches.get(search_id)
+            if search is None:
+                raise ValueError("找不到已保存筛选")
+            articles = self.articles(query=search.get("query"), limit=None)
+            found = [
+                article for article in articles
+                if saved_search_matches(search, article)
+            ]
             return found if limit is None else found[: max(0, limit)]
 
     def _article_mute_rules(self, article: dict) -> list[dict]:
