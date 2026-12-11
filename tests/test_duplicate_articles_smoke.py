@@ -17,10 +17,39 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DuplicateArticlesSmokeTest(unittest.TestCase):
+    def test_link_matching_ignores_tracking_parameters(self) -> None:
+        articles = [
+            {
+                "id": "first",
+                "feed_id": "feed-a",
+                "title": "一篇文章（甲方标题）",
+                "link": "https://example.com/story?utm_source=feed-a",
+            },
+            {
+                "id": "second",
+                "feed_id": "feed-b",
+                "title": "转载文章（乙方标题）",
+                "link": "https://example.com/story?ref=feed-b",
+            },
+        ]
+
+        self.assertEqual(len(find_duplicate_groups(articles)), 1)
+
     def test_title_matching_keeps_semantic_punctuation(self) -> None:
         articles = [
             {"id": "first", "feed_id": "feed-a", "title": "C# 入门"},
             {"id": "second", "feed_id": "feed-b", "title": "C 入门"},
+        ]
+
+        self.assertEqual(find_duplicate_groups(articles), [])
+
+    def test_placeholder_and_ambiguous_titles_do_not_merge(self) -> None:
+        articles = [
+            {"id": "untitled-a", "feed_id": "feed-a", "title": "（无标题）"},
+            {"id": "untitled-b", "feed_id": "feed-b", "title": "（无标题）"},
+            {"id": "notes-a1", "feed_id": "feed-a", "title": "版本说明"},
+            {"id": "notes-a2", "feed_id": "feed-a", "title": "版本说明"},
+            {"id": "notes-b", "feed_id": "feed-b", "title": "版本说明"},
         ]
 
         self.assertEqual(find_duplicate_groups(articles), [])

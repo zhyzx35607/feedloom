@@ -60,7 +60,12 @@ def normalize_title(value: object) -> str:
         " " if unicodedata.category(char).startswith(("Z", "C")) else char
         for char in title
     ]
-    return re.sub(r"\s+", " ", "".join(characters)).strip()
+    normalized = re.sub(r"\s+", " ", "".join(characters)).strip()
+    # The parser uses this placeholder when a feed omits its title. Treating
+    # placeholders as real titles would merge unrelated untitled entries.
+    if normalized.strip(" .:：()[]（）【】") in {"无标题", "untitled", "no title"}:
+        return ""
+    return normalized
 
 
 def article_sources(article: dict) -> list[dict]:
@@ -110,17 +115,22 @@ def find_duplicate_groups(articles: list[dict]) -> list[list[dict]]:
         return index
 
     for normalize, field in ((normalize_link, "link"), (normalize_title, "title")):
-        matches: dict[str, list[tuple[int, str]]] = {}
+        matches: dict[str, dict[str, set[int]]] = {}
         for index, article in enumerate(articles):
             for source in article_sources(article):
                 key = normalize(source.get(field))
                 if key:
-                    matches.setdefault(key, []).append((index, _source_scope(source)))
-        for entries in matches.values():
-            if len({scope for _, scope in entries}) < 2:
+                    matches.setdefault(key, {}).setdefault(_source_scope(source), set()).add(index)
+        for by_scope in matches.values():
+            # If one subscription has multiple entries with the same title,
+            # there is no reliable way to know which one matches another feed.
+            # Leave that key ungrouped instead of merging every same-feed row.
+            ambiguous = any(len(indices) > 1 for indices in by_scope.values())
+            if len(by_scope) < 2 or ambiguous:
                 continue
-            first_index = entries[0][0]
-            for index, _ in entries[1:]:
+            indices = [next(iter(scope_indices)) for scope_indices in by_scope.values()]
+            first_index = indices[0]
+            for index in indices[1:]:
                 first_root = root(first_index)
                 current_root = root(index)
                 if first_root != current_root:
