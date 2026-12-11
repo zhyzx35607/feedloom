@@ -100,6 +100,7 @@ class Store:
         for article in self._articles.values():
             if isinstance(article, dict):
                 article.setdefault("author", "")
+                article.setdefault("is_favorite", False)
 
     @contextmanager
     def _synchronized(self):
@@ -1151,6 +1152,16 @@ class Store:
                 "feed_title", self._feeds.get(result.get("feed_id"), {}).get("title", "")
             )
             return result
+
+    def toggle_article_favorite(self, article_id: str) -> bool:
+        """切换文章的收藏状态，并返回切换后的状态。"""
+        with self._synchronized():
+            article = self._articles.get(article_id)
+            if article is None:
+                raise ValueError(f"找不到文章: {article_id}")
+            article["is_favorite"] = not bool(article.get("is_favorite", False))
+            self._save()
+            return article["is_favorite"]
 
     def add_highlight(
         self,

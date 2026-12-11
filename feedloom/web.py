@@ -115,6 +115,7 @@ _PAGE = r"""<!doctype html>
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{background:#fff;border-bottom:1px solid var(--line);padding:20px max(22px,calc((100vw - 1120px)/2));display:flex;align-items:center;justify-content:space-between;gap:16px}
 h1{font-size:21px;margin:0;letter-spacing:.01em}header p{margin:3px 0 0;color:var(--muted);font-size:13px}.actions{display:flex;gap:9px;flex-wrap:wrap}.opml-export-group{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:13px}.opml-export-group select{max-width:210px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit;background:#fff;color:var(--ink)}
+dialog.keyboard-help{width:min(440px,calc(100vw - 32px));border:1px solid var(--line);border-radius:12px;padding:0;color:var(--ink);box-shadow:0 20px 60px #19252b33}dialog.keyboard-help::backdrop{background:#19252b66}.keyboard-help-content{padding:20px}.keyboard-help h2{font-size:19px;margin:0 0 8px}.keyboard-help p{margin:0 0 13px;color:var(--muted);font-size:13px}.keyboard-help-list{display:grid;grid-template-columns:auto 1fr;gap:9px 14px;align-items:center;margin:0 0 18px}.keyboard-help-list dt{justify-self:start;min-width:30px;padding:3px 8px;border:1px solid var(--line);border-radius:6px;background:var(--paper);font:600 13px ui-monospace,SFMono-Regular,Consolas,monospace;text-align:center}.keyboard-help-list dd{margin:0;font-size:14px}.keyboard-help-actions{display:flex;justify-content:flex-end}.keyboard-help-actions button{min-width:72px}
 button,.download{border:0;border-radius:8px;background:var(--green);color:#fff;padding:10px 14px;font:inherit;font-size:14px;cursor:pointer;text-decoration:none;display:inline-block}
 button.secondary,.download{background:var(--pale);color:var(--green)}button:disabled{opacity:.6;cursor:wait}
 main{max-width:1120px;margin:24px auto;padding:0 20px;display:grid;grid-template-columns:230px minmax(0,1fr);gap:22px}
@@ -144,7 +145,8 @@ main.digest-mode,main.queue-mode,main.topic-mode,main.rules-mode,main.keywordWat
 </style>
 </head>
 <body>
-<header><div><h1>Feedloom 阅读简报</h1><p>把订阅源里的新文章整理到一处</p></div><div class="actions"><input id="opmlFile" type="file" accept=".opml,.xml,text/xml,application/xml" hidden><button class="secondary" id="opmlImportBtn" type="button">导入 OPML</button><label class="opml-export-group">导出范围<select id="opmlExportGroup" aria-label="选择 OPML 导出分组"><option value="">全部订阅</option></select></label><a class="download" id="opmlExportLink" href="/subscriptions.opml" download="feedloom-subscriptions.opml">导出 OPML</a><button class="secondary" id="digestGenerateBtn">生成每日摘要</button><button id="refreshBtn">更新订阅源</button></div></header>
+<header><div><h1>Feedloom 阅读简报</h1><p>把订阅源里的新文章整理到一处</p></div><div class="actions"><input id="opmlFile" type="file" accept=".opml,.xml,text/xml,application/xml" hidden><button class="secondary" id="keyboardHelpBtn" type="button" aria-haspopup="dialog">键盘快捷键</button><button class="secondary" id="opmlImportBtn" type="button">导入 OPML</button><label class="opml-export-group">导出范围<select id="opmlExportGroup" aria-label="选择 OPML 导出分组"><option value="">全部订阅</option></select></label><a class="download" id="opmlExportLink" href="/subscriptions.opml" download="feedloom-subscriptions.opml">导出 OPML</a><button class="secondary" id="digestGenerateBtn">生成每日摘要</button><button id="refreshBtn">更新订阅源</button></div></header>
+<dialog class="keyboard-help" id="keyboardHelpDialog" aria-labelledby="keyboardHelpTitle"><div class="keyboard-help-content"><h2 id="keyboardHelpTitle">键盘快捷键</h2><p>打开文章阅读后使用这些按键连续处理文章。输入框或选中文本时不会触发阅读命令。</p><dl class="keyboard-help-list"><dt>J</dt><dd>下一篇文章</dd><dt>K</dt><dd>上一篇文章</dd><dt>M</dt><dd>标记已读并继续</dd><dt>S</dt><dd>收藏或取消收藏当前文章</dd><dt>L</dt><dd>加入或移出稍后阅读队列</dd><dt>?</dt><dd>打开或关闭此提示</dd></dl><div class="keyboard-help-actions"><button class="secondary" id="keyboardHelpClose" type="button">关闭</button></div></div></dialog>
 <main class="digest-mode">
 <aside class="sidebar" hidden><h2>订阅源</h2><div class="feed-list" id="feeds"><div class="feed">正在加载…</div></div></aside>
 <section class="content"><section class="panel opml-panel" id="opmlPanel" hidden><h2>导入 OPML 订阅</h2><p class="notice" id="opmlSummary"></p><div class="opml-list" id="opmlList"></div><div class="opml-actions"><button id="opmlConfirm" type="button">确认导入所选订阅</button><button class="secondary" id="opmlCancel" type="button">取消</button></div></section><nav class="navigation" aria-label="阅读导航"><button class="active" id="digestTab" type="button">每日摘要</button><button class="secondary" id="articlesTab" type="button">订阅文章</button><button class="secondary" id="newsletterTab" type="button">邮件简报</button><button class="secondary" id="readingStatsTab" type="button">阅读统计</button><button class="secondary" id="queueTab" type="button">稍后阅读</button><button class="secondary" id="highlightsTab" type="button">摘录</button><button class="secondary" id="topicsTab" type="button">专题简报</button><button class="secondary" id="rulesTab" type="button">自动分类</button><button class="secondary" id="keywordWatchTab" type="button">关键词关注</button><button class="secondary" id="keywordRulesTab" type="button">关键词规则</button><button class="secondary" id="healthTab" type="button">订阅源状态</button></nav><p class="notice" id="notice" aria-live="polite"></p><section id="readingStatsView" hidden><div class="stats-controls"><button class="secondary" id="statsPreviousWeek" type="button" aria-label="查看上一周">上一周</button><label for="statsWeek">统计周（选择日期所在周）</label><input id="statsWeek" type="date"><button class="secondary" id="statsNextWeek" type="button" aria-label="查看下一周">下一周</button></div><p class="notice" id="statsPeriod" aria-live="polite"></p><div class="stats-grid" id="statsCards"></div><h2>订阅来源分布</h2><div class="stats-sources" id="statsSources"></div></section><section id="healthView" hidden><div class="tools"><label class="health-filter">筛选<select id="healthFilter"><option value="all">全部订阅源</option><option value="anomalies">仅显示异常订阅</option></select></label><button class="secondary" id="healthReload" type="button">刷新状态</button></div><p class="notice">查看最近成功时间、连续失败次数和错误原因。失败的来源可以单独重试，跳转后的地址需确认后更新。</p><div class="health-list" id="healthFeeds"></div><section class="panel health-result" id="healthResult" hidden><h2>本次抓取结果</h2><p id="healthResultSummary"></p><div id="healthResultError"></div><div class="health-result-articles" id="healthResultArticles"></div><div class="health-result-actions"><button class="secondary" id="healthResultOpen" type="button" hidden>在订阅文章中查看</button></div></section></section><section id="digestView">
@@ -1073,6 +1075,20 @@ def serve(
                     self._json(200, {"ok": True, "article": article})
                 except ValueError as exc:
                     self._json(400, {"error": str(exc)})
+                return
+            if path.startswith("/api/articles/") and path.endswith("/favorite"):
+                article_id = unquote(
+                    path.removeprefix("/api/articles/").removesuffix("/favorite")
+                )
+                try:
+                    is_favorite = store.toggle_article_favorite(article_id)
+                except ValueError as exc:
+                    self._json(404, {"error": str(exc)})
+                    return
+                self._json(
+                    200,
+                    {"article_id": article_id, "is_favorite": is_favorite},
+                )
                 return
             if path == "/api/digest":
                 payload = self._json_body()
