@@ -39,19 +39,19 @@ def _safe_link(value: object) -> str:
 def generate_newsletter(articles: Iterable[dict], title: str = "订阅简报") -> dict[str, str]:
     """从文章列表生成邮件友好的 HTML 与纯文本简报。
 
-    Each article should provide ``title``, ``summary`` (or ``content``),
-    ``feed_title`` and ``link`` fields, matching the dictionaries returned by
-    ``Store.articles``.  Missing optional fields are rendered as a useful,
-    readable empty value rather than leaking markup into the email.
+    文章字段与 ``Store.articles`` 返回的数据一致。摘要依次使用摘要、正文
+    或已保存的全文；缺少可选字段时仍会生成可读内容，并对 HTML 文本转义。
     """
     newsletter_title = _single_line(title, "订阅简报") or "订阅简报"
     entries: list[tuple[str, str, str, str, str]] = []
     for article in articles:
         article_title = _single_line(article.get("title"), "（无标题）") or "（无标题）"
         source = _single_line(article.get("feed_title"), "未知来源") or "未知来源"
-        summary = _summary(article.get("summary") or article.get("content"))
+        summary = _summary(
+            article.get("summary") or article.get("content") or article.get("fulltext_text")
+        )
         link = _safe_link(article.get("link"))
-        published = _single_line(article.get("published"))
+        published = _single_line(article.get("published") or article.get("fetched_at"))
         entries.append((article_title, source, summary, link, published))
 
     escaped_title = escape(newsletter_title, quote=True)

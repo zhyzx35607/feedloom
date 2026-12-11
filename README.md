@@ -217,11 +217,11 @@ uv run python -m feedloom web
 
 ### 制作邮件简报
 
-点击页面顶部的「邮件简报」导航可直接开始，也可以在「订阅文章」列表里筛选并勾选文章。日期、订阅源、标签和阅读状态筛选会在两个入口间保留；文章列表可按最新、最早或标题排序，简报也可独立设置顺序，包括按加入选择的先后排列。输入标题并点击「生成邮件简报」，页面会同时显示 HTML 和纯文本预览，每篇文章都包含标题、摘要、文章来源和原文链接。
+先运行 `uv run python -m feedloom update` 把最新文章保存到本机。点击页面顶部的「邮件简报」导航，或从「订阅文章」列表选择文章并进入简报；按日期、订阅源、标签和阅读状态缩小列表，再勾选要发送的文章。列表可以按最新、最早或标题排序，简报内容也能单独排序，包括按选择顺序排列。输入简报标题并点击「生成邮件简报」，即可预览 HTML 和纯文本；每篇文章都包含标题、摘要、文章来源和原文链接。
 
-确认内容后，可以直接复制 HTML 或纯文本，也可以分别下载为文件，再粘贴到邮件客户端或发送服务中。Feedloom 只负责生成简报文件，不会代替用户发送邮件，也不要求绑定邮件服务。没有选中文章时不会生成简报；文章摘要使用本地已保存的订阅摘要或正文片段。
+检查预览后，可复制 HTML 或纯文本，或分别下载文件，再粘贴到邮件客户端或发送服务中。Feedloom 在本机生成简报，不要求绑定邮件服务。没有选中文章时不会生成简报；文章摘要使用本地已保存的订阅摘要或正文片段。
 
-也可以在命令行生成邮件简报。命令支持按日期范围、订阅源和阅读状态筛选，并按最新、最早或标题排序；省略 `--output` 时会将结果打印到终端。默认同时生成 HTML 和纯文本，给出输出文件名时会写成同名的 `.html` 和 `.txt` 文件：
+命令行也支持按单日或包含边界日期的日期范围、订阅源和阅读状态筛选，并按最新、最早或标题排序。默认生成 HTML 和纯文本；使用 `--output` 时会写成同名的 `.html` 和 `.txt` 文件，省略 `--output` 则打印到终端：
 
 ```sh
 uv run python -m feedloom newsletter --from-date 2026-12-01 --to-date 2026-12-07 --status unread --sort newest --title "本周未读简报" --output 本周简报
@@ -366,6 +366,7 @@ uv run python -m feedloom queue list --topic "科技"
 export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
 uv sync
 uv run python -m feedloom smoke
+uv run python -m unittest tests.test_newsletter_export_smoke -v
 uv run python -m unittest tests.test_reading_queue_smoke -v
 uv run python -m unittest tests.test_fulltext_reading_smoke -v
 uv run python -m unittest tests.test_keyword_watch_smoke -v
