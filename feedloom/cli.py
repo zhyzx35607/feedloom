@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from .briefing import generate_briefing
@@ -228,6 +228,18 @@ def _article_day(article: dict) -> str:
     return ""
 
 
+def _newsletter_sort_datetime(value: object, fallback: object = "") -> datetime:
+    for candidate in (value, fallback):
+        try:
+            parsed = datetime.fromisoformat(str(candidate or "").replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
+    return datetime.min.replace(tzinfo=timezone.utc)
+
+
 def _newsletter_export(store: Store, args: argparse.Namespace) -> int:
     """筛选文章并写出邮件简报文件。"""
     try:
@@ -262,7 +274,10 @@ def _newsletter_export(store: Store, args: argparse.Namespace) -> int:
         filtered.sort(key=lambda item: str(item.get("title") or "").casefold())
     else:
         filtered.sort(
-            key=lambda item: (_article_day(item), str(item.get("fetched_at") or "")),
+            key=lambda item: (
+                _newsletter_sort_datetime(item.get("published"), item.get("fetched_at")),
+                _newsletter_sort_datetime(item.get("fetched_at")),
+            ),
             reverse=args.sort == "newest",
         )
 

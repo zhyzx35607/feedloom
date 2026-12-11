@@ -6,9 +6,18 @@ from html import escape
 from typing import Iterable
 from urllib.parse import urlsplit
 
+_SUMMARY_LIMIT = 320
+
 
 def _single_line(value: object, fallback: str = "") -> str:
     return " ".join(str(value or fallback).split())
+
+
+def _summary(value: object) -> str:
+    text = _single_line(value)
+    if len(text) > _SUMMARY_LIMIT:
+        return text[: _SUMMARY_LIMIT - 1].rstrip() + "…"
+    return text
 
 
 def _safe_link(value: object) -> str:
@@ -40,7 +49,7 @@ def generate_newsletter(articles: Iterable[dict], title: str = "订阅简报") -
     for article in articles:
         article_title = _single_line(article.get("title"), "（无标题）") or "（无标题）"
         source = _single_line(article.get("feed_title"), "未知来源") or "未知来源"
-        summary = _single_line(article.get("summary") or article.get("content"))
+        summary = _summary(article.get("summary") or article.get("content"))
         link = _safe_link(article.get("link"))
         published = _single_line(article.get("published"))
         entries.append((article_title, source, summary, link, published))
@@ -51,7 +60,8 @@ def generate_newsletter(articles: Iterable[dict], title: str = "订阅简报") -
     for index, (article_title, source, summary, link, published) in enumerate(entries, 1):
         escaped_article_title = escape(article_title, quote=True)
         heading = (
-            f'<a href="{escape(link, quote=True)}">{escaped_article_title}</a>'
+            f'<a href="{escape(link, quote=True)}" style="color:#155eef;text-decoration:underline">'
+            f"{escaped_article_title}</a>"
             if link
             else escaped_article_title
         )
@@ -59,11 +69,18 @@ def generate_newsletter(articles: Iterable[dict], title: str = "订阅简报") -
         if published:
             details.append(escape(published))
         escaped_summary = escape(summary)
-        summary_html = f'<p class="summary">{escaped_summary}</p>' if summary else ""
+        summary_html = (
+            f'<p class="summary" style="white-space:pre-wrap;overflow-wrap:anywhere;'
+            f'margin:.5rem 0 0">{escaped_summary}</p>'
+            if summary
+            else ""
+        )
         html_entries.append(
-            "<li>"
-            f"<h2>{heading}</h2>"
-            f'<p class="source">{" · ".join(details)}</p>'
+            '<li style="padding:0 0 1rem;margin:0 0 1rem;border-bottom:1px solid #e5e7eb">'
+            '<h2 style="font-size:1.15rem;line-height:1.35;margin:0 0 .3rem;color:#155eef">'
+            f"{heading}</h2>"
+            '<p class="source" style="color:#606872;font-size:.9rem;line-height:1.5;margin:0">'
+            f'{" · ".join(details)}</p>'
             f"{summary_html}"
             "</li>"
         )
@@ -79,7 +96,7 @@ def generate_newsletter(articles: Iterable[dict], title: str = "订阅简报") -
         text_entries.append("")
 
     if not entries:
-        html_entries.append('<li class="empty">当前没有选中的文章。</li>')
+        html_entries.append('<li class="empty" style="padding:.5rem 0">当前没有选中的文章。</li>')
         text_entries.append("当前没有选中的文章。")
 
     document = (
@@ -97,7 +114,10 @@ def generate_newsletter(articles: Iterable[dict], title: str = "订阅简报") -
         "overflow-wrap:anywhere}a{color:#155eef}</style>\n"
         "</head>\n"
         "<body>\n"
-        f"  <main><h1>{escaped_title}</h1><ol>\n"
+        '  <main style="max-width:680px;margin:2rem auto;padding:0 1rem;'
+        'font-family:Arial,Helvetica,sans-serif;line-height:1.6;color:#20242a">'
+        f'<h1 style="font-size:1.8rem;line-height:1.25;margin:0 0 1rem">{escaped_title}</h1>'
+        '<ol style="padding-left:1.5rem;margin:0">\n'
         + "\n".join(f"    {entry}" for entry in html_entries)
         + "\n  </ol></main>\n</body>\n</html>\n"
     )

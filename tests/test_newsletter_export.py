@@ -28,15 +28,28 @@ class NewsletterExportTest(unittest.TestCase):
 
         self.assertIn("<title>Weekly &lt;brief&gt;</title>", result["html"])
         self.assertIn(
-            '<a href="https://example.com/article?a=1&amp;b=2">Today &lt;AI&gt;</a>',
+            '<a href="https://example.com/article?a=1&amp;b=2" style="color:#155eef;text-decoration:underline">Today &lt;AI&gt;</a>',
             result["html"],
         )
         self.assertIn("来源：Local &amp; safe", result["html"])
-        self.assertIn("<p class=\"summary\">A short &lt;summary&gt; &amp; detail.</p>", result["html"])
+        self.assertIn(
+            '<p class="summary" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:.5rem 0 0">'
+            "A short &lt;summary&gt; &amp; detail.</p>",
+            result["html"],
+        )
+        self.assertIn('<main style="max-width:680px;', result["html"])
         self.assertIn("1. Today <AI>", result["text"])
         self.assertIn("来源：Local & safe", result["text"])
         self.assertIn("摘要：A short <summary> & detail.", result["text"])
         self.assertIn("链接：https://example.com/article?a=1&b=2", result["text"])
+
+    def test_caps_long_content_fallback_at_320_characters(self) -> None:
+        result = generate_newsletter([{"title": "长正文", "content": "内容" * 200}])
+
+        summary = result["text"].split("摘要：", 1)[1].splitlines()[0]
+        self.assertEqual(len(summary), 320)
+        self.assertTrue(summary.endswith("…"))
+        self.assertNotIn("内容" * 161, summary)
 
     def test_empty_export_has_an_empty_state(self) -> None:
         result = generate_newsletter([])
@@ -65,13 +78,13 @@ class NewsletterExportTest(unittest.TestCase):
                         "title": "第二篇未读",
                         "summary": "本地摘要二",
                         "link": "https://example.com/second",
-                        "published": "2026-12-08",
+                        "published": "2026-12-08T17:00:00+00:00",
                     },
                     {
                         "title": "第一篇未读",
                         "summary": "本地摘要一",
                         "link": "https://example.com/first",
-                        "published": "2026-12-07",
+                        "published": "2026-12-08T08:00:00+00:00",
                     },
                 ],
             )
@@ -111,6 +124,18 @@ class NewsletterExportTest(unittest.TestCase):
             self.assertIn("https://example.com/second", text)
             self.assertNotIn("较新的已读文章", text)
             self.assertNotIn("其他来源文章", text)
+
+            newest_output = Path(directory) / "newest"
+            with redirect_stdout(StringIO()):
+                result = main([
+                    "--db", str(db), "newsletter", "--from-date", "2026-12-08",
+                    "--to-date", "2026-12-08", "--feed", feed["id"], "--status", "unread",
+                    "--sort", "newest", "--output", str(newest_output),
+                ])
+
+            self.assertEqual(result, 0)
+            newest_text = newest_output.with_suffix(".txt").read_text(encoding="utf-8")
+            self.assertLess(newest_text.index("第二篇未读"), newest_text.index("第一篇未读"))
 
 
 if __name__ == "__main__":
