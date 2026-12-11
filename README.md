@@ -12,7 +12,7 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、�
 - 根据文章链接和可用标题识别重复文章，在阅读列表中显示重复来源数量；可查看各订阅来源及原文链接，并将重复项归并为一条阅读记录。
 - 按订阅来源及标题或正文关键词自动添加标签，支持保存前预览、应用已有文章和按标签筛选。
 - 在文章详情中手动获取可公开访问的网页正文，在 Feedloom 内切换查看订阅原文和提取全文；成功获取的正文保存在本地，可离线阅读并手动重新获取。
-- 在文章详情中将外文正文按段落翻译为中文，原文与译文对应显示；生成稿可保存到本机并再次打开。
+- 在文章详情的全文阅读中将外文正文按段落翻译为中文，原文与译文对应显示；生成稿保存在本机，可在之后的阅读中再次打开。
 - 在全文阅读中选中文字保存为重点，可添加或修改个人备注、删除摘录；在「阅读摘录」页按关键词、来源、标签和时间范围筛选，点击摘录回到原文章位置。
 - 从订阅列表多选文章，预览可用正文、调整顺序和封面标题，导出包含中文目录、作者、日期、文章来源与原文链接的离线 EPUB；摘要文章会明确标注，图片缺失不影响文字导出。
 - 从文章列表或详情页将文章加入稍后阅读队列，调整阅读顺序，并在全文阅读中连续打开上一篇、下一篇或读完当前文章后继续。
@@ -193,9 +193,9 @@ uv run python -m feedloom watch
 
 ### 生成双语阅读稿
 
-先在文章详情中打开「在 Feedloom 中阅读」。Feedloom 会使用已保存的网页全文；如果尚未获取全文，则使用订阅中保存的文章正文。点击「生成并保存双语稿」后，文章会按段落显示原文和简体中文译文。保存结果与文章一同保存在本机，之后可在详情中点击「打开已保存双语稿」继续阅读。
+在「订阅文章」中展开文章详情，打开「在 Feedloom 中阅读」，然后点击「生成并保存双语稿」。Feedloom 优先使用已保存的网页全文；尚未获取全文时，则使用订阅中保存的正文。生成后，阅读页会逐段并排显示原文和简体中文译文，结果随文章保存在本机。之后重新打开文章，在全文阅读中点击「打开已保存双语稿」即可继续阅读；应用重启后也会保留。
 
-翻译通过 OpenAI-compatible Chat Completions 接口完成。启动网页前设置服务提供的模型标识；使用 OpenAI 时还需设置 API 密钥，`FEEDLOOM_API_BASE` 默认是 `https://api.openai.com/v1`：
+翻译通过兼容 OpenAI Chat Completions 的接口完成。启动网页前设置服务提供的模型标识；使用 OpenAI 时还需设置 API 密钥。接口地址默认为 `https://api.openai.com/v1`：
 
 ```sh
 export FEEDLOOM_TRANSLATION_MODEL="服务提供的模型标识"
@@ -203,7 +203,7 @@ export FEEDLOOM_API_KEY="你的 API 密钥"
 uv run python -m feedloom web
 ```
 
-使用本地 OpenAI-compatible 服务时，将 `FEEDLOOM_API_BASE` 改为服务地址，例如 `http://127.0.0.1:11434/v1`；模型标识应与该服务提供的模型一致，本地服务通常不需要设置 API 密钥。未配置模型时，文章详情会显示翻译能力尚未配置的提示。
+使用本地兼容服务时，将 `FEEDLOOM_API_BASE` 改为服务地址，例如 `http://127.0.0.1:11434/v1`；模型标识应与服务提供的模型一致，本地服务通常不需要 API 密钥。未设置 `FEEDLOOM_TRANSLATION_MODEL` 时，页面会明确提示尚未配置翻译服务，不会生成空译文；已经保存的双语稿仍可重新打开。
 
 ### 阅读重点与回看摘录
 
@@ -369,12 +369,19 @@ uv run python -m feedloom smoke
 uv run python -m unittest tests.test_newsletter_export_smoke -v
 uv run python -m unittest tests.test_reading_queue_smoke -v
 uv run python -m unittest tests.test_fulltext_reading_smoke -v
+uv run python -m unittest tests.test_bilingual_reading_smoke -v
 uv run python -m unittest tests.test_keyword_watch_smoke -v
 uv run python -m unittest discover -s tests -v
 uv run python -m compileall -q feedloom tests
 ```
 
 `smoke` 使用本地样例订阅和临时数据文件，不依赖外部 RSS 服务。GitHub Actions 会运行精简的项目检查与功能验证。
+
+双语阅读冒烟测试会启动真实 Feedloom 网页服务和本地兼容翻译接口，以样例文章生成并保存双语稿，再读取保存结果、重启应用并确认内容仍可打开。整个流程不依赖在线翻译服务：
+
+```sh
+uv run python -m unittest tests.test_bilingual_reading_smoke -v
+```
 
 稍后阅读队列的实跑检查会启动真实 CLI 和网页服务，从本机 RSS 样例抓取三篇文章，加入队列、调整顺序并逐篇执行“读完并继续”对应的阅读操作；随后重启网页服务，确认阅读状态和顺序仍保存在本地数据文件中。
 

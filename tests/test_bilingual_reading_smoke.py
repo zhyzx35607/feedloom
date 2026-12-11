@@ -68,12 +68,15 @@ class BilingualReadingSmokeTest(unittest.TestCase):
             self.assertEqual(status, 200, body.decode("utf-8", errors="replace"))
             return json.loads(body)
 
-        def start_app(database: Path) -> subprocess.Popen:
+        def start_app(database: Path, translation_configured: bool = True) -> subprocess.Popen:
             environment = os.environ.copy()
             environment["FEEDLOOM_API_BASE"] = (
                 f"http://127.0.0.1:{translation_server.server_port}/v1"
             )
-            environment["FEEDLOOM_TRANSLATION_MODEL"] = "local-demo"
+            if translation_configured:
+                environment["FEEDLOOM_TRANSLATION_MODEL"] = "local-demo"
+            else:
+                environment.pop("FEEDLOOM_TRANSLATION_MODEL", None)
             environment.pop("FEEDLOOM_API_KEY", None)
             return subprocess.Popen(
                 [
@@ -146,7 +149,8 @@ class BilingualReadingSmokeTest(unittest.TestCase):
                 )
                 self.assertEqual(reading("GET")["reading"]["paragraphs"], generated["paragraphs"])
                 stop_app(app_process)
-                app_process = start_app(database)
+                # 已保存的双语稿应在没有翻译配置时继续可读；新生成请求要说明如何启用翻译。
+                app_process = start_app(database, translation_configured=False)
                 deadline = time.monotonic() + 10
                 while True:
                     if app_process.poll() is not None:
@@ -159,6 +163,10 @@ class BilingualReadingSmokeTest(unittest.TestCase):
                         if time.monotonic() >= deadline:
                             self.fail("等待 Feedloom 重启后网页服务超时")
                         time.sleep(0.05)
+                self.assertEqual(reading("GET")["reading"]["paragraphs"], generated["paragraphs"])
+                unavailable = reading("POST")
+                self.assertFalse(unavailable["ok"])
+                self.assertIn("FEEDLOOM_TRANSLATION_MODEL", unavailable["message"])
                 self.assertEqual(reading("GET")["reading"]["paragraphs"], generated["paragraphs"])
         finally:
             if app_process is not None:
