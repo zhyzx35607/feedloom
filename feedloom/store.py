@@ -1339,13 +1339,21 @@ class Store:
         note: str = "",
         start_offset: int | None = None,
         end_offset: int | None = None,
+        context_before: str = "",
+        context_after: str = "",
     ) -> dict:
         """为已保存文章添加一条摘录。"""
         with self._synchronized():
             if article_id not in self._articles:
                 raise ValueError(f"找不到文章: {article_id}")
             highlight = create_highlight(
-                article_id, quote, note, start_offset, end_offset
+                article_id,
+                quote,
+                note,
+                start_offset,
+                end_offset,
+                context_before,
+                context_after,
             )
             self._highlights[highlight["id"]] = highlight
             self._save()
