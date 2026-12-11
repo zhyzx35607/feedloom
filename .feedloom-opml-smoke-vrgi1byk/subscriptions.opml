@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+    <opml version="2.0">
+      <head><title>Feedloom OPML 样例</title></head>
+      <body>
+        <outline text="技术" title="技术">
+          <outline type="rss" text="本地 RSS 示例" title="本地 RSS 示例"
+                   xmlUrl="https://example.com/technology.xml"
+                   htmlUrl="https://example.com/technology" />
+        </outline>
+        <outline text="研究" title="研究">
+          <outline type="atom" text="本地 Atom 示例" title="本地 Atom 示例"
+                   xmlUrl="https://example.org/research.atom"
+                   htmlUrl="https://example.org/research" />
+        </outline>
+      </body>
+    </opml>

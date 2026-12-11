@@ -23,6 +23,7 @@ from .duplicate_articles import (
 from .reading_highlights import create_highlight
 from .reading_queue import move_queue_item, normalize_queue_order, ordered_queue_ids
 from .keyword_watch import RULE_FIELDS as KEYWORD_RULE_FIELDS, matches as keyword_rule_matches
+from .mute_rules import matches as mute_rule_matches
 from .subscription_opml import url_identity, valid_feed_url
 from .source_health import feed_health_rows
 
@@ -69,6 +70,8 @@ class Store:
         self._topic_briefings = data.get("topic_briefings", {})
         self._tag_rules = data.get("tag_rules", {})
         self._keyword_rules = data.get("keyword_rules", {})
+        self._mute_rules = data.get("mute_rules", {})
+        self._mute_exceptions = data.get("mute_exceptions", {})
         self._highlights = data.get("highlights", {})
         self._bilingual_readings = data.get("bilingual_readings", {})
         if (
@@ -78,6 +81,8 @@ class Store:
             or not isinstance(self._topic_briefings, dict)
             or not isinstance(self._tag_rules, dict)
             or not isinstance(self._keyword_rules, dict)
+            or not isinstance(self._mute_rules, dict)
+            or not isinstance(self._mute_exceptions, dict)
             or not isinstance(self._highlights, dict)
             or not isinstance(self._bilingual_readings, dict)
         ):
@@ -133,6 +138,8 @@ class Store:
             "topic_briefings": self._topic_briefings,
             "tag_rules": self._tag_rules,
             "keyword_rules": self._keyword_rules,
+            "mute_rules": self._mute_rules,
+            "mute_exceptions": self._mute_exceptions,
             "highlights": self._highlights,
             "bilingual_readings": self._bilingual_readings,
         }
@@ -220,6 +227,7 @@ class Store:
             for article_id in removed_ids:
                 self._reading_queue.pop(article_id, None)
                 self._bilingual_readings.pop(article_id, None)
+                self._mute_exceptions.pop(article_id, None)
                 for highlight_id, highlight in list(self._highlights.items()):
                     if highlight.get("article_id") == article_id:
                         del self._highlights[highlight_id]
@@ -296,6 +304,7 @@ class Store:
         query: str | None = None,
         limit: int | None = 100,
         tag: str | None = None,
+        include_muted: bool = False,
     ) -> list[dict]:
         with self._synchronized():
             feed_ids = None
@@ -345,12 +354,172 @@ class Store:
                     continue
                 item = dict(article)
                 item["tags"] = article_tags
+                matched_rules = self._article_mute_rules(article)
+                exceptions = self._mute_exceptions.get(str(item.get("id", "")), [])
+                if not isinstance(exceptions, list):
+                    exceptions = []
+                item["matched_rules"] = matched_rules
+                item["muted"] = bool(matched_rules) and not all(
+                    rule["id"] in exceptions for rule in matched_rules
+                )
+                item["muted_by"] = [
+                    rule for rule in matched_rules if rule["id"] not in exceptions
+                ]
+                if item["muted"] and not include_muted:
+                    continue
                 found.append(item)
             found.sort(
                 key=lambda article: (article.get("published", ""), article.get("fetched_at", "")),
                 reverse=True,
             )
             return found if limit is None else found[: max(0, limit)]
+
+    def _article_mute_rules(self, article: dict) -> list[dict]:
+        feed_titles = {feed["id"]: feed.get("title", "") for feed in self._feeds.values()}
+        found = []
+        for rule in self._mute_rules.values():
+            if not rule.get("enabled") or not mute_rule_matches(rule, article):
+                continue
+            feed_id = str(rule.get("feed_id", ""))
+            found.append(
+                {
+                    "id": rule["id"],
+                    "name": rule.get("name", ""),
+                    "keyword": rule.get("keyword", ""),
+                    "feed_id": feed_id,
+                    "feed_title": feed_titles.get(feed_id, "") if feed_id else "全部订阅",
+                }
+            )
+        return found
+
+    def muted_articles(self) -> list[dict]:
+        """列出当前被屏蔽的文章及每篇文章命中的规则。"""
+        with self._synchronized():
+            return [
+                article
+                for article in self.articles(limit=None, include_muted=True)
+                if article.get("muted")
+            ]
+
+    def mute_rules(self) -> list[dict]:
+        """列出标题关键词屏蔽规则。"""
+        with self._synchronized():
+            return sorted(
+                (dict(rule) for rule in self._mute_rules.values()),
+                key=lambda rule: (rule.get("created_at", ""), rule.get("name", "")),
+            )
+
+    def _normalize_mute_rule(
+        self, values: dict, existing: dict | None = None
+    ) -> dict:
+        if not isinstance(values, dict):
+            raise ValueError("规则内容格式无效")
+        data = {**(existing or {}), **values}
+        keyword = str(data.get("keyword") or "").strip()
+        if not keyword:
+            raise ValueError("请填写标题关键词")
+        name = str(data.get("name") or "").strip() or f"标题含「{keyword}」"
+        feed_value = data.get("feed_id")
+        feed_id = str(feed_value or "").strip()
+        if feed_id and feed_id not in self._feeds:
+            raise ValueError("找不到指定订阅源")
+        enabled = data.get("enabled", True)
+        if not isinstance(enabled, bool):
+            raise ValueError("规则启用状态必须是布尔值")
+        now = _now()
+        return {
+            "id": str(data.get("id") or uuid4().hex[:12]),
+            "name": name,
+            "keyword": keyword,
+            "feed_id": feed_id,
+            "enabled": enabled,
+            "description": str(data.get("description") or "").strip(),
+            "created_at": str(data.get("created_at") or now),
+            "updated_at": now,
+        }
+
+    def preview_mute_rule(self, values: dict) -> list[dict]:
+        """预览一条候选规则会匹配的现有文章，不修改本地数据。"""
+        with self._synchronized():
+            rule = self._normalize_mute_rule(values)
+            rule_id = str(values.get("id") or "")
+            feed_titles = {
+                feed["id"]: feed.get("title", "") for feed in self._feeds.values()
+            }
+            candidate = {
+                "id": rule_id,
+                "name": rule["name"],
+                "keyword": rule["keyword"],
+                "feed_id": rule["feed_id"],
+                "feed_title": feed_titles.get(rule["feed_id"], "")
+                if rule["feed_id"]
+                else "全部订阅",
+            }
+            found = []
+            for article in self.articles(limit=None, include_muted=True):
+                if not mute_rule_matches(rule, article):
+                    continue
+                exceptions = self._mute_exceptions.get(str(article.get("id", "")), [])
+                if rule_id and isinstance(exceptions, list) and rule_id in exceptions:
+                    continue
+                item = dict(article)
+                item["matched_rules"] = [candidate]
+                found.append(item)
+            return found
+
+    def create_mute_rule(self, values: dict) -> dict:
+        """保存一条标题关键词屏蔽规则。"""
+        with self._synchronized():
+            if not isinstance(values, dict):
+                raise ValueError("规则内容格式无效")
+            rule_values = dict(values)
+            rule_values.pop("id", None)
+            rule_values.pop("created_at", None)
+            rule = self._normalize_mute_rule(rule_values)
+            self._mute_rules[rule["id"]] = rule
+            self._save()
+            return dict(rule)
+
+    def update_mute_rule(self, rule_id: str, values: dict) -> dict:
+        """更新标题关键词屏蔽规则。"""
+        with self._synchronized():
+            current = self._mute_rules.get(rule_id)
+            if current is None:
+                raise ValueError("找不到关键词屏蔽规则")
+            rule = self._normalize_mute_rule(values, current)
+            rule["id"] = rule_id
+            rule["created_at"] = current.get("created_at", rule["created_at"])
+            self._mute_rules[rule_id] = rule
+            self._save()
+            return dict(rule)
+
+    def set_mute_rule_enabled(self, rule_id: str, enabled: bool) -> dict:
+        """启用或停用标题关键词屏蔽规则。"""
+        if not isinstance(enabled, bool):
+            raise ValueError("规则启用状态必须是布尔值")
+        return self.update_mute_rule(rule_id, {"enabled": enabled})
+
+    def restore_article(self, article_id: str) -> bool:
+        """为文章当前命中的屏蔽规则添加例外，让文章恢复显示。"""
+        with self._synchronized():
+            article = self._articles.get(article_id)
+            if article is None:
+                return False
+            rules = self._article_mute_rules(article)
+            if not rules:
+                return False
+            exceptions = self._mute_exceptions.setdefault(article_id, [])
+            if not isinstance(exceptions, list):
+                exceptions = []
+                self._mute_exceptions[article_id] = exceptions
+            active_rule_ids = {rule["id"] for rule in rules}
+            if active_rule_ids.issubset(exceptions):
+                return False
+            for rule in rules:
+                if rule["id"] not in exceptions:
+                    exceptions.append(rule["id"])
+            self._save()
+            return True
 
     def tags(self) -> list[str]:
         """列出文章中已保存的标签。"""

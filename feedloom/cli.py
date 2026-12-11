@@ -207,6 +207,39 @@ def _parser() -> argparse.ArgumentParser:
     watch = commands.add_parser("watch", help="查看关键词命中的关注文章")
     watch.add_argument("--limit", type=int, default=50, help="最多显示篇数（默认 50）")
 
+    mute = commands.add_parser("mute", help="按标题关键词屏蔽订阅文章")
+    mute_commands = mute.add_subparsers(dest="mute_command", required=True)
+    mute_commands.add_parser("list", help="查看关键词屏蔽规则")
+    mute_preview = mute_commands.add_parser("preview", help="预览关键词将命中的文章")
+    mute_preview.add_argument("keyword", help="标题中需要屏蔽的关键词")
+    mute_preview_scope = mute_preview.add_mutually_exclusive_group()
+    mute_preview_scope.add_argument("--feed", help="只作用于指定订阅源 ID；省略时适用于全部来源")
+
+    mute_create = mute_commands.add_parser("create", aliases=["add"], help="预览并新建关键词屏蔽规则")
+    mute_create.add_argument("keyword", help="标题中需要屏蔽的关键词")
+    mute_create_scope = mute_create.add_mutually_exclusive_group()
+    mute_create_scope.add_argument("--feed", help="只作用于指定订阅源 ID；省略时适用于全部来源")
+    mute_create.add_argument("--disabled", action="store_true", help="新规则先以停用状态保存")
+    mute_create.add_argument("--yes", "-y", action="store_true", help="确认预览结果并保存规则")
+
+    mute_edit = mute_commands.add_parser("edit", help="预览并编辑关键词屏蔽规则")
+    mute_edit.add_argument("rule_id", help="规则 ID，可用 mute list 查看")
+    mute_edit.add_argument("--keyword", help="新的标题关键词")
+    mute_edit_scope = mute_edit.add_mutually_exclusive_group()
+    mute_edit_scope.add_argument("--feed", help="限定到指定订阅源 ID")
+    mute_edit_scope.add_argument("--all-feeds", action="store_true", help="将范围改为全部订阅源")
+    mute_edit.add_argument("--yes", "-y", action="store_true", help="确认预览结果并保存规则")
+
+    for command, help_text in (("enable", "预览并启用屏蔽规则"), ("disable", "停用屏蔽规则")):
+        mute_toggle = mute_commands.add_parser(command, help=help_text)
+        mute_toggle.add_argument("rule_id", help="规则 ID，可用 mute list 查看")
+        if command == "enable":
+            mute_toggle.add_argument("--yes", "-y", action="store_true", help="确认预览结果并启用规则")
+
+    mute_commands.add_parser("hidden", help="查看已隐藏文章及其命中规则")
+    mute_restore = mute_commands.add_parser("restore", help="恢复单篇已隐藏文章的显示")
+    mute_restore.add_argument("article_id", help="文章 ID，可从 mute hidden 查看")
+
     web = commands.add_parser(
         "web", help="启动网页阅读界面，可在文章详情获取公开网页全文"
     )
@@ -226,6 +259,30 @@ def _article_day(article: dict) -> str:
         except ValueError:
             continue
     return ""
+
+
+def _print_mute_matches(articles: list[dict]) -> None:
+    print(f"预览命中 {len(articles)} 篇文章：")
+    for article in articles:
+        title = article.get("title") or "（无标题）"
+        source = article.get("feed_title") or article.get("feed_id") or "未知来源"
+        rule_names = [
+            str(rule.get("keyword") or rule.get("name") or "关键词规则")
+            for rule in article.get("matched_rules", [])
+            if isinstance(rule, dict)
+        ]
+        suffix = f"，命中规则：{', '.join(rule_names)}" if rule_names else ""
+        print(f"  [{article.get('id', '')}] {title}（来源：{source}）{suffix}")
+
+
+def _confirm_mute_save(confirmed: bool, count: int, action: str = "保存并隐藏") -> bool:
+    if confirmed:
+        return True
+    try:
+        answer = input(f"确认{action}（当前预览命中 {count} 篇）？[y/N] ").strip().casefold()
+    except EOFError:
+        answer = ""
+    return answer in {"y", "yes", "是"}
 
 
 def _newsletter_sort_datetime(value: object, fallback: object = "") -> datetime:
@@ -320,6 +377,165 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     store = Store(args.db)
+    if args.command == "mute":
+        if args.mute_command == "list":
+            rules = store.mute_rules()
+            if not rules:
+                print("还没有关键词屏蔽规则。使用 `feedloom mute create <关键词>` 新建。")
+                return 0
+            feeds_by_id = {feed["id"]: feed for feed in store.feeds()}
+            for rule in rules:
+                status = "启用" if rule.get("enabled", True) else "已停用"
+                feed_id = rule.get("feed_id")
+                if feed_id:
+                    feed = feeds_by_id.get(feed_id, {})
+                    scope = f"仅 {feed.get('title') or feed_id}（{feed_id}）"
+                else:
+                    scope = "全部订阅源"
+                print(
+                    f"[{status}] [{rule.get('id', '')}] 标题含「{rule.get('keyword', '')}」"
+                    f"（范围：{scope}）"
+                )
+            return 0
+
+        if args.mute_command == "preview":
+            try:
+                matches = store.preview_mute_rule(
+                    {"keyword": args.keyword, "feed_id": args.feed}
+                )
+            except ValueError as exc:
+                print(f"无法预览关键词屏蔽规则：{exc}", file=sys.stderr)
+                return 1
+            _print_mute_matches(matches)
+            return 0
+
+        if args.mute_command in {"create", "add"}:
+            values = {
+                "keyword": args.keyword,
+                "feed_id": args.feed,
+                "enabled": not args.disabled,
+            }
+            try:
+                matches = store.preview_mute_rule(values)
+            except ValueError as exc:
+                print(f"无法预览关键词屏蔽规则：{exc}", file=sys.stderr)
+                return 1
+            if args.disabled:
+                print("新规则将保持停用，以下是启用时会命中的文章。")
+            _print_mute_matches(matches)
+            action = "保存为停用规则" if args.disabled else "保存并启用规则"
+            if not _confirm_mute_save(args.yes, len(matches), action):
+                print("已取消保存。")
+                return 0
+            try:
+                rule = store.create_mute_rule(values)
+            except ValueError as exc:
+                print(f"无法保存关键词屏蔽规则：{exc}", file=sys.stderr)
+                return 1
+            print(f"已保存关键词屏蔽规则：{rule.get('keyword', args.keyword)}（ID：{rule.get('id', '')}）。")
+            return 0
+
+        if args.mute_command == "edit":
+            current = next(
+                (rule for rule in store.mute_rules() if rule.get("id") == args.rule_id),
+                None,
+            )
+            if current is None:
+                print(f"没有找到关键词屏蔽规则：{args.rule_id}", file=sys.stderr)
+                return 1
+            values = {}
+            if args.keyword is not None:
+                values["keyword"] = args.keyword
+            if args.feed is not None:
+                values["feed_id"] = args.feed
+            elif args.all_feeds:
+                values["feed_id"] = None
+            if not values:
+                print("请至少提供 --keyword、--feed 或 --all-feeds。", file=sys.stderr)
+                return 2
+            preview_values = {**current, **values, "enabled": True}
+            try:
+                matches = store.preview_mute_rule(preview_values)
+            except ValueError as exc:
+                print(f"无法预览关键词屏蔽规则：{exc}", file=sys.stderr)
+                return 1
+            if not current.get("enabled", True):
+                print("该规则目前停用，以下是启用时会命中的文章。")
+            _print_mute_matches(matches)
+            action = "保存并启用规则" if current.get("enabled", True) else "保存停用规则"
+            if not _confirm_mute_save(args.yes, len(matches), action):
+                print("已取消保存。")
+                return 0
+            try:
+                rule = store.update_mute_rule(args.rule_id, values)
+            except ValueError as exc:
+                print(f"无法编辑关键词屏蔽规则：{exc}", file=sys.stderr)
+                return 1
+            print(f"已更新关键词屏蔽规则：{rule.get('keyword', '')}（ID：{args.rule_id}）。")
+            return 0
+
+        if args.mute_command in {"enable", "disable"}:
+            current = next(
+                (rule for rule in store.mute_rules() if rule.get("id") == args.rule_id),
+                None,
+            )
+            if current is None:
+                print(f"没有找到关键词屏蔽规则：{args.rule_id}", file=sys.stderr)
+                return 1
+            enabled = args.mute_command == "enable"
+            if enabled:
+                try:
+                    matches = store.preview_mute_rule({**current, "enabled": True})
+                except ValueError as exc:
+                    print(f"无法预览关键词屏蔽规则：{exc}", file=sys.stderr)
+                    return 1
+                _print_mute_matches(matches)
+                if not _confirm_mute_save(args.yes, len(matches), "启用规则并隐藏匹配文章"):
+                    print("已取消启用。")
+                    return 0
+            try:
+                rule = store.set_mute_rule_enabled(args.rule_id, enabled)
+            except ValueError as exc:
+                print(f"无法更新关键词屏蔽规则：{exc}", file=sys.stderr)
+                return 1
+            print(
+                f"关键词屏蔽规则已{'启用' if enabled else '停用'}："
+                f"{rule.get('keyword', current.get('keyword', ''))}。"
+            )
+            return 0
+
+        if args.mute_command == "hidden":
+            articles = store.muted_articles()
+            if not articles:
+                print("当前没有被屏蔽的文章。")
+                return 0
+            for article in articles:
+                print(f"[{article.get('id', '')}] {article.get('title') or '（无标题）'}")
+                print(f"  来源：{article.get('feed_title') or '未知来源'}")
+                rules = article.get("muted_by", article.get("matched_rules", []))
+                descriptions = []
+                for rule in rules:
+                    if not isinstance(rule, dict):
+                        continue
+                    identifier = rule.get("id") or "未知 ID"
+                    keyword = rule.get("keyword") or rule.get("name") or "关键词规则"
+                    scope = rule.get("feed_title") or rule.get("feed_id") or "全部订阅源"
+                    descriptions.append(f"[{identifier}] 标题含「{keyword}」（范围：{scope}）")
+                print(f"  隐藏规则：{', '.join(descriptions) if descriptions else '未知规则'}")
+            return 0
+
+        if args.mute_command == "restore":
+            try:
+                restored = store.restore_article(args.article_id)
+            except ValueError as exc:
+                print(f"无法恢复文章：{exc}", file=sys.stderr)
+                return 1
+            if not restored:
+                print(f"文章不存在或当前未被屏蔽：{args.article_id}", file=sys.stderr)
+                return 1
+            print(f"文章已恢复显示：{args.article_id}。原文仍保存在本地。")
+            return 0
+
     if args.command == "keyword":
         if args.keyword_command in {"create", "add"}:
             try:
