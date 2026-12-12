@@ -976,6 +976,29 @@ def serve(
             if parsed.path == "/api/feeds":
                 self._json(200, {"feeds": store.feeds()})
                 return
+            if parsed.path == "/api/saved-searches":
+                self._json(200, {"searches": store.list_saved_searches()})
+                return
+            if parsed.path.startswith("/api/saved-searches/"):
+                search_path = parsed.path.removeprefix("/api/saved-searches/")
+                if search_path.endswith("/articles"):
+                    search_id = unquote(search_path.removesuffix("/articles"))
+                    try:
+                        articles = _with_queue_state(store, store.run_saved_search(search_id))
+                    except ValueError as exc:
+                        self._json(404, {"error": str(exc)})
+                        return
+                    for article in articles:
+                        article["reading_status"] = article_reading_status(article)
+                    self._json(200, {"articles": articles})
+                    return
+                if "/" not in search_path:
+                    search = store.get_saved_search(unquote(search_path))
+                    if search is None:
+                        self._json(404, {"error": "找不到已保存筛选"})
+                    else:
+                        self._json(200, {"search": search})
+                    return
             if parsed.path == "/api/feed-health":
                 feeds = store.feed_health()
                 params = parse_qs(parsed.query)
@@ -1225,6 +1248,16 @@ def serve(
 
         def do_POST(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
             path = urlparse(self.path).path
+            if path == "/api/saved-searches":
+                payload = self._json_body()
+                if payload is None:
+                    self._json(400, {"error": "请求内容无效"})
+                    return
+                try:
+                    self._json(201, {"search": store.create_saved_search(payload)})
+                except ValueError as exc:
+                    self._json(400, {"error": str(exc)})
+                return
             if path == "/api/highlights/export":
                 payload = self._json_body()
                 highlight_ids = payload.get("highlight_ids") if payload else None
@@ -1422,6 +1455,17 @@ def serve(
                     return
                 article_id = str(payload.get("article_id") or "").strip()
                 if store.mark_article_read(article_id):
+                    self._json(200, {"ok": True})
+                else:
+                    self._json(404, {"error": "找不到文章"})
+                return
+            if path == "/api/digest/unread":
+                payload = self._json_body()
+                if payload is None:
+                    self._json(400, {"error": "请求内容无效"})
+                    return
+                article_id = str(payload.get("article_id") or "").strip()
+                if store.mark_article_unread(article_id):
                     self._json(200, {"ok": True})
                 else:
                     self._json(404, {"error": "找不到文章"})
@@ -1660,6 +1704,22 @@ def serve(
 
         def do_PUT(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
             path = urlparse(self.path).path
+            if path.startswith("/api/saved-searches/"):
+                search_path = path.removeprefix("/api/saved-searches/")
+                if "/" in search_path:
+                    self._json(404, {"error": "未找到接口"})
+                    return
+                search_id = unquote(search_path)
+                payload = self._json_body()
+                if payload is None:
+                    self._json(400, {"error": "请求内容无效"})
+                    return
+                try:
+                    self._json(200, {"search": store.update_saved_search(search_id, payload)})
+                except ValueError as exc:
+                    status = 404 if str(exc) == "找不到已保存筛选" else 400
+                    self._json(status, {"error": str(exc)})
+                return
             if path.startswith("/api/mute-rules/"):
                 rule_path = path.removeprefix("/api/mute-rules/")
                 payload = self._json_body()
@@ -1759,6 +1819,16 @@ def serve(
 
         def do_DELETE(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
             parsed = urlparse(self.path)
+            if parsed.path.startswith("/api/saved-searches/"):
+                search_path = parsed.path.removeprefix("/api/saved-searches/")
+                if "/" in search_path:
+                    self._json(404, {"error": "未找到接口"})
+                    return
+                if store.delete_saved_search(unquote(search_path)):
+                    self._json(200, {"ok": True})
+                else:
+                    self._json(404, {"error": "找不到已保存筛选"})
+                return
             if parsed.path.startswith("/api/articles/") and parsed.path.endswith("/summary"):
                 article_id = unquote(
                     parsed.path.removeprefix("/api/articles/").removesuffix("/summary")
