@@ -48,7 +48,7 @@ def _model_result(content: str) -> dict:
     }
 
 
-def generate_article_summary(store, article_id: str) -> dict:
+def generate_article_summary(store, article_id: str) -> dict | None:
     """生成一篇文章的摘要卡片并保存，失败时不更改文章阅读状态。"""
     article = store.get_article(article_id)
     if article is None:
@@ -59,6 +59,7 @@ def generate_article_summary(store, article_id: str) -> dict:
     body = _article_body(article)
     if not body:
         raise ValueError("文章尚无可用正文，请先获取原文正文")
+    generation = store.begin_article_summary_generation(article_id)
 
     api_base = os.environ.get("FEEDLOOM_API_BASE", "https://api.openai.com/v1").strip().rstrip("/")
     endpoint = api_base if api_base.endswith("/chat/completions") else f"{api_base}/chat/completions"
@@ -93,25 +94,28 @@ def generate_article_summary(store, article_id: str) -> dict:
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=45) as response:
-            result = json.loads(response.read(2_000_000).decode("utf-8"))
-        content = result["choices"][0]["message"]["content"]
-    except (
-        OSError,
-        urllib.error.URLError,
-        TimeoutError,
-        UnicodeError,
-        json.JSONDecodeError,
-        KeyError,
-        IndexError,
-        TypeError,
-    ) as exc:
-        raise SummaryGenerationError("摘要生成失败，请检查模型配置或稍后重试") from exc
-    if not isinstance(content, str):
-        raise SummaryGenerationError("摘要模型返回格式无效")
+        try:
+            with urllib.request.urlopen(request, timeout=45) as response:
+                result = json.loads(response.read(2_000_000).decode("utf-8"))
+            content = result["choices"][0]["message"]["content"]
+        except (
+            OSError,
+            urllib.error.URLError,
+            TimeoutError,
+            UnicodeError,
+            json.JSONDecodeError,
+            KeyError,
+            IndexError,
+            TypeError,
+        ) as exc:
+            raise SummaryGenerationError("摘要生成失败，请检查模型配置或稍后重试") from exc
+        if not isinstance(content, str):
+            raise SummaryGenerationError("摘要模型返回格式无效")
 
-    summary = _model_result(content)
-    summary["article_id"] = article_id
-    summary["reading_minutes"] = _reading_minutes(body)
-    summary["generated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    return store.save_article_summary(article_id, summary)
+        summary = _model_result(content)
+        summary["article_id"] = article_id
+        summary["reading_minutes"] = _reading_minutes(body)
+        summary["generated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        return store.save_article_summary(article_id, summary, generation=generation)
+    finally:
+        store.finish_article_summary_generation(article_id, generation)

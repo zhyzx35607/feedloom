@@ -28,6 +28,9 @@ class ArticleSummariesSmokeTest(unittest.TestCase):
     def test_rss_fulltext_summary_persistence_regeneration_and_failure_fallback(self) -> None:
         model_calls: list[dict] = []
         model_lock = threading.Lock()
+        block_model_call = threading.Event()
+        model_call_started = threading.Event()
+        release_model_call = threading.Event()
         first_result = {
             "key_points": [
                 "订阅源可以用本地抓取减少对原站布局的依赖。",
@@ -92,6 +95,9 @@ class ArticleSummariesSmokeTest(unittest.TestCase):
                 with model_lock:
                     index = len(model_calls)
                     model_calls.append(request_data)
+                if block_model_call.is_set():
+                    model_call_started.set()
+                    release_model_call.wait(timeout=15)
                 result = first_result if index == 0 else second_result
                 content = json.dumps(result, ensure_ascii=False)
                 body = json.dumps(
@@ -173,7 +179,9 @@ class ArticleSummariesSmokeTest(unittest.TestCase):
             self.fail(f"Feedloom 网页进程未能启动：{last_error}")
 
         try:
-            with tempfile.TemporaryDirectory(prefix=".feedloom-summary-", dir=ROOT) as directory:
+            with tempfile.TemporaryDirectory(
+                prefix="feedloom-summary-", dir=os.environ.get("TMPDIR")
+            ) as directory:
                 database = Path(directory) / "feedloom.json"
                 feed_url = f"http://127.0.0.1:{source_server.server_port}/feed.xml"
                 for command in (("add", feed_url), ("update",)):
@@ -235,6 +243,9 @@ class ArticleSummariesSmokeTest(unittest.TestCase):
                 status, body = request(f"/api/articles/{article_id}/summary", "POST", {})
                 self.assertEqual(status, 400, body.decode("utf-8", errors="replace"))
                 self.assertIn("FEEDLOOM_SUMMARY_MODEL", body.decode("utf-8"))
+                stop_app(app_process)
+                app_process = start_app(database)
+                wait_for_app(app_process)
 
                 status, body = request("/api/articles?read=read")
                 self.assertEqual(status, 200)
@@ -254,12 +265,34 @@ class ArticleSummariesSmokeTest(unittest.TestCase):
                 status, body = request(f"/api/articles/{article_id}/summary")
                 self.assertEqual(status, 200)
                 self.assertIsNone(json.loads(body)["summary"])
+                block_model_call.set()
+                in_flight_result: list[tuple[int, bytes]] = []
+                generation_thread = threading.Thread(
+                    target=lambda: in_flight_result.append(
+                        request(f"/api/articles/{article_id}/summary", "POST", {})
+                    )
+                )
+                generation_thread.start()
+                self.assertTrue(model_call_started.wait(timeout=5), "摘要请求没有到达模型服务")
+                status, body = request(f"/api/articles/{article_id}/summary", "DELETE")
+                self.assertEqual(status, 200, body.decode("utf-8", errors="replace"))
+                release_model_call.set()
+                generation_thread.join(timeout=5)
+                self.assertFalse(generation_thread.is_alive(), "摘要生成请求未能结束")
+                self.assertEqual(in_flight_result[0][0], 200)
+                self.assertIsNone(json.loads(in_flight_result[0][1])["summary"])
+                status, body = request(f"/api/articles/{article_id}/summary")
+                self.assertEqual(status, 200)
+                self.assertIsNone(json.loads(body)["summary"])
                 status, body = request("/api/articles?read=read")
                 self.assertEqual(status, 200)
                 article_after_delete = json.loads(body)["articles"][0]
                 self.assertTrue(article_after_delete["read_at"])
                 self.assertEqual(article_after_delete["link"], original_link)
+                saved_data = json.loads(database.read_text(encoding="utf-8"))
+                self.assertEqual(saved_data.get("article_summary_generations", {}), {})
         finally:
+            release_model_call.set()
             if app_process is not None:
                 stop_app(app_process)
             source_server.shutdown()
