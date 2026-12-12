@@ -323,6 +323,7 @@ class Store:
             all_articles = []
             for article in self._articles.values():
                 item = dict(article)
+                item.setdefault("article_summary", None)
                 item.setdefault("feed_title", feed_titles.get(item.get("feed_id"), ""))
                 item.setdefault("feed_category", feed_categories.get(item.get("feed_id"), ""))
                 queued = self._reading_queue.get(item.get("id"), {})
@@ -1421,10 +1422,42 @@ class Store:
             if article is None:
                 return None
             result = dict(article)
+            result.setdefault("article_summary", None)
             result.setdefault(
                 "feed_title", self._feeds.get(result.get("feed_id"), {}).get("title", "")
             )
             return result
+
+    def get_article_summary(self, article_id: str) -> dict | None:
+        """读取单篇文章保存的摘要卡片。"""
+        with self._synchronized():
+            article = self._articles.get(article_id)
+            if article is None:
+                return None
+            summary = article.get("article_summary")
+            return dict(summary) if isinstance(summary, dict) else None
+
+    def save_article_summary(self, article_id: str, summary: dict) -> dict:
+        """将摘要卡片保存在所属文章记录中。"""
+        with self._synchronized():
+            article = self._articles.get(article_id)
+            if article is None:
+                raise ValueError(f"找不到文章: {article_id}")
+            saved = dict(summary)
+            saved.setdefault("generated_at", _now())
+            article["article_summary"] = saved
+            self._save()
+            return dict(saved)
+
+    def delete_article_summary(self, article_id: str) -> bool:
+        """删除一篇文章已保存的摘要卡片。"""
+        with self._synchronized():
+            article = self._articles.get(article_id)
+            if article is None or "article_summary" not in article:
+                return False
+            del article["article_summary"]
+            self._save()
+            return True
 
     def toggle_article_favorite(self, article_id: str) -> bool:
         """切换文章的收藏状态，并返回切换后的状态。"""

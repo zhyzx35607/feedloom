@@ -1,0 +1,1 @@
+<opml version="2.0"><body><outline text="技术"><outline type="rss" text="今日 RSS 样例" xmlUrl="http://127.0.0.1:32773/sample.xml" /></outline><outline text="设计"><outline type="atom" text="今日 Atom 样例" xmlUrl="http://127.0.0.1:32773/today.atom" /></outline><outline text="回顾"><outline type="rss" text="昨日样例" xmlUrl="http://127.0.0.1:32773/previous.xml" /></outline></body></opml>

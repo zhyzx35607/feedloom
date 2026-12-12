@@ -128,6 +128,7 @@ aside,.panel{background:#fff;border:1px solid var(--line);border-radius:12px}.si
 .brief{display:none;margin-top:20px;padding:18px}.brief h2{font-size:17px;margin:0 0 12px}.brief .article h3{font-size:16px;margin:0 0 7px}.brief pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;margin:10px 0 0;color:#29383e}.brief details{margin-top:12px}.brief .download{margin-top:14px}
 .queue-action,.queue-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.queue-topic{width:min(230px,100%);flex:1}.queue-action button,.queue-actions button,.detail-link{padding:7px 10px;font-size:13px}.queue-position{font-size:12px;color:var(--muted)}.queue-position-input{width:70px;min-width:70px!important;padding:7px!important}.queue-reader{padding:18px;margin-bottom:14px}.queue-reader h2{font-size:19px;margin:0 0 8px}.queue-reader-status{color:var(--muted);font-size:13px;margin:0 0 8px}.article-detail{margin-top:11px;border-top:1px solid var(--line);padding-top:10px}.article-detail summary{color:var(--green);cursor:pointer;font-size:14px}.article-detail .summary{margin-top:9px}.article-detail .full-content{margin-top:9px;color:#39494f;white-space:pre-wrap;overflow-wrap:anywhere}.fulltext-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}.fulltext-status{color:var(--muted);font-size:13px;margin:8px 0 0}.fulltext-pane h3{font-size:17px;line-height:1.45;margin:12px 0 8px}.fulltext-body{color:#39494f;overflow-wrap:anywhere}.fulltext-body p{margin:0 0 12px;white-space:pre-wrap}.fulltext-body pre{overflow:auto;padding:12px;background:#f4f7f5;border-radius:8px}.fulltext-body blockquote{margin:12px 0;padding-left:14px;border-left:3px solid var(--line);color:#53636a}.fulltext-body a{color:var(--green)}.topic-label{display:inline-block;margin:0 8px 7px 0;padding:2px 8px;border-radius:999px;background:var(--pale);color:var(--green);font-size:12px}.queue-status{color:var(--muted);font-size:13px}.queue-filter{display:flex;align-items:center;gap:7px;color:#405158;font-size:14px}.queue-filter input{width:auto;flex:none}
 .bilingual-controls{align-items:center}.bilingual-entry-title{font-size:14px;margin:0}.bilingual-entry-hint{width:100%;margin:0;color:var(--muted);font-size:13px}.bilingual-reader{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.bilingual-reader h4{font-size:15px;margin:0 0 10px}.bilingual-paragraph{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:11px 0;border-bottom:1px solid #edf1f1}.bilingual-paragraph p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.bilingual-paragraph .translation{color:#405158}.bilingual-meta{font-size:12px;color:var(--muted);margin:0 0 8px}@media(max-width:650px){.bilingual-paragraph{grid-template-columns:1fr;gap:5px}}
+.article-ai-summary{margin:13px 0;padding:13px 15px;border:1px solid #cfe4da;border-radius:10px;background:#f5faf7}.article-ai-summary h3{font-size:15px;margin:0}.article-ai-summary-head{display:flex;justify-content:space-between;align-items:center;gap:10px}.article-ai-summary-state,.article-ai-summary-status{font-size:12px;color:var(--muted)}.article-ai-summary-state{padding:2px 8px;border-radius:999px;background:#fff}.article-ai-summary-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.article-ai-summary-actions button{padding:6px 9px;font-size:12px}.article-ai-summary-points{margin:9px 0 7px;padding-left:20px}.article-ai-summary-points li{margin:3px 0}.article-ai-summary-for{font-size:13px;color:#405158;margin:7px 0}.article-ai-summary-meta{font-size:12px;color:var(--muted);margin:0}.article-ai-summary-original{display:inline-block;margin-top:8px;color:var(--green);font-size:13px}.article-ai-summary-status{margin:8px 0 0;min-height:18px}.article-ai-summary.compact{padding:11px 13px;margin:12px 0 0}.article-ai-summary.compact h3{font-size:14px}
 .opml-panel{padding:16px;margin:0 0 14px}.opml-panel h2{font-size:17px;margin:0 0 8px}.opml-list{display:grid;gap:7px;max-height:300px;overflow:auto;margin:12px 0}.opml-item{display:flex;gap:9px;align-items:flex-start;padding:8px;border:1px solid var(--line);border-radius:8px;font-size:13px;overflow-wrap:anywhere}.opml-item input{margin-top:4px}.opml-item small{display:block;color:var(--muted)}.opml-actions{display:flex;gap:8px;flex-wrap:wrap}
 body.opml-dragging{outline:3px dashed var(--green);outline-offset:-8px}
 .selection-toolbar,.topic-editor,.topic-row-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.selection-toolbar{margin:12px 0;padding:13px;background:#fff;border:1px solid var(--line);border-radius:10px}.selection-toolbar input[type=text]{flex:1;min-width:180px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit}.brief-select{display:flex;align-items:center;gap:7px;color:var(--green);font-size:13px;margin-bottom:8px}.brief-select input{width:17px;height:17px;accent-color:var(--green)}.topic-view{display:grid;gap:16px}.topic-editor,.topic-list,.topic-preview{padding:17px}.topic-editor h2,.topic-preview h2{font-size:17px;margin:0 0 10px}.topic-editor p{margin:0;color:var(--muted);font-size:13px}.topic-editor input{flex:1;min-width:180px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit}.topic-list{display:grid;gap:10px}.topic-row{padding:12px 0;border-bottom:1px solid var(--line)}.topic-row:last-child{border-bottom:0;padding-bottom:0}.topic-row h3{margin:0 0 3px;font-size:16px}.topic-row small{color:var(--muted)}.topic-row-actions{margin-top:8px}.topic-preview .article{margin-top:10px}.topic-preview pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace;padding:12px;background:#f7faf8;border-radius:8px}.topic-preview .download{margin-top:10px}
@@ -413,6 +414,7 @@ async function retryFeed(button){
 function makeFulltextReader(article,queueItems=[],onQueueNavigate=null,finished=false){
  const wrapper=document.createElement('section');
  wrapper.className='fulltext-reader';
+ const summaryCard=makeArticleSummaryCard(article);
  const controls=document.createElement('div');controls.className='fulltext-controls';
  const originalButton=document.createElement('button');originalButton.type='button';originalButton.className='secondary';originalButton.textContent='阅读订阅内容';
  const fulltextButton=document.createElement('button');fulltextButton.type='button';fulltextButton.className='secondary';fulltextButton.textContent='阅读提取全文';
@@ -564,9 +566,52 @@ function makeFulltextReader(article,queueItems=[],onQueueNavigate=null,finished=
  controls.append(originalButton,fulltextButton,fetchButton);
  bilingualControls.append(bilingualHeading,bilingualHint,generateBilingualButton,openBilingualButton);
  if(queueItems.length&&onQueueNavigate){const index=queueItems.findIndex(item=>item.id===article.id),previous=document.createElement('button'),next=document.createElement('button'),done=document.createElement('button');previous.type=next.type=done.type='button';previous.className=next.className='secondary';previous.textContent='上一篇';next.textContent='下一篇';done.textContent='读完并继续';previous.disabled=index<=0;next.disabled=index<0||index>=queueItems.length-1;done.disabled=finished;previous.onclick=()=>{if(index>0)onQueueNavigate(queueItems[index-1].id)};next.onclick=()=>{if(index>=0&&index<queueItems.length-1)onQueueNavigate(queueItems[index+1].id)};done.onclick=async()=>{done.disabled=true;status.textContent='正在保存阅读状态…';try{const result=await api('/api/queue/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:article.id})});if(result.next_article_id)await onQueueNavigate(result.next_article_id);else{status.textContent='已完成，队列中没有下一篇未读文章。';await onQueueNavigate(article.id,true)}}catch(error){status.textContent=error.message;done.disabled=false}};controls.append(previous,next,done)}
- wrapper.append(controls,originalPane,fulltextPane,highlightPanel,bilingualControls,bilingualPane,status);return wrapper;
+ wrapper.append(summaryCard,controls,originalPane,fulltextPane,highlightPanel,bilingualControls,bilingualPane,status);return wrapper;
 }
 function safeOriginalUrl(value){try{const parsed=new URL(value);return ['http:','https:'].includes(parsed.protocol)?parsed.href:''}catch{return ''}}
+window.articleSummaryArticles=window.articleSummaryArticles||new Map();
+function updateArticleSummary(articleId,summary){
+ const articles=[...(window.currentArticles||[]),...queueOrder];
+ for(const article of articles)if(article.id===String(articleId))article.article_summary=summary;
+ const remembered=window.articleSummaryArticles.get(String(articleId));if(remembered)remembered.article_summary=summary;
+ document.querySelectorAll('.article-ai-summary[data-article-id]').forEach(card=>{
+  if(card.dataset.articleId!==String(articleId))return;
+  const article=articles.find(item=>item.id===String(articleId))||remembered;
+  if(article)card.replaceWith(makeArticleSummaryCard(article,card.dataset.compact==='true'));
+ });
+}
+function makeArticleSummaryCard(article,compact=false){
+ window.articleSummaryArticles.set(String(article.id),article);
+ const card=document.createElement('section');card.className='article-ai-summary'+(compact?' compact':'');card.dataset.articleId=String(article.id);card.dataset.compact=String(compact);
+ const summary=article.article_summary||null;
+ const head=document.createElement('div');head.className='article-ai-summary-head';
+ const heading=document.createElement('h3');heading.textContent='文章摘要';
+ const state=document.createElement('span');state.className='article-ai-summary-state';state.textContent=summary?'已保存':'尚未生成';head.append(heading,state);card.append(head);
+ const points=Array.isArray(summary?.key_points)?summary.key_points.slice(0,5):[];
+ if(points.length){const list=document.createElement('ol');list.className='article-ai-summary-points';for(const point of points){const item=document.createElement('li');item.textContent=point;list.append(item)}card.append(list)}
+ if(summary?.suitable_for){const audience=document.createElement('p');audience.className='article-ai-summary-for';audience.textContent='适合人群：'+summary.suitable_for;card.append(audience)}
+ if(Number(summary?.reading_minutes)>0){const reading=document.createElement('p');reading.className='article-ai-summary-meta';reading.textContent=`原文约 ${summary.reading_minutes} 分钟`;card.append(reading)}
+ const actions=document.createElement('div');actions.className='article-ai-summary-actions';
+ const generate=document.createElement('button');generate.type='button';generate.className=summary?'secondary':'';generate.textContent=summary?'重新生成摘要':'生成摘要';
+ const originalUrl=safeOriginalUrl(article.link);
+ if(originalUrl){const original=document.createElement('a');original.className='article-ai-summary-original';original.href=originalUrl;original.target='_blank';original.rel='noopener noreferrer';original.textContent='阅读原文';actions.append(original)}
+ const remove=summary?document.createElement('button'):null;
+ if(remove){remove.type='button';remove.className='secondary';remove.textContent='删除摘要'}
+ const status=document.createElement('p');status.className='article-ai-summary-status';status.setAttribute('aria-live','polite');
+ async function saveSummary(){
+  generate.disabled=true;if(remove)remove.disabled=true;status.textContent='正在生成并保存摘要…';
+  try{const result=await api('/api/articles/'+encodeURIComponent(article.id)+'/summary',{method:'POST'});const saved=result.summary||result;updateArticleSummary(article.id,saved);say('文章摘要已生成并保存。')}
+  catch(error){status.textContent='摘要生成失败：'+error.message;generate.disabled=false;if(remove)remove.disabled=false}
+ }
+ generate.onclick=saveSummary;
+ if(remove)remove.onclick=async()=>{generate.disabled=true;remove.disabled=true;status.textContent='正在删除摘要…';try{await api('/api/articles/'+encodeURIComponent(article.id)+'/summary',{method:'DELETE'});updateArticleSummary(article.id,null);say('文章摘要已删除。')}catch(error){status.textContent='删除摘要失败：'+error.message;generate.disabled=false;remove.disabled=false}};
+ actions.append(generate);if(remove)actions.append(remove);card.append(actions,status);
+ if(article.article_summary===undefined){
+  status.textContent='正在读取已保存的摘要…';
+  api('/api/articles/'+encodeURIComponent(article.id)+'/summary').then(result=>updateArticleSummary(article.id,result.summary||null)).catch(error=>{status.textContent='无法读取摘要：'+error.message});
+ }
+ return card;
+}
 function makeDuplicateDetails(article){
  const sources=Array.isArray(article.duplicate_sources)?article.duplicate_sources:[];
  const count=Number(article.duplicate_count)||sources.length;
@@ -658,7 +703,7 @@ async function loadArticles(){
    const tags=document.createElement('div');for(const tag of Array.isArray(article.tags)?article.tags:[]){const label=document.createElement('span');label.className='topic-label';label.textContent=tag;tags.append(label)}
    if(selectedEpubArticles.has(article.id))selectedEpubArticles.set(article.id,article);const duplicate=makeDuplicateDetails(article);const body=document.createElement('p');body.className='summary';body.textContent=article.summary||article.content||'';
    const detail=document.createElement('details');detail.className='article-detail';const detailSummary=document.createElement('summary');detailSummary.textContent='文章详情';detail.append(detailSummary);if(duplicate)detail.append(duplicate);const navigateArticle=async(id)=>{const target=[...articlesNode.querySelectorAll('.article')].find(item=>item.dataset.articleId===String(id));if(!target)return;for(const openDetail of articlesNode.querySelectorAll('.article > details.article-detail[open]'))openDetail.open=false;const targetDetail=target.querySelector(':scope > details.article-detail');if(!targetDetail)return;targetDetail.open=true;targetDetail.scrollIntoView({behavior:'smooth',block:'start'})};const navigateQueue=async(id,finished=false)=>{activeQueueArticleId=id;queueFinished=finished;showView('queue',false);await loadQueue();queueReaderNode.scrollIntoView({behavior:'smooth',block:'start'})};detail.append(makeFulltextReader(article,{articles:window.currentArticles,onNavigate:navigateArticle,queueItems:article.in_queue?queueOrder:[],onQueueNavigate:navigateQueue}),makeQueueForm(article));addOriginalLink(detail,article);
-   card.append(title,meta,tags);if(duplicate){const badge=document.createElement('span');badge.className='duplicate-badge';badge.textContent=`重复 · ${Number(article.duplicate_count)||(article.duplicate_sources||[]).length} 个来源`;card.append(badge)}card.append(makeNewsletterSelector(article),makeBriefSelector(article),makeEpubSelector(article),body,makeQueueForm(article),detail);articlesNode.append(card);
+   card.append(title,meta,tags);if(duplicate){const badge=document.createElement('span');badge.className='duplicate-badge';badge.textContent=`重复 · ${Number(article.duplicate_count)||(article.duplicate_sources||[]).length} 个来源`;card.append(badge)}card.append(makeNewsletterSelector(article),makeBriefSelector(article),makeEpubSelector(article),body,makeArticleSummaryCard(article,true),makeQueueForm(article),detail);articlesNode.append(card);
   }
   if(selectedArticleIds.length){articlesNode.querySelector('.article')?.scrollIntoView({behavior:'smooth',block:'start'});selectedArticleIds=[]}
   updateTopicSelection();renderEpubSelection();updateNewsletterSelection();
@@ -1140,6 +1185,15 @@ def serve(
                     article["reading_status"] = article_reading_status(article)
                 self._json(200, {"articles": articles, "available_dates": available_dates})
                 return
+            if parsed.path.startswith("/api/articles/") and parsed.path.endswith("/summary"):
+                article_id = unquote(
+                    parsed.path.removeprefix("/api/articles/").removesuffix("/summary")
+                )
+                if store.get_article(article_id) is None:
+                    self._json(404, {"error": "找不到文章"})
+                    return
+                self._json(200, {"summary": store.get_article_summary(article_id)})
+                return
             if parsed.path.startswith("/api/articles/") and parsed.path.endswith("/bilingual-reading"):
                 article_id = unquote(
                     parsed.path.removeprefix("/api/articles/").removesuffix("/bilingual-reading")
@@ -1460,6 +1514,24 @@ def serve(
                     result["article"]["reading_status"] = article_reading_status(result["article"])
                 self._json(200, result)
                 return
+            if path.startswith("/api/articles/") and path.endswith("/summary"):
+                article_id = unquote(
+                    path.removeprefix("/api/articles/").removesuffix("/summary")
+                )
+                if store.get_article(article_id) is None:
+                    self._json(404, {"error": "找不到文章"})
+                    return
+                from .article_summaries import SummaryGenerationError, generate_article_summary
+
+                try:
+                    summary = generate_article_summary(store, article_id)
+                except ValueError as exc:
+                    self._json(400, {"error": str(exc)})
+                except SummaryGenerationError as exc:
+                    self._json(502, {"error": str(exc)})
+                else:
+                    self._json(200, {"summary": summary})
+                return
             if path.startswith("/api/articles/") and path.endswith("/bilingual-reading"):
                 article_id = unquote(
                     path.removeprefix("/api/articles/").removesuffix("/bilingual-reading")
@@ -1687,6 +1759,16 @@ def serve(
 
         def do_DELETE(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
             parsed = urlparse(self.path)
+            if parsed.path.startswith("/api/articles/") and parsed.path.endswith("/summary"):
+                article_id = unquote(
+                    parsed.path.removeprefix("/api/articles/").removesuffix("/summary")
+                )
+                if store.get_article(article_id) is None:
+                    self._json(404, {"error": "找不到文章"})
+                    return
+                store.delete_article_summary(article_id)
+                self._json(200, {"ok": True})
+                return
             if parsed.path.startswith("/api/highlights/"):
                 highlight_id = unquote(parsed.path.removeprefix("/api/highlights/"))
                 if store.delete_highlight(highlight_id):
