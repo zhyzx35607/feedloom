@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -290,8 +291,33 @@ def run_smoke() -> None:
             web_process = _start_web(db_path, port)
             _wait_for_web(web_process, base_url)
             page = _request(base_url + "/").decode("utf-8")
-            if any(value not in page for value in ("稍后阅读", "文章详情", "导入 OPML", "导出 OPML")):
-                raise RuntimeError("网页缺少阅读清单或 OPML 操作入口")
+            if any(
+                value not in page
+                for value in ("稍后阅读", "文章详情", "导入 OPML", "导出 OPML", "阅读日历")
+            ):
+                raise RuntimeError("网页缺少阅读清单、日历或 OPML 操作入口")
+
+            scheduled_date = date.today().isoformat()
+            _request(
+                base_url + "/api/reading-calendar",
+                "POST",
+                {"article_id": article["id"], "scheduled_date": scheduled_date},
+            )
+            calendar = json.loads(
+                _request(base_url + f"/api/reading-calendar?date={scheduled_date}")
+            )
+            calendar_articles = calendar.get("articles", [])
+            calendar_article = next(
+                (item for item in calendar_articles if item.get("id") == article["id"]),
+                None,
+            )
+            if calendar.get("date") != scheduled_date or not calendar_article:
+                raise RuntimeError("阅读日历接口未返回已安排的样例文章")
+            calendar_page = _request(
+                base_url + f"/calendar?date={scheduled_date}"
+            ).decode("utf-8")
+            if "阅读日历" not in calendar_page:
+                raise RuntimeError("阅读日历日期页面入口不可用")
 
             web_opml = """<opml version="2.0"><head><title>网页样例</title></head><body>
               <outline text="迁移"><outline text="网页"><outline type="atom" title="网页 OPML 示例"
@@ -340,6 +366,19 @@ def run_smoke() -> None:
             )["articles"]
             if unread:
                 raise RuntimeError("文章标记已读后仍出现在未读筛选中")
+            calendar = json.loads(
+                _request(base_url + f"/api/reading-calendar?date={scheduled_date}")
+            )
+            calendar_article = next(
+                (
+                    item
+                    for item in calendar.get("articles", [])
+                    if item.get("id") == article["id"]
+                ),
+                None,
+            )
+            if not calendar_article or not calendar_article.get("read_at"):
+                raise RuntimeError("文章标记已读后，阅读日历未保留已读状态")
             _stop_web(web_process)
             web_process = None
 

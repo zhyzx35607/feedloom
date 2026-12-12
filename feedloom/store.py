@@ -21,6 +21,7 @@ from .duplicate_articles import (
     merge_sources,
 )
 from .reading_highlights import create_highlight
+from .reading_calendar import validate_scheduled_date
 from .reading_queue import move_queue_item, normalize_queue_order, ordered_queue_ids
 from .saved_searches import matches as saved_search_matches
 from .saved_searches import normalize as normalize_saved_search
@@ -69,6 +70,7 @@ class Store:
         self._feeds = data.get("feeds", {})
         self._articles = data.get("articles", {})
         self._reading_queue = data.get("reading_queue", {})
+        self._reading_calendar = data.get("reading_calendar", {})
         self._topic_briefings = data.get("topic_briefings", {})
         self._tag_rules = data.get("tag_rules", {})
         self._keyword_rules = data.get("keyword_rules", {})
@@ -82,6 +84,7 @@ class Store:
             not isinstance(self._feeds, dict)
             or not isinstance(self._articles, dict)
             or not isinstance(self._reading_queue, dict)
+            or not isinstance(self._reading_calendar, dict)
             or not isinstance(self._topic_briefings, dict)
             or not isinstance(self._tag_rules, dict)
             or not isinstance(self._keyword_rules, dict)
@@ -141,6 +144,7 @@ class Store:
             "feeds": self._feeds,
             "articles": self._articles,
             "reading_queue": self._reading_queue,
+            "reading_calendar": self._reading_calendar,
             "topic_briefings": self._topic_briefings,
             "tag_rules": self._tag_rules,
             "keyword_rules": self._keyword_rules,
@@ -234,6 +238,7 @@ class Store:
                 del self._articles[key]
             for article_id in removed_ids:
                 self._reading_queue.pop(article_id, None)
+                self._reading_calendar.pop(article_id, None)
                 self._bilingual_readings.pop(article_id, None)
                 self._mute_exceptions.pop(article_id, None)
                 for highlight_id, highlight in list(self._highlights.items()):
@@ -676,6 +681,95 @@ class Store:
                 found.append(item)
             return found
 
+    def schedule_article(self, article_id: str, scheduled_date: str) -> dict:
+        with self._synchronized():
+            article = self._articles.get(article_id)
+            if article is None:
+                raise ValueError(f"找不到文章: {article_id}")
+            if article.get("duplicate_absorbed"):
+                raise ValueError("重复文章已归并，请为归并后的文章安排计划")
+            scheduled_date = validate_scheduled_date(scheduled_date)
+            current = self._reading_calendar.get(article_id)
+            queue_item = self._reading_queue.get(article_id, {})
+            read_at = article.get("read_at") or (
+                queue_item.get("read_at", "") if isinstance(queue_item, dict) else ""
+            )
+            if read_at and not isinstance(current, dict):
+                raise ValueError("只能为未读文章新增阅读计划")
+            self._reading_calendar[article_id] = {
+                "scheduled_date": scheduled_date,
+            }
+            self._save()
+            return self._reading_calendar_item(article_id)
+
+    def list_reading_calendar(self, scheduled_date: str | None = None) -> list[dict]:
+        with self._synchronized():
+            selected_date = (
+                validate_scheduled_date(scheduled_date)
+                if scheduled_date is not None
+                else None
+            )
+            items = []
+            for article_id, calendar_item in self._reading_calendar.items():
+                if not isinstance(calendar_item, dict) or article_id not in self._articles:
+                    continue
+                article = self._articles[article_id]
+                if article.get("duplicate_absorbed"):
+                    continue
+                try:
+                    item_date = validate_scheduled_date(calendar_item.get("scheduled_date"))
+                except ValueError:
+                    continue
+                if selected_date is not None and item_date != selected_date:
+                    continue
+                item = self._reading_calendar_item(article_id)
+                if item is not None:
+                    items.append(item)
+            return sorted(
+                items,
+                key=lambda item: (
+                    item.get("scheduled_date", ""),
+                    str(item.get("title", "")).casefold(),
+                    str(item.get("id", "")),
+                ),
+            )
+
+    def list_calendar(self, date: str | None = None) -> list[dict]:
+        return self.list_reading_calendar(scheduled_date=date)
+
+    def unschedule_article(self, article_id: str) -> bool:
+        with self._synchronized():
+            if article_id not in self._reading_calendar:
+                return False
+            del self._reading_calendar[article_id]
+            self._save()
+            return True
+
+    def remove_calendar_schedule(self, article_id: str) -> bool:
+        return self.unschedule_article(article_id)
+
+    def _reading_calendar_item(self, article_id: str) -> dict | None:
+        article = self._articles.get(article_id)
+        calendar_item = self._reading_calendar.get(article_id)
+        if article is None or not isinstance(calendar_item, dict):
+            return None
+        item = dict(article)
+        feed = self._feeds.get(str(article.get("feed_id", "")), {})
+        if not isinstance(feed, dict):
+            feed = {}
+        item.setdefault("feed_title", feed.get("title", ""))
+        item.setdefault("feed_category", feed.get("category", ""))
+        item["feed_url"] = feed.get("url", "")
+        item["feed_site_url"] = feed.get("site_url", "")
+        item["feed_type"] = feed.get("type", "rss")
+        queue_item = self._reading_queue.get(article_id, {})
+        queued_read_at = queue_item.get("read_at", "") if isinstance(queue_item, dict) else ""
+        item.update(
+            scheduled_date=calendar_item.get("scheduled_date", ""),
+            read_at=item.get("read_at") or queued_read_at,
+        )
+        return item
+
     def reorder_queue(self, article_id: str, position: int) -> list[dict]:
         """Move an item to a 1-based queue position and return the saved order."""
         with self._synchronized():
@@ -799,6 +893,28 @@ class Store:
             group_ids = [str(row.get("id")) for row in group if row.get("id")]
             source_articles = [by_id[item] for item in group_ids]
             sources = merge_sources(source_articles)
+            scheduled_entries = []
+            for item in group_ids:
+                calendar_item = self._reading_calendar.get(item)
+                if not isinstance(calendar_item, dict):
+                    continue
+                try:
+                    scheduled_date = validate_scheduled_date(
+                        calendar_item.get("scheduled_date")
+                    )
+                except ValueError:
+                    continue
+                scheduled_entries.append((item, scheduled_date))
+            canonical_schedule = next(
+                (
+                    scheduled_date
+                    for item, scheduled_date in scheduled_entries
+                    if item == canonical_id
+                ),
+                min(scheduled_entries, key=lambda entry: (entry[1], entry[0]))[1]
+                if scheduled_entries
+                else None,
+            )
             queue_entries = [
                 (item, self._reading_queue[item])
                 for item in group_ids
@@ -813,6 +929,12 @@ class Store:
             canonical["duplicate_sources"] = sources
             canonical["duplicate_merged"] = True
             canonical["read_at"] = merged_read_at
+            if canonical_schedule is None:
+                self._reading_calendar.pop(canonical_id, None)
+            else:
+                self._reading_calendar[canonical_id] = {
+                    "scheduled_date": canonical_schedule,
+                }
             if queue_entries:
                 preferred_queue = next(
                     (queue for item, queue in queue_entries if item == canonical_id),
@@ -831,6 +953,7 @@ class Store:
                     self._articles[absorbed_id]["duplicate_absorbed"] = True
                     self._articles[absorbed_id]["read_at"] = merged_read_at
                 self._reading_queue.pop(absorbed_id, None)
+                self._reading_calendar.pop(absorbed_id, None)
 
             normalize_queue_order(self._reading_queue, self._articles)
 
