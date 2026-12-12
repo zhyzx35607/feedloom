@@ -77,6 +77,7 @@ class Store:
         self._highlights = data.get("highlights", {})
         self._bilingual_readings = data.get("bilingual_readings", {})
         self._saved_searches = data.get("saved_searches", {})
+        self._article_summary_generations = data.get("article_summary_generations", {})
         if (
             not isinstance(self._feeds, dict)
             or not isinstance(self._articles, dict)
@@ -89,6 +90,7 @@ class Store:
             or not isinstance(self._highlights, dict)
             or not isinstance(self._bilingual_readings, dict)
             or not isinstance(self._saved_searches, dict)
+            or not isinstance(self._article_summary_generations, dict)
         ):
             raise ValueError(f"本地数据文件格式无效: {self.path}")
         for article_id, queue_item in self._reading_queue.items():
@@ -147,6 +149,7 @@ class Store:
             "highlights": self._highlights,
             "bilingual_readings": self._bilingual_readings,
             "saved_searches": self._saved_searches,
+            "article_summary_generations": self._article_summary_generations,
         }
         fd, name = tempfile.mkstemp(prefix=".feedloom-", suffix=".json", dir=self.path.parent)
         try:
@@ -1437,27 +1440,58 @@ class Store:
             summary = article.get("article_summary")
             return dict(summary) if isinstance(summary, dict) else None
 
-    def save_article_summary(self, article_id: str, summary: dict) -> dict:
+    def begin_article_summary_generation(self, article_id: str) -> str:
+        """标记一轮摘要生成，避免较旧请求覆盖后续删除或生成结果。"""
+        with self._synchronized():
+            if article_id not in self._articles:
+                raise ValueError(f"找不到文章: {article_id}")
+            generation = uuid4().hex
+            self._article_summary_generations[article_id] = generation
+            self._save()
+            return generation
+
+    def save_article_summary(
+        self, article_id: str, summary: dict, *, generation: str | None = None
+    ) -> dict | None:
         """将摘要卡片保存在所属文章记录中。"""
         with self._synchronized():
             article = self._articles.get(article_id)
             if article is None:
                 raise ValueError(f"找不到文章: {article_id}")
+            if (
+                generation is not None
+                and self._article_summary_generations.get(article_id) != generation
+            ):
+                current = article.get("article_summary")
+                return dict(current) if isinstance(current, dict) else None
             saved = dict(summary)
             saved.setdefault("generated_at", _now())
             article["article_summary"] = saved
+            self._article_summary_generations.pop(article_id, None)
             self._save()
             return dict(saved)
+
+    def finish_article_summary_generation(self, article_id: str, generation: str) -> None:
+        """清理已结束或已取消的摘要生成标记。"""
+        with self._synchronized():
+            current = self._article_summary_generations.get(article_id)
+            if current == generation or (article_id in self._article_summary_generations and current is None):
+                del self._article_summary_generations[article_id]
+                self._save()
 
     def delete_article_summary(self, article_id: str) -> bool:
         """删除一篇文章已保存的摘要卡片。"""
         with self._synchronized():
             article = self._articles.get(article_id)
-            if article is None or "article_summary" not in article:
+            if article is None:
                 return False
-            del article["article_summary"]
-            self._save()
-            return True
+            if self._article_summary_generations.get(article_id) is not None:
+                self._article_summary_generations[article_id] = None
+            removed = "article_summary" in article
+            article.pop("article_summary", None)
+            if removed or article_id in self._article_summary_generations:
+                self._save()
+            return removed
 
     def toggle_article_favorite(self, article_id: str) -> bool:
         """切换文章的收藏状态，并返回切换后的状态。"""
