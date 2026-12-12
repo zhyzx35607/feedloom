@@ -83,7 +83,7 @@ def generate_article_summary(store, article_id: str) -> dict | None:
             },
         ],
     }
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", "User-Agent": "Feedloom/1.0"}
     api_key = os.environ.get("FEEDLOOM_API_KEY", "").strip()
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"

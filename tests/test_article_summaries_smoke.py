@@ -27,6 +27,7 @@ def _free_port() -> int:
 class ArticleSummariesSmokeTest(unittest.TestCase):
     def test_rss_fulltext_summary_persistence_regeneration_and_failure_fallback(self) -> None:
         model_calls: list[dict] = []
+        model_user_agents: list[str] = []
         model_lock = threading.Lock()
         block_model_call = threading.Event()
         model_call_started = threading.Event()
@@ -95,6 +96,7 @@ class ArticleSummariesSmokeTest(unittest.TestCase):
                 with model_lock:
                     index = len(model_calls)
                     model_calls.append(request_data)
+                    model_user_agents.append(self.headers.get("User-Agent", ""))
                 if block_model_call.is_set():
                     model_call_started.set()
                     release_model_call.wait(timeout=15)
@@ -219,6 +221,7 @@ class ArticleSummariesSmokeTest(unittest.TestCase):
                 self.assertGreater(first["reading_minutes"], 0)
                 self.assertIn("产品和工程团队", first["suitable_for"])
                 self.assertEqual(len(model_calls), 1)
+                self.assertEqual(model_user_agents, ["Feedloom/1.0"])
                 self.assertIn("Feedloom 会从订阅源获取文章", json.dumps(model_calls[0], ensure_ascii=False))
 
                 status, body = request(f"/api/articles/{article_id}/summary", "POST", {})
@@ -227,6 +230,7 @@ class ArticleSummariesSmokeTest(unittest.TestCase):
                 self.assertEqual(regenerated["key_points"], second_result["key_points"])
                 self.assertEqual(regenerated["reading_minutes"], first["reading_minutes"])
                 self.assertEqual(len(model_calls), 2)
+                self.assertEqual(model_user_agents, ["Feedloom/1.0"] * 2)
                 status, body = request(f"/api/articles/{article_id}/summary")
                 self.assertEqual(status, 200)
                 self.assertEqual(json.loads(body)["summary"], regenerated)
