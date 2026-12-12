@@ -123,7 +123,7 @@ def _verify_opml_cli() -> None:
         )
         return result.stdout
 
-    with tempfile.TemporaryDirectory(prefix=".feedloom-opml-smoke-", dir=ROOT) as directory:
+    with tempfile.TemporaryDirectory(prefix="feedloom-opml-smoke-") as directory:
         work = Path(directory)
         db_path = work / "feedloom.json"
         source_path = work / "subscriptions.opml"
@@ -215,7 +215,7 @@ def run_smoke() -> None:
     feed_thread.start()
     web_process: subprocess.Popen | None = None
     try:
-        with tempfile.TemporaryDirectory(prefix=".feedloom-smoke-", dir=ROOT) as directory:
+        with tempfile.TemporaryDirectory(prefix="feedloom-smoke-") as directory:
             db_path = Path(directory) / "feedloom.json"
             opml_db_path = Path(directory) / "subscriptions.json"
 
