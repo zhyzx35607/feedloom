@@ -111,6 +111,23 @@ class ReadingHighlightsTest(unittest.TestCase):
                 (second, "信号要经过反复校验。"),
             ):
                 store.save_fulltext(article["id"], article["title"], f"<p>{text}</p>", text)
+                store.add_to_queue(article["id"], "笔记状态回归")
+                store.mark_article_read(article["id"])
+
+            def saved_reading_state() -> dict:
+                data = json.loads(database.read_text(encoding="utf-8"))
+                return {
+                    "articles": {
+                        article["id"]: data["articles"][article["id"]]
+                        for article in (first, second)
+                    },
+                    "reading_queue": {
+                        article["id"]: data["reading_queue"][article["id"]]
+                        for article in (first, second)
+                    },
+                }
+
+            original_reading_state = saved_reading_state()
 
             def start_web() -> tuple[subprocess.Popen, str]:
                 port = _free_port()
@@ -143,6 +160,7 @@ class ReadingHighlightsTest(unittest.TestCase):
                 })
                 first_highlight = first_result["highlight"]
                 second_highlight = second_result["highlight"]
+                self.assertEqual(saved_reading_state(), original_reading_state)
 
                 request = Request(
                     base + "/api/highlights/export",
@@ -161,9 +179,11 @@ class ReadingHighlightsTest(unittest.TestCase):
                 updated = post_json(base, f"/api/highlights/{first_highlight['id']}",
                                     {"note": "刷新后仍能看到的批注"}, method="PUT")
                 self.assertEqual(updated["highlight"]["note"], "刷新后仍能看到的批注")
+                self.assertEqual(saved_reading_state(), original_reading_state)
                 request = Request(base + f"/api/highlights/{second_highlight['id']}", method="DELETE")
                 with urlopen(request, timeout=5) as response:
                     self.assertEqual(json.loads(response.read()), {"ok": True})
+                self.assertEqual(saved_reading_state(), original_reading_state)
             finally:
                 _stop_web(process)
 
@@ -174,6 +194,7 @@ class ReadingHighlightsTest(unittest.TestCase):
                 self.assertEqual([item["id"] for item in highlights], [first_highlight["id"]])
                 self.assertEqual(highlights[0]["note"], "刷新后仍能看到的批注")
                 self.assertEqual(highlights[0]["link"], "https://example.com/river")
+                self.assertEqual(saved_reading_state(), original_reading_state)
                 request = Request(
                     base + "/api/highlights/export",
                     data=json.dumps({"highlight_ids": [first_highlight["id"]]}).encode("utf-8"),
