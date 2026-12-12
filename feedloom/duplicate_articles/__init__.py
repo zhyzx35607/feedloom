@@ -117,6 +117,8 @@ def find_duplicate_groups(articles: list[dict]) -> list[list[dict]]:
     for normalize, field in ((normalize_link, "link"), (normalize_title, "title")):
         matches: dict[str, dict[str, set[int]]] = {}
         for index, article in enumerate(articles):
+            if article.get("duplicate_absorbed"):
+                continue
             for source in article_sources(article):
                 key = normalize(source.get(field))
                 if key:
@@ -138,6 +140,8 @@ def find_duplicate_groups(articles: list[dict]) -> list[list[dict]]:
 
     grouped: dict[int, list[dict]] = {}
     for index, article in enumerate(articles):
+        if article.get("duplicate_absorbed"):
+            continue
         grouped.setdefault(root(index), []).append(article)
 
     groups = [

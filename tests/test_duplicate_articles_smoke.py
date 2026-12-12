@@ -13,9 +13,6 @@ from feedloom.smoke import _free_port, _request, _start_web, _stop_web, _wait_fo
 from feedloom.duplicate_articles import find_duplicate_groups
 
 
-ROOT = Path(__file__).resolve().parents[1]
-
-
 class DuplicateArticlesSmokeTest(unittest.TestCase):
     def test_link_matching_ignores_tracking_parameters(self) -> None:
         articles = [
@@ -58,8 +55,11 @@ class DuplicateArticlesSmokeTest(unittest.TestCase):
         class SourceHandler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
                 if self.path.endswith(".xml"):
-                    source_name = "甲来源" if self.path == "/first.xml" else "乙来源"
-                    suffix = "first" if self.path == "/first.xml" else "second"
+                    source_name, suffix = {
+                        "/first.xml": ("甲来源", "first"),
+                        "/second.xml": ("乙来源", "second"),
+                        "/third.xml": ("丙来源", "third"),
+                    }[self.path]
                     document = (
                         "<?xml version='1.0'?><rss version='2.0'><channel>"
                         f"<title>{source_name}</title><link>http://127.0.0.1:{self.server.server_port}</link>"
@@ -89,7 +89,7 @@ class DuplicateArticlesSmokeTest(unittest.TestCase):
         source = f"http://127.0.0.1:{source_server.server_port}"
         web_process: subprocess.Popen | None = None
         try:
-            with tempfile.TemporaryDirectory(prefix=".feedloom-duplicates-", dir=ROOT) as directory:
+            with tempfile.TemporaryDirectory(prefix="feedloom-duplicates-") as directory:
                 database = Path(directory) / "feedloom.json"
                 base = f"http://127.0.0.1:{_free_port()}"
                 web_process = _start_web(database, int(base.rsplit(":", 1)[1]))
@@ -155,9 +155,45 @@ class DuplicateArticlesSmokeTest(unittest.TestCase):
                     self.assertEqual(queue[0]["id"], merged["id"])
                     self.assertFalse(queue[0]["read_at"])
 
+                    third_opml = (
+                        '<opml version="2.0"><body>'
+                        f'<outline type="rss" text="丙来源" xmlUrl="{source}/third.xml" />'
+                        "</body></opml>"
+                    )
+                    third_preview = api("/api/opml/preview", "POST", {"xml": third_opml})
+                    self.assertEqual(len(third_preview["feeds"]), 1)
+                    self.assertEqual(
+                        api("/api/opml/import", "POST", {"feeds": third_preview["feeds"]})["added"],
+                        1,
+                    )
+                    third_refresh = api("/api/refresh", "POST", {})
+                    self.assertEqual(
+                        (third_refresh["updated"], third_refresh["new_articles"], third_refresh["errors"]),
+                        (3, 1, []),
+                    )
+                    listing = api("/api/articles")["articles"]
+                    self.assertEqual(len(listing), 2)
+                    self.assertTrue(all(item["duplicate_count"] == 3 for item in listing))
+                    self.assertEqual(len({item["duplicate_group_id"] for item in listing}), 1)
+                    third_article = next(item for item in listing if item["id"] != merged["id"])
+                    merged = api(
+                        "/api/articles/merge",
+                        "POST",
+                        {"article_ids": [merged["id"], third_article["id"]]},
+                    )["article"]
+                    self.assertEqual(len(merged["duplicate_sources"]), 3)
+
+                    _stop_web(web_process)
+                    web_process = _start_web(database, int(base.rsplit(":", 1)[1]))
+                    _wait_for_web(web_process, base)
+
+                    queue = api("/api/queue?unread=1")["articles"]
+                    self.assertEqual(len(queue), 1)
+                    self.assertEqual(queue[0]["id"], merged["id"])
+                    self.assertFalse(queue[0]["read_at"])
                     listing = api("/api/articles")["articles"]
                     self.assertEqual(len(listing), 1)
-                    self.assertEqual(listing[0]["duplicate_count"], 2)
+                    self.assertEqual(listing[0]["duplicate_count"], 3)
                     for item in listing[0]["duplicate_sources"]:
                         original = _request(item["link"]).decode("utf-8")
                         self.assertIn("原文", original)
