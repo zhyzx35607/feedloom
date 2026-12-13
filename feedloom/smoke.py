@@ -218,6 +218,7 @@ def run_smoke() -> None:
     try:
         with tempfile.TemporaryDirectory(prefix="feedloom-smoke-") as directory:
             db_path = Path(directory) / "feedloom.json"
+            cli_db_path = Path(directory) / "cli.json"
             opml_db_path = Path(directory) / "subscriptions.json"
 
             def run_cli(
@@ -269,9 +270,9 @@ def run_smoke() -> None:
 
             feed_url = f"http://127.0.0.1:{feed_server.server_port}/sample-feed.xml"
             for command in ("add", feed_url), ("update",):
-                run_cli(db_path, *command)
+                run_cli(cli_db_path, *command)
 
-            store = Store(db_path)
+            store = Store(cli_db_path)
             articles = store.articles()
             if not articles:
                 raise RuntimeError("本地订阅没有抓取到文章")
@@ -286,6 +287,7 @@ def run_smoke() -> None:
                 raise RuntimeError("Markdown 简报导出内容不一致")
 
             article = articles[0]
+            run_cli(db_path, "add", feed_url)
             port = _free_port()
             base_url = f"http://127.0.0.1:{port}"
             web_process = _start_web(db_path, port)
@@ -296,6 +298,14 @@ def run_smoke() -> None:
                 for value in ("稍后阅读", "文章详情", "导入 OPML", "导出 OPML", "阅读日历")
             ):
                 raise RuntimeError("网页缺少阅读清单、日历或 OPML 操作入口")
+
+            refreshed = json.loads(_request(base_url + "/api/refresh", "POST"))
+            if (
+                refreshed.get("updated") != 1
+                or refreshed.get("new_articles") != 2
+                or refreshed.get("errors") != []
+            ):
+                raise RuntimeError(f"网页刷新未成功抓取 1 个订阅源的 2 篇文章：{refreshed!r}")
 
             scheduled_date = date.today().isoformat()
             _request(
@@ -335,8 +345,10 @@ def run_smoke() -> None:
                 not opened_article
                 or opened_article.get("title") != article.get("title")
                 or opened_article.get("link") != article.get("link")
+                or (opened_article.get("content") or opened_article.get("summary"))
+                != "本文介绍如何用本地优先的方式整理每日信息。"
             ):
-                raise RuntimeError("无法通过网页文章接口打开日历中的样例文章")
+                raise RuntimeError("无法通过网页文章接口打开日历中的样例文章并读取订阅内容")
 
             web_opml = """<opml version="2.0"><head><title>网页样例</title></head><body>
               <outline text="迁移"><outline text="网页"><outline type="atom" title="网页 OPML 示例"

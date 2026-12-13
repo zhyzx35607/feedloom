@@ -17,20 +17,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
       - name: 运行本地端到端冒烟验证
-        env:
-          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv
-        run: uv run python -m feedloom smoke
+        run: python3 -m feedloom smoke
       - name: 运行功能测试
-        env:
-          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv
-        run: uv run python -m unittest discover -s tests -v
+        run: python3 -m unittest discover -s tests -v
       - name: 检查 Python 语法
-        env:
-          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv
-        run: uv run python -m compileall -q feedloom tests
+        run: python3 -m compileall -q feedloom tests
       - name: 运行 JavaScript 测试
         run: node --test tests/test_keyboard_reading.js tests/test_article_highlights_anchors.js

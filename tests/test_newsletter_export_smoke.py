@@ -127,7 +127,8 @@ class NewsletterExportSmokeTest(unittest.TestCase):
                 base_url = f"http://127.0.0.1:{_free_port()}"
                 web_process = _start_web(database, int(base_url.rsplit(":", 1)[1]))
                 _wait_for_web(web_process, base_url)
-                page = urlopen(base_url, timeout=5).read().decode("utf-8")
+                with urlopen(base_url, timeout=5) as response:
+                    page = response.read().decode("utf-8")
                 self.assertIn('id="articlesTab"', page)
                 self.assertIn('id="articleView"', page)
                 self.assertIn('id="articleSort"', page)

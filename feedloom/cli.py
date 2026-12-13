@@ -252,7 +252,7 @@ def _parser() -> argparse.ArgumentParser:
     web.add_argument("--host", default="127.0.0.1", help="监听地址（默认 127.0.0.1）")
     web.add_argument("--port", type=int, default=8000, help="监听端口（默认 8000）")
 
-    commands.add_parser("smoke", help="用本地样例验证 OPML、网页阅读清单和导出")
+    commands.add_parser("smoke", help="用本地样例验证订阅刷新、文章阅读、OPML 和清单导出")
     return parser
 
 
@@ -379,7 +379,10 @@ def main(argv: list[str] | None = None) -> int:
         from .smoke import run_smoke
 
         run_smoke()
-        print("冒烟验证通过：OPML 已往返核对，样例文章已入队、标记已读，并在网页应用重启后导出 Markdown。")
+        print(
+            "冒烟验证通过：网页刷新 1 个订阅源并新增 2 篇文章，已打开样例文章并核对订阅内容。"
+            "OPML 已往返核对，样例文章已入队、标记已读，并在网页应用重启后导出 Markdown。"
+        )
         return 0
 
     store = Store(args.db)

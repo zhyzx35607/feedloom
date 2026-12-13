@@ -28,30 +28,33 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、�
 - 从文章列表挑选多篇文章，创建、编辑和预览专题简报；导出的简体中文 Markdown 包含文章标题、摘要、文章来源和原文链接。
 - 可从顶部「邮件简报」导航或文章列表进入简报流程，按日期、订阅源、标签和阅读状态筛选文章；文章列表和简报内容可分别排序。勾选文章并编辑标题后，可预览、复制或下载包含标题、摘要、来源和原文链接的 HTML 与纯文本。
 - 可选调用本机语音合成引擎生成简报音频；Feedloom 不会把文章发送到在线语音服务。
-- 提供本地样例端到端冒烟命令，验证 OPML 导入、重启读取与导出，以及网页清单操作和 Markdown 导出。
+- 提供本地样例端到端冒烟命令，验证订阅刷新、文章正文阅读、阅读日历、OPML 导入导出和阅读清单操作。
 - 通过本地 HTTP 文章源验证全文提取、排除导航与广告、保留失败摘要，以及重启后的离线阅读。
 
 ## 安装与快速开始
 
-需要 Python 3.11 或更高版本，以及 [uv](https://docs.astral.sh/uv/)。尚未安装 uv 时，可先运行 `python3 -m pip install uv`。
+需要 Python 3.11 或更高版本。快速开始直接从仓库运行 Feedloom，使用仓库自带的 RSS 样例。其他命令行示例使用 [uv](https://docs.astral.sh/uv/)；尚未安装 uv 时，可先运行 `python3 -m pip install uv`。开发检查直接使用 Python 和 Node.js，无需安装项目依赖。
 
-在仓库根目录执行：
-
-```sh
-export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
-uv sync
-uv run python -m feedloom add https://feeds.bbci.co.uk/news/world/rss.xml
-uv run python -m feedloom update
-```
-
-启动网页阅读器：
+在仓库根目录打开两个终端。在第一个终端启动样例 RSS 服务，并保持运行。
 
 ```sh
-export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
-uv run python -m feedloom web
+python3 -m http.server --bind 127.0.0.1 --directory examples 8766
 ```
 
-浏览器打开 <http://127.0.0.1:8000> 即可查看订阅文章。网页可浏览订阅源和文章、搜索内容、更新订阅并生成每日摘要和简报，也可预览并确认导入 OPML、导出订阅清单。文章列表和展开的详情页均可将文章加入或移出稍后阅读队列；队列页支持调整文章顺序、按主题和未读状态筛选、标记已读、移除文章及导出 Markdown。打开队列中的全文后，可按队列顺序阅读上一篇或下一篇，也可选择「读完并继续」标记当前文章已读并打开下一篇。
+在第二个终端创建临时数据目录，添加样例订阅并启动网页阅读器。
+
+```sh
+feedloom_demo_dir=$(mktemp -d)
+export FEEDLOOM_DB="$feedloom_demo_dir/feedloom.json"
+python3 -m feedloom add http://127.0.0.1:8766/sample-feed.xml
+python3 -m feedloom web
+```
+
+1. 在浏览器打开 <http://127.0.0.1:8000>，点击顶部的「更新订阅源」。首次刷新会显示「更新完成：处理 1 个订阅源，新增 2 篇文章。」
+2. 切换到「订阅文章」，找到《今天的阅读：让本地软件更简单》并展开「文章详情」。点击「阅读订阅内容」，即可在页面中看到「本文介绍如何用本地优先的方式整理每日信息。」
+3. 演示结束后，在两个终端分别按 Ctrl+C 停止服务。在第二个终端运行 `unset FEEDLOOM_DB` 可恢复默认的数据文件位置，也可运行 `rm -r "$feedloom_demo_dir"` 删除本次演示数据。
+
+添加自己的订阅时，用 `python3 -m feedloom add '订阅源网址'` 将地址保存到本地，再启动网页阅读器并点击「更新订阅源」。网页可浏览订阅源和文章、搜索内容、更新订阅并生成每日摘要和简报，也可预览并确认导入 OPML、导出订阅清单。文章列表和展开的详情页均可将文章加入或移出稍后阅读队列；队列页支持调整文章顺序、按主题和未读状态筛选、标记已读、移除文章及导出 Markdown。打开队列中的全文后，可按队列顺序阅读上一篇或下一篇，也可选择「读完并继续」标记当前文章已读并打开下一篇。
 
 ### 查看订阅源状态并重试
 
@@ -313,7 +316,7 @@ uv run python -m feedloom opml export --group "新闻 / 科技" --output 科技�
 | `brief --output <文件>` | 生成简报并导出为 Markdown |
 | `brief --audio <文件>` | 在本机语音引擎可用时同时导出音频 |
 | `web [--host 主机] [--port 端口]` | 启动网页阅读器，默认仅监听本机 `127.0.0.1:8000` |
-| `smoke` | 使用本地样例验证 OPML 导入、重启读取、导出，以及简报和 Markdown 清单 |
+| `smoke` | 使用本地样例验证网页刷新订阅、打开文章正文、阅读日历、OPML 和阅读清单 |
 
 例如，同时生成 Markdown 和音频：
 
@@ -390,21 +393,16 @@ uv run python -m feedloom queue list --topic "科技"
 
 ## 开发与验证
 
+在仓库根目录执行以下命令，可运行与 GitHub Actions 相同的冒烟、功能、语法和 JavaScript 检查：
+
 ```sh
-export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
-uv sync
-uv run python -m feedloom smoke
-uv run python -m unittest tests.test_saved_searches_smoke -v
-uv run python -m unittest tests.test_newsletter_export_smoke -v
-uv run python -m unittest tests.test_reading_queue_smoke -v
-uv run python -m unittest tests.test_fulltext_reading_smoke -v
-uv run python -m unittest tests.test_bilingual_reading_smoke -v
-uv run python -m unittest tests.test_keyword_watch_smoke -v
-uv run python -m unittest discover -s tests -v
-uv run python -m compileall -q feedloom tests
+python3 -m feedloom smoke
+python3 -m unittest discover -s tests -v
+python3 -m compileall -q feedloom tests
+node --test tests/test_keyboard_reading.js tests/test_article_highlights_anchors.js
 ```
 
-`smoke` 使用本地样例订阅和临时数据文件，不依赖外部 RSS 服务。GitHub Actions 会运行精简的项目检查与功能验证。
+`smoke` 会启动本地样例 RSS 服务和真实网页应用，验证网页刷新 1 个订阅源并新增 2 篇文章、打开文章并读取订阅正文，以及阅读日历、OPML、阅读清单和 Markdown 导出。该验证使用临时数据文件，不依赖外部 RSS 服务。GitHub Actions 会逐项运行上面的四条命令，任何一步失败都会使检查失败。
 
 保存筛选冒烟测试使用本地 RSS 文章验证标签筛选、打开结果和标记已读，并编辑筛选后重启应用确认保存条件仍可使用：
 

@@ -226,12 +226,11 @@ class ReadingCalendarTest(unittest.TestCase):
                     [item["id"] for item in first_calendar["articles"]],
                     [article["id"]],
                 )
-                self.assertIn(
-                    "阅读日历",
-                    urlopen(
-                        base_url + f"/calendar?date={first_date}", timeout=5
-                    ).read().decode("utf-8"),
-                )
+                with urlopen(
+                    base_url + f"/calendar?date={first_date}", timeout=5
+                ) as response:
+                    calendar_page = response.read().decode("utf-8")
+                self.assertIn("阅读日历", calendar_page)
 
                 _json_request(
                     base_url + "/api/reading-calendar",

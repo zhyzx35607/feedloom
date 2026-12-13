@@ -110,7 +110,8 @@ class ReadingStatsSmokeTest(unittest.TestCase):
                 base_url = f"http://127.0.0.1:{port}"
                 web_process = _start_web(database, port)
                 _wait_for_web(web_process, base_url)
-                page = urlopen(base_url, timeout=5).read().decode("utf-8")
+                with urlopen(base_url, timeout=5) as response:
+                    page = response.read().decode("utf-8")
                 self.assertIn("阅读统计", page)
                 self.assertIn("readingStatsView", page)
 
