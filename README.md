@@ -49,6 +49,7 @@ python3 -m http.server --bind 127.0.0.1 --directory examples 8766
 work_dir=$(mktemp -d)
 export UV_PROJECT_ENVIRONMENT="$work_dir/venv"
 export UV_CACHE_DIR="$work_dir/uv-cache"
+export UV_HTTP_TIMEOUT=120
 uv sync --locked
 uv run python -m feedloom smoke
 export FEEDLOOM_DB="$work_dir/feedloom.json"
@@ -402,6 +403,7 @@ uv run python -m feedloom queue list --topic "科技"
 work_dir=$(mktemp -d)
 export UV_PROJECT_ENVIRONMENT="$work_dir/venv"
 export UV_CACHE_DIR="$work_dir/uv-cache"
+export UV_HTTP_TIMEOUT=120
 uv sync --locked
 uv run python -m feedloom smoke
 uv run python -m unittest discover -s tests -v
