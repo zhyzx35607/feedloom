@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -44,6 +45,15 @@ def _download_request(url: str, payload: dict) -> tuple[bytes, str, str]:
             response.headers.get_content_type(),
             response.headers.get("Content-Disposition", ""),
         )
+
+
+def _json_error_request(url: str, payload: dict) -> tuple[int, dict]:
+    try:
+        _json_request(url, "POST", payload)
+    except HTTPError as error:
+        with error:
+            return error.code, json.loads(error.read().decode("utf-8"))
+    raise AssertionError("expected an HTTP error response")
 
 
 class NewsletterExportSmokeTest(unittest.TestCase):
@@ -138,6 +148,7 @@ class NewsletterExportSmokeTest(unittest.TestCase):
                 self.assertIn('id="newsletterTextPreview"', page)
                 self.assertIn('id="downloadNewsletterHtml"', page)
                 self.assertIn('id="downloadNewsletterText"', page)
+                self.assertIn('id=\'downloadReadingSummaryBtn\'', page)
                 self.assertIn("new Blob", page)
 
                 feeds = _json_request(base_url + "/api/feeds")["feeds"]
@@ -167,6 +178,30 @@ class NewsletterExportSmokeTest(unittest.TestCase):
                 selected_titles = [article["title"] for article in selected_oldest_first]
                 self.assertEqual(selected_titles, ["上午简报精选", "晚间简报精选"])
                 selected_ids = [article["id"] for article in selected_oldest_first]
+                reading_summary = _json_request(
+                    base_url + "/api/reading-summary",
+                    "POST",
+                    {"article_ids": selected_ids},
+                )
+                self.assertEqual(reading_summary["article_count"], 2)
+                self.assertEqual(reading_summary["article_ids"], selected_ids)
+                self.assertTrue(reading_summary["markdown"].startswith("# 阅读摘要\n"))
+                self.assertLess(
+                    reading_summary["markdown"].index("上午简报精选"),
+                    reading_summary["markdown"].index("晚间简报精选"),
+                )
+                for payload, expected_status in (
+                    ({"article_ids": []}, 400),
+                    ({"article_ids": [selected_ids[0], selected_ids[0]]}, 400),
+                    ({"article_ids": ["missing-article"]}, 404),
+                ):
+                    with self.subTest(reading_summary_payload=payload):
+                        status, error = _json_error_request(
+                            base_url + "/api/reading-summary", payload
+                        )
+                        self.assertEqual(status, expected_status)
+                        self.assertTrue(error["error"])
+
                 result = _json_request(base_url + "/api/newsletter", "POST", {
                     "title": "本周订阅简报",
                     "article_ids": list(reversed(selected_ids)),
