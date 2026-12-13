@@ -37,21 +37,27 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、�
 
 在仓库根目录执行：
 
+先在第一个终端启动仓库自带的 RSS 样例服务，并保持运行：
+
 ```sh
-export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
-uv sync
-uv run python -m feedloom add https://feeds.bbci.co.uk/news/world/rss.xml
-uv run python -m feedloom update
+python3 -m http.server --bind 127.0.0.1 --directory examples 8766
 ```
 
-启动网页阅读器：
+在第二个终端运行冒烟验证并启动网页阅读器。临时虚拟环境和数据库与现有项目数据隔离：
 
 ```sh
-export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
+work_dir=$(mktemp -d)
+export UV_PROJECT_ENVIRONMENT="$work_dir/venv"
+export UV_CACHE_DIR="$work_dir/uv-cache"
+uv sync --locked
+uv run python -m feedloom smoke
+export FEEDLOOM_DB="$work_dir/feedloom.json"
+uv run python -m feedloom add http://127.0.0.1:8766/sample-feed.xml
+uv run python -m feedloom update
 uv run python -m feedloom web
 ```
 
-浏览器打开 <http://127.0.0.1:8000> 即可查看订阅文章。网页可浏览订阅源和文章、搜索内容、更新订阅并生成每日摘要和简报，也可预览并确认导入 OPML、导出订阅清单。文章列表和展开的详情页均可将文章加入或移出稍后阅读队列；队列页支持调整文章顺序、按主题和未读状态筛选、标记已读、移除文章及导出 Markdown。打开队列中的全文后，可按队列顺序阅读上一篇或下一篇，也可选择「读完并继续」标记当前文章已读并打开下一篇。
+浏览器打开 <http://127.0.0.1:8000>，点击「更新订阅源」，再切换到「订阅文章」查看本地 RSS 中的两篇样例。展开《今天的阅读：让本地软件更简单》的「文章详情」可查看订阅中保存的正文摘要；也可以将文章加入「稍后阅读」，并在队列中标记已读。样例文章标题链接指向占位地址，不需要打开原文。两个终端使用完毕后分别按 Ctrl+C 停止服务；可在第二个终端运行 `unset FEEDLOOM_DB UV_PROJECT_ENVIRONMENT`，并按需删除临时目录。
 
 ### 查看订阅源状态并重试
 
@@ -76,7 +82,7 @@ cp examples/sample-feed.xml .feedloom-health-demo/healthy.xml
 在第一个终端启动本地静态文件服务：
 
 ```sh
-python3 -m http.server --bind 127.0.0.1 --directory .feedloom-health-demo 8765
+python3 -m http.server --bind 127.0.0.1 --directory .feedloom-health-demo 8766
 ```
 
 在第二个终端添加一个正常来源和一个会返回 404 的来源，然后运行抓取并查看健康状态：
@@ -84,8 +90,8 @@ python3 -m http.server --bind 127.0.0.1 --directory .feedloom-health-demo 8765
 ```sh
 export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
 uv sync
-uv run python -m feedloom --db .feedloom-health-demo/feedloom.json add http://127.0.0.1:8765/healthy.xml --title "本地正常示例"
-uv run python -m feedloom --db .feedloom-health-demo/feedloom.json add http://127.0.0.1:8765/retry.xml --title "本地待修复示例"
+uv run python -m feedloom --db .feedloom-health-demo/feedloom.json add http://127.0.0.1:8766/healthy.xml --title "本地正常示例"
+uv run python -m feedloom --db .feedloom-health-demo/feedloom.json add http://127.0.0.1:8766/retry.xml --title "本地待修复示例"
 uv run python -m feedloom --db .feedloom-health-demo/feedloom.json update
 uv run python -m feedloom --db .feedloom-health-demo/feedloom.json source-health list
 uv run python -m feedloom --db .feedloom-health-demo/feedloom.json web
@@ -100,7 +106,7 @@ sed 's#example.com#retry.example#g' examples/sample-feed.xml > .feedloom-health-
 回到网页点击该来源的「立即重试」，或在第三个终端运行以下命令：
 
 ```sh
-uv run python -m feedloom --db .feedloom-health-demo/feedloom.json source-health retry http://127.0.0.1:8765/retry.xml
+uv run python -m feedloom --db .feedloom-health-demo/feedloom.json source-health retry http://127.0.0.1:8766/retry.xml
 ```
 
 成功后结果会显示新增文章，文章会保存到本地阅读列表，可从结果中的文章链接打开。演示结束后停止本地文件服务并删除 `.feedloom-health-demo` 目录。
@@ -390,21 +396,20 @@ uv run python -m feedloom queue list --topic "科技"
 
 ## 开发与验证
 
+以下命令与 GitHub Actions 中的检查一致。需要 Python 3.12、uv 和 Node.js；虚拟环境放在独立临时目录中：
+
 ```sh
-export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
-uv sync
+work_dir=$(mktemp -d)
+export UV_PROJECT_ENVIRONMENT="$work_dir/venv"
+export UV_CACHE_DIR="$work_dir/uv-cache"
+uv sync --locked
 uv run python -m feedloom smoke
-uv run python -m unittest tests.test_saved_searches_smoke -v
-uv run python -m unittest tests.test_newsletter_export_smoke -v
-uv run python -m unittest tests.test_reading_queue_smoke -v
-uv run python -m unittest tests.test_fulltext_reading_smoke -v
-uv run python -m unittest tests.test_bilingual_reading_smoke -v
-uv run python -m unittest tests.test_keyword_watch_smoke -v
 uv run python -m unittest discover -s tests -v
 uv run python -m compileall -q feedloom tests
+node --test tests/test_keyboard_reading.js tests/test_article_highlights_anchors.js
 ```
 
-`smoke` 使用本地样例订阅和临时数据文件，不依赖外部 RSS 服务。GitHub Actions 会运行精简的项目检查与功能验证。
+`smoke` 会启动本地样例 RSS 和真实网页服务，使用临时数据库验证 OPML 往返、文章抓取、网页清单操作、阅读状态和 Markdown 导出；不依赖外部 RSS 服务，也无需手动启动网页服务。GitHub Actions 在 Ubuntu 上使用 Python 3.12 和 uv 执行以上冒烟验证、完整 Python 单元测试、语法检查及 JavaScript 测试。
 
 保存筛选冒烟测试使用本地 RSS 文章验证标签筛选、打开结果和标记已读，并编辑筛选后重启应用确认保存条件仍可使用：
 
