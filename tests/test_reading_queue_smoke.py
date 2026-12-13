@@ -92,7 +92,8 @@ class ReadingQueueSmokeTest(unittest.TestCase):
                 web_process = _start_web(database, port)
                 _wait_for_web(web_process, base_url)
 
-                page = urlopen(base_url, timeout=5).read().decode("utf-8")
+                with urlopen(base_url, timeout=5) as response:
+                    page = response.read().decode("utf-8")
                 for label in ("稍后阅读", "加入稍后阅读", "上一篇", "下一篇", "读完并继续"):
                     self.assertIn(label, page)
                 for reader_option in (
