@@ -1,10 +1,26 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
+import subprocess
 from tempfile import TemporaryDirectory
 import unittest
+from urllib.request import Request, urlopen
 
+from feedloom.smoke import _free_port, _start_web, _stop_web, _wait_for_web
 from feedloom.store import Store
+
+
+def _json_request(url: str, method: str = "GET", payload: dict | None = None) -> dict:
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+    request = Request(
+        url,
+        data=data,
+        headers={"Content-Type": "application/json"} if data is not None else {},
+        method=method,
+    )
+    with urlopen(request, timeout=5) as response:
+        return json.loads(response.read().decode("utf-8"))
 
 
 class ReadingCalendarTest(unittest.TestCase):
@@ -181,6 +197,76 @@ class ReadingCalendarTest(unittest.TestCase):
             self.assertEqual(len(calendar), 1)
             self.assertEqual(calendar[0]["id"], canonical["id"])
             self.assertEqual(calendar[0]["scheduled_date"], "2026-12-21")
+
+    def test_http_calendar_page_schedule_reschedule_and_read_state(self) -> None:
+        web_process: subprocess.Popen | None = None
+        with TemporaryDirectory(prefix="feedloom-calendar-web-") as directory:
+            database = Path(directory) / "feedloom.json"
+            _store, articles = self._store_with_articles(database)
+            article = articles["事件流设计"]
+            first_date = "2026-12-22"
+            second_date = "2026-12-23"
+            port = _free_port()
+            base_url = f"http://127.0.0.1:{port}"
+
+            try:
+                web_process = _start_web(database, port)
+                _wait_for_web(web_process, base_url)
+
+                _json_request(
+                    base_url + "/api/reading-calendar",
+                    "POST",
+                    {"article_id": article["id"], "scheduled_date": first_date},
+                )
+                first_calendar = _json_request(
+                    base_url + f"/api/reading-calendar?date={first_date}"
+                )
+                self.assertEqual(first_calendar["date"], first_date)
+                self.assertEqual(
+                    [item["id"] for item in first_calendar["articles"]],
+                    [article["id"]],
+                )
+                self.assertIn(
+                    "阅读日历",
+                    urlopen(
+                        base_url + f"/calendar?date={first_date}", timeout=5
+                    ).read().decode("utf-8"),
+                )
+
+                _json_request(
+                    base_url + "/api/reading-calendar",
+                    "POST",
+                    {"article_id": article["id"], "scheduled_date": second_date},
+                )
+                self.assertEqual(
+                    _json_request(
+                        base_url + f"/api/reading-calendar?date={first_date}"
+                    )["articles"],
+                    [],
+                )
+                moved_calendar = _json_request(
+                    base_url + f"/api/reading-calendar?date={second_date}"
+                )
+                self.assertEqual(
+                    [
+                        (item["id"], item["scheduled_date"])
+                        for item in moved_calendar["articles"]
+                    ],
+                    [(article["id"], second_date)],
+                )
+
+                _json_request(
+                    base_url + "/api/digest/read",
+                    "POST",
+                    {"article_id": article["id"]},
+                )
+                read_calendar = _json_request(
+                    base_url + f"/api/reading-calendar?date={second_date}"
+                )
+                self.assertTrue(read_calendar["articles"][0]["read_at"])
+            finally:
+                if web_process is not None:
+                    _stop_web(web_process)
 
     def test_invalid_persisted_dates_are_ignored(self) -> None:
         with TemporaryDirectory(prefix="feedloom-calendar-") as directory:

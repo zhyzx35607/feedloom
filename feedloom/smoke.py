@@ -311,13 +311,32 @@ def run_smoke() -> None:
                 (item for item in calendar_articles if item.get("id") == article["id"]),
                 None,
             )
-            if calendar.get("date") != scheduled_date or not calendar_article:
+            if (
+                calendar.get("date") != scheduled_date
+                or not calendar_article
+                or calendar_article.get("title") != article.get("title")
+                or calendar_article.get("scheduled_date") != scheduled_date
+                or calendar_article.get("read_at")
+            ):
                 raise RuntimeError("阅读日历接口未返回已安排的样例文章")
             calendar_page = _request(
                 base_url + f"/calendar?date={scheduled_date}"
             ).decode("utf-8")
             if "阅读日历" not in calendar_page:
                 raise RuntimeError("阅读日历日期页面入口不可用")
+            opened_articles = json.loads(
+                _request(base_url + f"/api/articles?id={article['id']}")
+            ).get("articles", [])
+            opened_article = next(
+                (item for item in opened_articles if item.get("id") == article["id"]),
+                None,
+            )
+            if (
+                not opened_article
+                or opened_article.get("title") != article.get("title")
+                or opened_article.get("link") != article.get("link")
+            ):
+                raise RuntimeError("无法通过网页文章接口打开日历中的样例文章")
 
             web_opml = """<opml version="2.0"><head><title>网页样例</title></head><body>
               <outline text="迁移"><outline text="网页"><outline type="atom" title="网页 OPML 示例"
@@ -366,6 +385,20 @@ def run_smoke() -> None:
             )["articles"]
             if unread:
                 raise RuntimeError("文章标记已读后仍出现在未读筛选中")
+            article_state = json.loads(
+                _request(base_url + f"/api/articles?id={article['id']}")
+            ).get("articles", [])
+            article_state = next(
+                (item for item in article_state if item.get("id") == article["id"]),
+                None,
+            )
+            queue_state = json.loads(
+                _request(base_url + "/api/queue?topic=%E6%9C%AC%E5%9C%B0%E9%98%85%E8%AF%BB")
+            )["articles"]
+            queue_state = next(
+                (item for item in queue_state if item.get("id") == article["id"]),
+                None,
+            )
             calendar = json.loads(
                 _request(base_url + f"/api/reading-calendar?date={scheduled_date}")
             )
@@ -377,8 +410,20 @@ def run_smoke() -> None:
                 ),
                 None,
             )
-            if not calendar_article or not calendar_article.get("read_at"):
-                raise RuntimeError("文章标记已读后，阅读日历未保留已读状态")
+            read_timestamps = [
+                item.get("read_at")
+                for item in (article_state, queue_state, calendar_article)
+                if item is not None
+            ]
+            if (
+                article_state is None
+                or queue_state is None
+                or calendar_article is None
+                or len(read_timestamps) != 3
+                or not read_timestamps[0]
+                or len(set(read_timestamps)) != 1
+            ):
+                raise RuntimeError("文章标记已读后，文章、清单和日历状态不一致")
             _stop_web(web_process)
             web_process = None
 
