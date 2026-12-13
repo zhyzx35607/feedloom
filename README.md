@@ -263,25 +263,23 @@ uv run python -m feedloom remove https://feeds.bbci.co.uk/news/world/rss.xml
 
 ## 导入与导出 OPML
 
-仓库提供了包含中文标题、真实 RSS 地址和多层分组的 [OPML 迁移示例](examples/opml_portability/subscriptions.opml)。在网页中点击「导入 OPML」并选择文件，即可查看订阅标题、地址和将保存的分类路径，勾选要导入的订阅后确认。嵌套分组会按完整路径保存为订阅分类，例如「新闻 / 国际」；Feedloom 按订阅地址识别已有订阅，在预览中标为已存在且不会重复创建。网页导入后会更新新订阅并抓取文章。
+网页启动后，点击顶部「导入 OPML」并选择 `.opml` 或 `.xml` 文件，也可以将文件拖入页面。预览会显示订阅标题、地址、分类路径和状态；已存在的订阅会标为「已存在」且默认不勾选，新订阅默认勾选。确认所选项目后，Feedloom 会跳过重复地址，并自动更新新导入的订阅。OPML 的嵌套目录会保存为完整分类路径，例如「新闻 / 国际」。
 
-命令行可先预览，再确认导入；导入后运行 `update` 抓取文章：
+导出时，在顶部「导出范围」中选择「全部订阅」或一个分类，再点击「导出 OPML」。选择上级分类会同时导出其下级分类，分类层级会保留在文件中。
 
-```sh
-export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv"
-uv run python -m feedloom opml preview examples/opml_portability/subscriptions.opml
-uv run python -m feedloom opml import examples/opml_portability/subscriptions.opml --yes
-uv run python -m feedloom update
-```
-
-不指定分组时导出全部订阅。指定 `-o` 可写入文件，省略时将 OPML 内容输出到终端。使用 `--group` 可只导出该分组及其子分组，例如「新闻」会包含其下的「国际」和「科技」：
+仓库附有包含中文标题和多层分类的 [OPML 示例](examples/opml_portability/subscriptions.opml)。以下命令在仓库根目录运行，并用临时数据库演示预览、导入、重复提示和按分类导出，不会改动默认订阅数据：
 
 ```sh
-uv run python -m feedloom opml export --output 我的订阅.opml
-uv run python -m feedloom opml export --group "新闻 / 科技" --output 科技订阅.opml
+opml_demo_dir=$(mktemp -d)
+opml_db="$opml_demo_dir/feedloom.json"
+python3 -m feedloom --db "$opml_db" opml preview examples/opml_portability/subscriptions.opml
+python3 -m feedloom --db "$opml_db" opml import examples/opml_portability/subscriptions.opml --yes
+python3 -m feedloom --db "$opml_db" opml preview examples/opml_portability/subscriptions.opml
+python3 -m feedloom --db "$opml_db" opml export --group "新闻 / 科技" --output "$opml_demo_dir/科技.opml"
+python3 -m feedloom --db "$opml_db" opml export --output "$opml_demo_dir/全部.opml"
 ```
 
-导出文件会保留订阅标题、RSS/Atom 地址、可用的网站地址和分组结构，可在另一份 Feedloom 数据目录中重新导入。网页顶部也提供 OPML 导入和导出入口；导入预览会显示每个订阅的分类映射及已有状态，确认时只添加勾选的订阅。导出时可选择全部订阅或某个分组，选择上级分组会一并导出其下级分组。
+第二次预览会将刚导入的订阅标为「已存在，导入时跳过」。命令行省略 `--yes` 时会先显示预览并询问是否导入；`opml export` 省略 `--group` 时导出全部订阅，省略 `--output` 时输出到终端。导出的文件保留订阅标题、地址、网站地址（如有）及分类层级。
 
 ## 命令
 
