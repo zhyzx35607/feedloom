@@ -12,6 +12,7 @@ from .feeds import refresh
 from .opml_portability import export_opml, import_selected, preview_opml
 from .daily_digest import export_digest_markdown, generate_digest
 from .newsletter_export import generate_newsletter
+from .reading_summary import generate_reading_summary
 from .store import Store
 
 
@@ -142,6 +143,16 @@ def _parser() -> argparse.ArgumentParser:
     )
     newsletter.add_argument(
         "--output", "-o", help="输出文件；both 格式会生成同名 .html 和 .txt 文件",
+    )
+
+    reading_summary = commands.add_parser(
+        "reading-summary", aliases=["summary"], help="将选中的文章导出为 Markdown 阅读摘要"
+    )
+    reading_summary.add_argument(
+        "article_ids", nargs="*", help="文章 ID，可从 articles 命令查看；按输入顺序导出"
+    )
+    reading_summary.add_argument(
+        "--output", "-o", required=True, help="Markdown 输出文件路径"
     )
 
     epub = commands.add_parser("epub", help="将指定文章按给定顺序导出为离线 EPUB 阅读包")
@@ -840,6 +851,30 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command in {"newsletter", "export-newsletter"}:
         return _newsletter_export(store, args)
+    if args.command in {"reading-summary", "summary"}:
+        if not args.article_ids:
+            print("请先选择至少一篇文章，再导出阅读摘要。", file=sys.stderr)
+            return 1
+        selected = []
+        for article_id in args.article_ids:
+            article = store.get_article(article_id)
+            if article is None:
+                print(f"找不到文章：{article_id}", file=sys.stderr)
+                return 1
+            selected.append(article)
+        try:
+            markdown = generate_reading_summary(selected)
+            target = Path(args.output).expanduser()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(markdown, encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            print(
+                f"无法写入阅读摘要，请检查目标路径和写入权限：{args.output}（{exc}）",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"阅读摘要已导出：{target}（{len(selected)} 篇）")
+        return 0
     if args.command == "queue":
         if args.queue_command == "add":
             try:

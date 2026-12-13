@@ -286,6 +286,26 @@ def run_smoke() -> None:
             if briefing_path.read_text(encoding="utf-8") != briefing:
                 raise RuntimeError("Markdown 简报导出内容不一致")
 
+            selected_articles = articles[:2]
+            reading_summary_path = Path(directory) / "reading-summary.md"
+            run_cli(
+                cli_db_path,
+                "reading-summary",
+                *(article["id"] for article in selected_articles),
+                "--output",
+                str(reading_summary_path),
+            )
+            reading_summary = reading_summary_path.read_text(encoding="utf-8")
+            for selected_article in selected_articles:
+                for value in (
+                    selected_article.get("title", ""),
+                    selected_article.get("feed_title", ""),
+                    selected_article.get("published", ""),
+                    selected_article.get("link", ""),
+                ):
+                    if value and value not in reading_summary:
+                        raise RuntimeError(f"Markdown 阅读摘要缺少文章信息：{value}")
+
             article = articles[0]
             run_cli(db_path, "add", feed_url)
             port = _free_port()
