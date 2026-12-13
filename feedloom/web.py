@@ -16,6 +16,7 @@ from .epub_reading_pack import article_reading_status, export_from_store
 from .reading_highlights.markdown import export_highlights_markdown
 from .reading_stats import build_weekly_stats
 from .newsletter_export import generate_newsletter
+from .reading_calendar import validate_scheduled_date
 from .store import Store
 
 
@@ -105,6 +106,30 @@ a{{color:#146b55}}details summary{{cursor:pointer;color:#146b55}}pre{{white-spac
 <details><summary>查看 Markdown 内容</summary><pre>{rendered_markdown}</pre></details></main></body></html>'''
 
 
+def _reading_calendar_page(selected_date: str) -> str:
+    return _CALENDAR_PAGE.replace("__SELECTED_DATE__", selected_date)
+
+
+_CALENDAR_PAGE = r"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阅读日历 · Feedloom</title><style>
+:root{color-scheme:light;--ink:#19252b;--muted:#66767c;--line:#dce5e5;--paper:#f4f7f5;--green:#146b55;--pale:#e2f1eb}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:#fff;border-bottom:1px solid var(--line);padding:18px max(20px,calc((100vw - 900px)/2));display:flex;align-items:center;justify-content:space-between;gap:16px}h1{font-size:22px;margin:0}header a{color:var(--green)}main{max-width:900px;margin:26px auto;padding:0 20px}.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}.controls{display:flex;align-items:end;gap:10px;flex-wrap:wrap}.controls label{display:grid;gap:4px;color:var(--muted);font-size:13px}.controls input,.controls select{min-width:190px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:10px;color:var(--ink);font:inherit}.controls button,article button{border:0;border-radius:8px;background:var(--green);color:#fff;padding:10px 14px;font:inherit;cursor:pointer}.controls button.secondary,article button{background:var(--pale);color:var(--green)}button:disabled{opacity:.6;cursor:wait}#calendarStatus{min-height:1.5em;color:var(--muted);font-size:14px}.calendar-list{display:grid;gap:10px}article{border:1px solid var(--line);border-radius:9px;padding:14px;display:flex;justify-content:space-between;align-items:center;gap:14px}article h2{font-size:17px;margin:0 0 4px}article p{font-size:13px;color:var(--muted);margin:0}.empty{color:var(--muted);padding:18px;text-align:center}@media(max-width:600px){header{align-items:flex-start;flex-direction:column}main{margin:16px auto;padding:0 12px}.panel{padding:15px}article{align-items:flex-start;flex-direction:column}.controls input,.controls select{min-width:0;width:100%}.controls label{flex:1 1 100%}}
+</style></head><body><header><h1>阅读日历</h1><a href="/">返回 Feedloom 阅读简报</a></header>
+<main><section class="panel"><h2>安排阅读计划</h2><p>选择日期和未读文章即可安排；再次安排同一篇文章会更新日期。</p><form class="controls" id="scheduleForm"><label for="calendarDate">计划日期<input id="calendarDate" type="date" value="__SELECTED_DATE__" required></label><label for="articlePicker">订阅文章<select id="articlePicker" required><option value="">正在加载文章…</option></select></label><button id="scheduleButton" type="submit">安排阅读</button><button id="previousDay" class="secondary" type="button">前一天</button><button id="nextDay" class="secondary" type="button">后一天</button></form><p id="calendarStatus" role="status" aria-live="polite"></p></section>
+<section class="panel"><h2 id="calendarHeading">当天计划</h2><div class="calendar-list" id="calendarArticles"></div></section></main>
+<script>
+const dateInput=document.querySelector('#calendarDate'),articlePicker=document.querySelector('#articlePicker'),calendarList=document.querySelector('#calendarArticles'),calendarHeading=document.querySelector('#calendarHeading'),calendarStatus=document.querySelector('#calendarStatus'),scheduleButton=document.querySelector('#scheduleButton');
+async function api(url,options){const response=await fetch(url,options);const data=await response.json();if(!response.ok)throw new Error(data.error||'请求失败');return data}
+async function loadCalendar(){const selectedDate=dateInput.value;calendarHeading.textContent=selectedDate+' 阅读计划';calendarList.replaceChildren();try{const result=await api('/api/reading-calendar?date='+encodeURIComponent(selectedDate));if(!result.articles.length){const empty=document.createElement('p');empty.className='empty';empty.textContent='这一天还没有安排阅读。';calendarList.append(empty);return}for(const item of result.articles){const row=document.createElement('article'),details=document.createElement('div'),title=document.createElement('h2'),meta=document.createElement('p'),remove=document.createElement('button');title.textContent=item.title||'（无标题）';meta.textContent=[item.feed_title,item.read_at?'已读':'未读'].filter(Boolean).join(' · ');details.append(title,meta);remove.type='button';remove.textContent='取消计划';remove.addEventListener('click',async()=>{remove.disabled=true;try{await api('/api/reading-calendar?article_id='+encodeURIComponent(item.id),{method:'DELETE'});calendarStatus.textContent='已取消阅读计划。';await loadCalendar();await loadArticleOptions()}catch(error){calendarStatus.textContent=error.message;remove.disabled=false}});row.append(details,remove);calendarList.append(row)}}catch(error){calendarStatus.textContent=error.message}}
+async function loadArticleOptions(){const [articleData,calendarData]=await Promise.all([api('/api/articles'),api('/api/reading-calendar')]);const scheduled=new Map(calendarData.articles.map(item=>[item.id,item]));articlePicker.replaceChildren(new Option('选择一篇文章',''));for(const article of articleData.articles){if(article.duplicate_absorbed)continue;if(article.read_at&&!scheduled.has(article.id))continue;const option=new Option([article.title||'（无标题）',article.feed_title].filter(Boolean).join(' · '),article.id);const current=scheduled.get(article.id);if(current)option.textContent+='（已安排 '+current.scheduled_date+'）';articlePicker.add(option)}}
+document.querySelector('#scheduleForm').addEventListener('submit',async event=>{event.preventDefault();if(!dateInput.value||!articlePicker.value)return;scheduleButton.disabled=true;try{await api('/api/reading-calendar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:articlePicker.value,scheduled_date:dateInput.value})});calendarStatus.textContent='阅读计划已保存。';await loadCalendar();await loadArticleOptions()}catch(error){calendarStatus.textContent=error.message}finally{scheduleButton.disabled=false}});
+dateInput.addEventListener('change',loadCalendar);document.querySelector('#previousDay').addEventListener('click',()=>changeDay(-1));document.querySelector('#nextDay').addEventListener('click',()=>changeDay(1));function changeDay(offset){const selected=new Date(dateInput.value+'T12:00:00');selected.setDate(selected.getDate()+offset);dateInput.value=[selected.getFullYear(),String(selected.getMonth()+1).padStart(2,'0'),String(selected.getDate()).padStart(2,'0')].join('-');loadCalendar()}
+Promise.all([loadCalendar(),loadArticleOptions()]).catch(error=>{calendarStatus.textContent=error.message});
+</script></body></html>"""
+
+
 _PAGE = r"""<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -149,7 +174,7 @@ main.mutedArticles-mode{grid-template-columns:minmax(0,1fr)}
 </style>
 </head>
 <body>
-<header><div><h1>Feedloom 阅读简报</h1><p>把订阅源里的新文章整理到一处</p></div><div class="actions"><input id="opmlFile" type="file" accept=".opml,.xml,text/xml,application/xml" hidden><button class="secondary" id="keyboardHelpBtn" type="button" aria-haspopup="dialog">键盘快捷键</button><button class="secondary" id="opmlImportBtn" type="button">导入 OPML</button><label class="opml-export-group">导出范围<select id="opmlExportGroup" aria-label="选择 OPML 导出分组"><option value="">全部订阅</option></select></label><a class="download" id="opmlExportLink" href="/subscriptions.opml" download="feedloom-subscriptions.opml">导出 OPML</a><button class="secondary" id="digestGenerateBtn">生成每日摘要</button><button id="refreshBtn">更新订阅源</button></div></header>
+<header><div><h1>Feedloom 阅读简报</h1><p>把订阅源里的新文章整理到一处</p></div><div class="actions"><input id="opmlFile" type="file" accept=".opml,.xml,text/xml,application/xml" hidden><a class="download" href="/calendar">阅读日历</a><button class="secondary" id="keyboardHelpBtn" type="button" aria-haspopup="dialog">键盘快捷键</button><button class="secondary" id="opmlImportBtn" type="button">导入 OPML</button><label class="opml-export-group">导出范围<select id="opmlExportGroup" aria-label="选择 OPML 导出分组"><option value="">全部订阅</option></select></label><a class="download" id="opmlExportLink" href="/subscriptions.opml" download="feedloom-subscriptions.opml">导出 OPML</a><button class="secondary" id="digestGenerateBtn">生成每日摘要</button><button id="refreshBtn">更新订阅源</button></div></header>
 <dialog class="keyboard-help" id="keyboardHelpDialog" aria-labelledby="keyboardHelpTitle"><div class="keyboard-help-content"><h2 id="keyboardHelpTitle">键盘快捷键</h2><p>打开文章阅读后使用这些按键连续处理文章。输入框或选中文本时不会触发阅读命令。</p><dl class="keyboard-help-list"><dt>J</dt><dd>下一篇文章</dd><dt>K</dt><dd>上一篇文章</dd><dt>M</dt><dd>标记已读并继续</dd><dt>S</dt><dd>收藏或取消收藏当前文章</dd><dt>L</dt><dd>加入或移出稍后阅读队列</dd><dt>?</dt><dd>打开或关闭此提示</dd></dl><div class="keyboard-help-actions"><button class="secondary" id="keyboardHelpClose" type="button">关闭</button></div></div></dialog>
 <main class="digest-mode">
 <aside class="sidebar" hidden><h2>订阅源</h2><div class="feed-list" id="feeds"><div class="feed">正在加载…</div></div></aside>
@@ -973,6 +998,32 @@ def serve(
             if parsed.path == "/":
                 self._send(200, _PAGE.encode("utf-8"), "text/html; charset=utf-8")
                 return
+            if parsed.path == "/calendar":
+                params = parse_qs(parsed.query, keep_blank_values=True)
+                selected_date = (params.get("date") or [date.today().isoformat()])[0]
+                try:
+                    selected_date = validate_scheduled_date(selected_date)
+                except ValueError as exc:
+                    self._send(400, str(exc).encode("utf-8"), "text/plain; charset=utf-8")
+                    return
+                self._send(
+                    200,
+                    _reading_calendar_page(selected_date).encode("utf-8"),
+                    "text/html; charset=utf-8",
+                )
+                return
+            if parsed.path == "/api/reading-calendar":
+                params = parse_qs(parsed.query, keep_blank_values=True)
+                selected_date = (params.get("date") or [None])[0]
+                try:
+                    if selected_date is not None:
+                        selected_date = validate_scheduled_date(selected_date)
+                    articles = store.list_reading_calendar(selected_date)
+                except ValueError as exc:
+                    self._json(400, {"error": str(exc)})
+                    return
+                self._json(200, {"date": selected_date, "articles": articles})
+                return
             if parsed.path == "/api/feeds":
                 self._json(200, {"feeds": store.feeds()})
                 return
@@ -1459,6 +1510,25 @@ def serve(
                 else:
                     self._json(404, {"error": "找不到文章"})
                 return
+            if path == "/api/reading-calendar":
+                payload = self._json_body()
+                if payload is None:
+                    self._json(400, {"error": "请求内容无效"})
+                    return
+                article_id = payload.get("article_id")
+                scheduled_date = payload.get("scheduled_date")
+                if not isinstance(article_id, str) or not article_id.strip():
+                    self._json(400, {"error": "请提供有效的文章 ID"})
+                    return
+                try:
+                    scheduled_date = validate_scheduled_date(scheduled_date)
+                    article = store.schedule_article(article_id.strip(), scheduled_date)
+                except ValueError as exc:
+                    status = 404 if str(exc).startswith("找不到文章:") else 400
+                    self._json(status, {"error": str(exc)})
+                    return
+                self._json(201, {"article": article})
+                return
             if path == "/api/digest/unread":
                 payload = self._json_body()
                 if payload is None:
@@ -1866,6 +1936,13 @@ def serve(
                     self._json(200, {"ok": True})
                 else:
                     self._json(404, {"error": "阅读清单中没有这篇文章"})
+                return
+            if parsed.path == "/api/reading-calendar":
+                article_id = (parse_qs(parsed.query).get("article_id") or [""])[0]
+                if store.unschedule_article(article_id):
+                    self._json(200, {"ok": True})
+                else:
+                    self._json(404, {"error": "没有找到这篇文章的阅读计划"})
                 return
             self._json(404, {"error": "未找到接口"})
 
