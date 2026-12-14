@@ -1,8 +1,15 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+import tempfile
 import unittest
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 from feedloom.selected_reading_digest import render_markdown
+from feedloom.smoke import _free_port, _start_web, _stop_web, _wait_for_web
+from feedloom.store import Store
 
 
 class SelectedReadingDigestTest(unittest.TestCase):
@@ -64,6 +71,105 @@ class SelectedReadingDigestTest(unittest.TestCase):
         self.assertIn("- 来源：未知来源", markdown)
         self.assertIn("- 原文链接：（无）", markdown)
         self.assertNotIn("暂无摘要", markdown)
+
+
+class SelectedReadingDigestApiTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp_directory = tempfile.TemporaryDirectory(prefix="feedloom-selected-digest-")
+        self.addCleanup(self.temp_directory.cleanup)
+        self.database = Path(self.temp_directory.name) / "feedloom.json"
+        store = Store(self.database)
+        feed = store.add_feed("https://example.com/feed.xml", title="选读测试来源")
+        store.save_feed(
+            feed["id"],
+            feed["title"],
+            "https://example.com/",
+            [
+                {
+                    "title": "有摘要文章",
+                    "link": "https://example.com/with-summary",
+                    "summary": "已有的纯文本摘要。",
+                },
+                {
+                    "title": "已读无摘要文章",
+                    "link": "https://example.com/without-summary",
+                },
+            ],
+        )
+        articles = {article["title"]: article for article in store.articles(limit=None)}
+        self.summary_article_id = articles["有摘要文章"]["id"]
+        self.read_article_id = articles["已读无摘要文章"]["id"]
+        self.assertTrue(store.mark_article_read(self.read_article_id))
+        self.article_states_before = {
+            article["id"]: article.get("read_at", "")
+            for article in Store(self.database).articles(limit=None)
+        }
+
+        self.base_url = f"http://127.0.0.1:{_free_port()}"
+        self.web_process = _start_web(self.database, int(self.base_url.rsplit(":", 1)[1]))
+        self.addCleanup(_stop_web, self.web_process)
+        _wait_for_web(self.web_process, self.base_url)
+
+    def _post(self, payload: dict) -> tuple[int, dict]:
+        request = Request(
+            f"{self.base_url}/api/selected-reading-digest",
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=5) as response:
+                return response.status, json.loads(response.read().decode("utf-8"))
+        except HTTPError as error:
+            return error.code, json.loads(error.read().decode("utf-8"))
+
+    def test_uses_custom_title_when_provided(self) -> None:
+        status, result = self._post(
+            {"article_ids": [self.summary_article_id], "title": "本周精选"}
+        )
+
+        self.assertEqual(status, 200)
+        self.assertTrue(result["markdown"].startswith("# 本周精选\n"))
+
+    def test_preserves_selected_order_omits_missing_summary_and_read_state(self) -> None:
+        selected_ids = [self.read_article_id, self.summary_article_id]
+        status, result = self._post({"article_ids": selected_ids})
+
+        self.assertEqual(status, 200)
+        self.assertEqual(result["article_count"], 2)
+        self.assertEqual(result["article_ids"], selected_ids)
+        markdown = result["markdown"]
+        self.assertLess(markdown.index("## 已读无摘要文章"), markdown.index("## 有摘要文章"))
+        self.assertIn("已有的纯文本摘要。", markdown)
+        missing_summary_section = markdown.split("## 已读无摘要文章\n", 1)[1].split(
+            "\n\n## ", 1
+        )[0]
+        self.assertNotIn("暂无摘要", missing_summary_section)
+        self.assertNotIn("已有的纯文本摘要。", missing_summary_section)
+
+        article_states_after = {
+            article["id"]: article.get("read_at", "")
+            for article in Store(self.database).articles(limit=None)
+        }
+        self.assertEqual(article_states_after, self.article_states_before)
+
+    def test_rejects_invalid_selection_parameters(self) -> None:
+        invalid_requests = (
+            ({}, 400),
+            ({"article_ids": []}, 400),
+            ({"article_ids": [self.summary_article_id, self.summary_article_id]}, 400),
+            ({"article_ids": [" "]}, 400),
+            ({"article_ids": [123]}, 400),
+            ({"article_ids": [self.summary_article_id], "title": ""}, 400),
+            ({"article_ids": [self.summary_article_id], "title": " \n "}, 400),
+            ({"article_ids": [self.summary_article_id], "title": 123}, 400),
+            ({"article_ids": ["missing-article-id"]}, 404),
+        )
+        for payload, expected_status in invalid_requests:
+            with self.subTest(payload=payload):
+                status, result = self._post(payload)
+                self.assertEqual(status, expected_status)
+                self.assertIn("error", result)
 
 
 if __name__ == "__main__":

@@ -35,15 +35,22 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、�
 
 ## 安装与快速开始
 
-需要 Python 3.11 或更高版本；项目没有第三方 Python 运行依赖，快速开始可直接从仓库运行 Feedloom，使用仓库自带的 RSS 样例。选读摘要导出也不需要模型密钥或额外服务。其他命令行示例使用 [uv](https://docs.astral.sh/uv/)；尚未安装 uv 时，可先运行 `python3 -m pip install uv`。开发检查直接使用 Python 和 Node.js，无需安装项目依赖。
+冷机器需要 Python 3.11 或更高版本、可访问本机网页的浏览器，以及 Feedloom 源码。请从项目托管页面复制实际仓库地址（或下载并解压源码压缩包）；这里不预设仓库地址。项目没有第三方 Python 运行依赖，快速开始可直接从仓库运行 Feedloom，无需安装项目、`uv`、模型密钥或额外服务。开发检查直接使用 Python 和 Node.js，无需安装项目依赖；本节命令使用 POSIX shell。
 
-在仓库根目录打开两个终端。在第一个终端启动样例 RSS 服务，并保持运行。
+使用 Git 获取源码时，将占位内容替换为项目托管页面提供的克隆地址，然后进入仓库根目录；若使用下载的压缩包，则解压后进入其中的仓库根目录。
+
+```sh
+git clone '<从项目托管页面复制的仓库地址>' feedloom
+cd feedloom
+```
+
+在仓库根目录打开两个终端。终端一启动样例 RSS 服务，并保持运行：
 
 ```sh
 python3 -m http.server --bind 127.0.0.1 --directory examples 8766
 ```
 
-在第二个终端创建临时数据目录，添加样例订阅并启动网页阅读器。
+终端二创建独立的临时数据目录、添加样例订阅并启动网页阅读器：
 
 ```sh
 feedloom_demo_dir=$(mktemp -d)
@@ -54,8 +61,8 @@ python3 -m feedloom web
 
 1. 在浏览器打开 <http://127.0.0.1:8000>，点击顶部的「更新订阅源」。首次刷新会显示「更新完成：处理 1 个订阅源，新增 2 篇文章。」
 2. 切换到「订阅文章」，找到《今天的阅读：让本地软件更简单》并展开「文章详情」。点击「阅读订阅内容」，即可在页面中看到「本文介绍如何用本地优先的方式整理每日信息。」
-3. 点击顶部「邮件简报」，在文章列表勾选要整理的文章，再点「下载阅读摘要 Markdown」。浏览器会下载包含标题、来源、日期和原文链接的清单；如要导出已有订阅摘要，再点「下载选中文章摘要 Markdown」。
-4. 选读 Markdown 文件名为 `feedloom-selected-reading-digest.md`，会保存到浏览器设置的下载目录（若浏览器询问位置，可选演示目录）。内容按勾选顺序列出标题、来源、原文链接及本机已有的订阅摘要；该导出不会调用摘要生成服务，也不会改变阅读状态。
+3. 点击顶部「邮件简报」，在文章列表勾选要整理的文章，再点「下载阅读摘要 Markdown」。浏览器会下载包含标题、来源、日期和原文链接的清单；如要导出已有订阅摘要，先填写选读摘要标题、点击「预览选中文章摘要 Markdown」，确认内容后再点预览下方的「下载 Markdown」。
+4. 选读 Markdown 文件名为 `feedloom-selected-reading-digest.md`，会保存到浏览器设置的下载目录（若浏览器询问位置，可选演示目录）。内容按勾选顺序列出标题、来源、原文链接及本机已有的订阅摘要，不含日期字段；自定义标题会作为 Markdown 一级标题。该导出不会调用摘要生成服务，也不会改变阅读状态。
 5. 如需将另一种阅读摘要写入指定文件路径，在第二个终端按 Ctrl+C 停止网页服务，再从本地文章列表提取两篇样例文章的标识并导出：
 
    ```sh
@@ -341,15 +348,17 @@ uv run python -m feedloom newsletter --from-date 2026-12-01 --to-date 2026-12-07
 
 ### 导出 Markdown 阅读摘要
 
-在顶部「邮件简报」入口按日期、订阅源或阅读状态筛选文章，并勾选要整理的文章。点击「下载阅读摘要 Markdown」可下载标题、来源、发布日期和原文链接的清单；点击「下载选中文章摘要 Markdown」则导出标题、来源、原文链接和本机已保存的订阅摘要，按选取顺序排列。两种导出都不会改变文章的阅读状态；没有选中文章时，下载按钮会保持禁用。
+在顶部「邮件简报」入口按日期、订阅源或阅读状态筛选文章，并勾选要整理的文章。点击「下载阅读摘要 Markdown」可下载标题、来源、发布日期和原文链接的清单；选读摘要则可填写自定义标题，点击「预览选中文章摘要 Markdown」检查生成的内容，再点击预览下方的「下载 Markdown」保存。选读内容包含标题、来源、原文链接和本机已保存的订阅摘要（不含日期），并按选取顺序排列。两种导出都不会改变文章的阅读状态；没有选中文章时，相应操作按钮会保持禁用。
 
-冷启动时可直接按前文「安装与快速开始」的本地 RSS 样例操作：命令行启动样例订阅服务和 Feedloom 网页应用，然后在真实浏览器访问 `http://127.0.0.1:8000`，打开「邮件简报」、勾选文章并点击「下载选中文章摘要 Markdown」。浏览器下载的成品名为 `feedloom-selected-reading-digest.md`，位置由浏览器的下载目录设置决定；这是网页导出功能，没有对应的 `reading-summary` 命令行选项。若要单独验证 Markdown 字段与网页接口，可运行：
+冷启动时可直接按前文「安装与快速开始」的本地 RSS 样例操作：命令行启动样例订阅服务和 Feedloom 网页应用，然后在真实浏览器访问 `http://127.0.0.1:8000`，打开「邮件简报」、勾选文章、填写标题并预览，再点击「下载 Markdown」。浏览器下载的成品名为 `feedloom-selected-reading-digest.md`，位置由浏览器的下载目录设置决定；这是网页导出功能，没有对应的 `reading-summary` 命令行选项。若要单独验证 Markdown 字段与网页接口，可运行：
 
 ```sh
-uv run python -m unittest tests.test_selected_reading_digest tests.test_newsletter_export_smoke -v
+python3 -m unittest tests.test_selected_reading_digest tests.test_newsletter_export_smoke -v
 ```
 
 该检查覆盖 Markdown 渲染和网页 HTTP 接口，不会启动自动化浏览器；以上本地样例步骤用于在实际浏览器中确认按钮、下载和成品文件。
+
+命令行 `reading-summary` 是另一种元数据清单导出：它写入标题、来源、日期和原文链接，不包含网页选读导出的已保存订阅摘要，也不会生成名为 `feedloom-selected-reading-digest.md` 的文件。
 
 命令行可先运行 `python3 -m feedloom articles` 查看文章标识，再按期望顺序传入标识并指定输出路径：
 
@@ -505,16 +514,17 @@ uv run python -m feedloom queue list --topic "科技"
 
 ## 开发与验证
 
-在仓库根目录执行以下命令，可运行与 GitHub Actions 相同的冒烟、功能、语法和 JavaScript 检查：
+在仓库根目录执行以下命令，可运行与 GitHub Actions 相同的冒烟、OPML 往返、功能、语法和 JavaScript 检查：
 
 ```sh
 python3 -m feedloom smoke
+python3 scripts/smoke_opml_roundtrip.py
 python3 -m unittest discover -s tests -v
 python3 -m compileall -q feedloom tests
 node --test tests/test_keyboard_reading.js tests/test_article_highlights_anchors.js
 ```
 
-`smoke` 会启动本地样例 RSS 服务和真实网页应用，验证网页刷新 1 个订阅源并新增 2 篇文章、打开文章并读取订阅正文，以及阅读日历、OPML、阅读清单和 Markdown 导出。该验证使用临时数据文件，不依赖外部 RSS 服务。GitHub Actions 会逐项运行上面的四条命令，任何一步失败都会使检查失败。
+`smoke` 会启动本地样例 RSS 服务和真实网页应用，验证网页刷新 1 个订阅源并新增 2 篇文章、打开文章并读取订阅正文，以及阅读日历、OPML、阅读清单和 Markdown 导出。该验证使用临时数据文件，不依赖外部 RSS 服务。GitHub Actions 会逐项运行上面的五条命令，任何一步失败都会使检查失败。
 
 保存筛选冒烟测试使用本地 RSS 文章验证标签筛选、打开结果和标记已读，并编辑筛选后重启应用确认保存条件仍可使用：
 

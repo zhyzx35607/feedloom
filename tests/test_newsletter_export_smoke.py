@@ -149,6 +149,8 @@ class NewsletterExportSmokeTest(unittest.TestCase):
                 self.assertIn('id="downloadNewsletterHtml"', page)
                 self.assertIn('id="downloadNewsletterText"', page)
                 self.assertIn('id=\'downloadReadingSummaryBtn\'', page)
+                self.assertIn("selectedReadingDigestTitle.id='selectedReadingDigestTitle'", page)
+                self.assertIn("selectedReadingDigestButton.id='previewSelectedReadingDigestBtn'", page)
                 self.assertIn('id=\'downloadSelectedReadingDigestBtn\'', page)
                 self.assertIn("new Blob", page)
 
@@ -206,11 +208,11 @@ class NewsletterExportSmokeTest(unittest.TestCase):
                 selected_digest = _json_request(
                     base_url + "/api/selected-reading-digest",
                     "POST",
-                    {"article_ids": selected_ids},
+                    {"article_ids": selected_ids, "title": "本周选读"},
                 )
                 self.assertEqual(selected_digest["article_count"], 2)
                 self.assertEqual(selected_digest["article_ids"], selected_ids)
-                self.assertTrue(selected_digest["markdown"].startswith("# 选中文章阅读摘要\n"))
+                self.assertTrue(selected_digest["markdown"].startswith("# 本周选读\n"))
                 self.assertLess(
                     selected_digest["markdown"].index("上午简报精选"),
                     selected_digest["markdown"].index("晚间简报精选"),
