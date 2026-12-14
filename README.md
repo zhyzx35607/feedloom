@@ -592,6 +592,14 @@ PLAYWRIGHT_CHROMIUM_EXECUTABLE='/替换为本机 Chromium 可执行文件路径'
 
 脚本会打印本次产物目录，并将其保留在 `${TMPDIR:-/tmp}/feedloom-offline-reading-*`，不会自动删除。成功运行后可检查 `offline-reading.html`、离线整页截图 `offline-reading.png`、应用日志 `web.log`、导出前后的 `states-before.json` / `states-after.json`，以及 `browser-errors.json`、`feed-requests.json` 和 `offline-network-requests.json`；失败时会尽可能保存 `failure.png`。浏览器人工断网检查仍可按前文「使用本地 RSS 样例验证网页离线阅读」操作。
 
+关键词屏蔽也可通过真实浏览器端到端脚本验证。脚本使用系统已有的 Chromium，不会下载浏览器；在仓库根目录运行：
+
+```sh
+bash scripts/smoke_keyword_mute.sh
+```
+
+运行后，截图和日志会保存在 `${TMPDIR:-/tmp}` 下的本次产物目录中，脚本会打印目录路径。
+
 仅验证每日摘要时，运行以下精简端到端测试。它会启动真实网页应用和本地 RSS/Atom 示例源，导入多个订阅并抓取当天文章，验证摘要分组与筛选、队列操作、打开全文及标记已读后的状态保存。
 
 ```sh

@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+from urllib.error import HTTPError
 from urllib.parse import quote
 
 from feedloom.smoke import _free_port, _request, _start_web, _stop_web, _wait_for_web
@@ -155,6 +156,44 @@ class MuteRulesSmokeTest(unittest.TestCase):
                 self.assertEqual(api("/api/muted-articles")["articles"], [])
                 original = next(article for article in all_articles if article["title"] == "甲站限时优惠")
                 self.assertIn("原文", _request(original["link"]).decode("utf-8"))
+
+                api(f"/api/mute-rules/{quote(rule_id, safe='')}/enabled", "PUT", {"enabled": True})
+                hidden_article = next(
+                    article
+                    for article in api("/api/muted-articles")["articles"]
+                    if article["title"] == "甲站周末优惠"
+                )
+                hidden_article_id = quote(hidden_article["id"], safe="")
+                api("/api/digest/read", "POST", {"article_id": hidden_article["id"]})
+                api(f"/api/articles/{hidden_article_id}/favorite", "POST", {})
+
+                api(f"/api/mute-rules/{quote(rule_id, safe='')}", "DELETE")
+                self.assertEqual(api("/api/muted-articles")["articles"], [])
+                deleted_rule_articles = api("/api/articles")["articles"]
+                self.assertEqual(len(deleted_rule_articles), 6)
+                restored_article = next(
+                    article
+                    for article in deleted_rule_articles
+                    if article["id"] == hidden_article["id"]
+                )
+                self.assertTrue(restored_article["read_at"])
+                self.assertTrue(restored_article["is_favorite"])
+                saved_data = json.loads(database.read_text(encoding="utf-8"))
+                self.assertNotIn(
+                    rule_id,
+                    [
+                        exception
+                        for exceptions in saved_data["mute_exceptions"].values()
+                        for exception in exceptions
+                    ],
+                )
+                with self.assertRaises(HTTPError) as missing_rule:
+                    _request(f"{base}/api/mute-rules/{quote(rule_id, safe='')}", "DELETE")
+                self.assertEqual(missing_rule.exception.code, 404)
+                self.assertEqual(
+                    json.loads(missing_rule.exception.read().decode("utf-8"))["error"],
+                    "找不到关键词屏蔽规则",
+                )
         finally:
             if web_process is not None:
                 _stop_web(web_process)

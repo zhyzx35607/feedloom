@@ -576,6 +576,23 @@ class Store:
             self._save()
             return dict(rule)
 
+    def delete_mute_rule(self, rule_id: str) -> bool:
+        """删除标题关键词屏蔽规则，并清理文章上的规则例外。"""
+        with self._synchronized():
+            if rule_id not in self._mute_rules:
+                return False
+            del self._mute_rules[rule_id]
+            for article_id, exceptions in list(self._mute_exceptions.items()):
+                if not isinstance(exceptions, list):
+                    continue
+                remaining = [exception for exception in exceptions if exception != rule_id]
+                if remaining:
+                    self._mute_exceptions[article_id] = remaining
+                else:
+                    self._mute_exceptions.pop(article_id, None)
+            self._save()
+            return True
+
     def set_mute_rule_enabled(self, rule_id: str, enabled: bool) -> dict:
         """启用或停用标题关键词屏蔽规则。"""
         if not isinstance(enabled, bool):
