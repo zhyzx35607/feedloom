@@ -487,8 +487,18 @@ class Store:
     def mute_rules(self) -> list[dict]:
         """列出标题关键词屏蔽规则。"""
         with self._synchronized():
+            hidden_counts = {rule_id: 0 for rule_id in self._mute_rules}
+            for article in self.articles(limit=None, include_muted=True):
+                for rule in article.get("muted_by", []):
+                    if rule["id"] in hidden_counts:
+                        hidden_counts[rule["id"]] += 1
+            rules = []
+            for rule_id, rule in self._mute_rules.items():
+                item = dict(rule)
+                item["hidden_count"] = hidden_counts[rule_id]
+                rules.append(item)
             return sorted(
-                (dict(rule) for rule in self._mute_rules.values()),
+                rules,
                 key=lambda rule: (rule.get("created_at", ""), rule.get("name", "")),
             )
 

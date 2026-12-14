@@ -101,6 +101,10 @@ class MuteRulesSmokeTest(unittest.TestCase):
                 self.assertEqual([article["title"] for article in preview], ["甲站限时优惠"])
                 created = api("/api/mute-rules", "POST", {**candidate, "enabled": True})["rule"]
                 rule_id = created["id"]
+                self.assertEqual(
+                    next(rule for rule in api("/api/mute-rules")["rules"] if rule["id"] == rule_id)["hidden_count"],
+                    1,
+                )
 
                 def titles(path: str = "/api/articles") -> set[str]:
                     return {article["title"] for article in api(path)["articles"]}
@@ -128,6 +132,10 @@ class MuteRulesSmokeTest(unittest.TestCase):
                     {article["title"] for article in hidden}, {"甲站限时优惠", "甲站周末优惠"}
                 )
                 self.assertTrue(all(article["muted_by"][0]["id"] == rule_id for article in hidden))
+                self.assertEqual(
+                    next(rule for rule in api("/api/mute-rules")["rules"] if rule["id"] == rule_id)["hidden_count"],
+                    2,
+                )
 
                 first_article = next(
                     article for article in hidden if article["title"] == "甲站限时优惠"
@@ -137,6 +145,10 @@ class MuteRulesSmokeTest(unittest.TestCase):
                 self.assertEqual(
                     {article["title"] for article in api("/api/muted-articles")["articles"]},
                     {"甲站周末优惠"},
+                )
+                self.assertEqual(
+                    next(rule for rule in api("/api/mute-rules")["rules"] if rule["id"] == rule_id)["hidden_count"],
+                    1,
                 )
                 preview_after_restore = api(
                     "/api/mute-rules/preview", "POST", {**candidate, "id": rule_id}
@@ -151,6 +163,7 @@ class MuteRulesSmokeTest(unittest.TestCase):
                 web_process = start_web()
                 rules = api("/api/mute-rules")["rules"]
                 self.assertFalse(next(rule for rule in rules if rule["id"] == rule_id)["enabled"])
+                self.assertEqual(next(rule for rule in rules if rule["id"] == rule_id)["hidden_count"], 0)
                 all_articles = api("/api/articles")["articles"]
                 self.assertEqual(len(all_articles), 6)
                 self.assertEqual(api("/api/muted-articles")["articles"], [])
