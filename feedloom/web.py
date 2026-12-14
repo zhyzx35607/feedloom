@@ -114,6 +114,50 @@ def _reading_calendar_page(selected_date: str) -> str:
     return _CALENDAR_PAGE.replace("__SELECTED_DATE__", selected_date)
 
 
+def _reading_queue_page(
+    items: list[dict], topic: str | None = None, unread_only: bool = False
+) -> str:
+    """生成可独立打开的稍后阅读清单页面。"""
+    selected_topic = topic or ""
+    cards = []
+    for item in items:
+        article_id = escape(str(item.get("id") or ""), quote=True)
+        title = escape(str(item.get("title") or "（无标题）"))
+        source = escape(str(item.get("feed_title") or "未知来源"))
+        item_topic = escape(str(item.get("topic") or "未分类"))
+        status = "已读" if item.get("read_at") else "未读"
+        link = str(item.get("link") or "")
+        parsed_link = urlparse(link)
+        original = ""
+        if parsed_link.scheme.lower() in {"http", "https"} and parsed_link.netloc:
+            href = escape(link, quote=True)
+            original = (
+                f'<a class="original" href="{href}" target="_blank" '
+                'rel="noopener noreferrer">阅读原文</a>'
+            )
+        cards.append(
+            f'<article class="queue-item"><div><h2>{title}</h2>'
+            f'<p class="meta">来源：{source} · 主题：{item_topic} · {status}</p>'
+            f'<p class="links">{original or "原文链接不可用"}</p></div>'
+            f'<button type="button" class="remove" data-article-id="{article_id}">'
+            "移出稍后阅读</button></article>"
+        )
+    article_html = "".join(cards) or '<p class="empty">当前没有符合条件的文章。</p>'
+    topic_value = escape(selected_topic, quote=True)
+    unread_checked = " checked" if unread_only else ""
+    return f'''<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>稍后阅读清单 · Feedloom</title><style>
+:root{{--ink:#19252b;--muted:#66767c;--line:#dce5e5;--paper:#f4f7f5;--green:#146b55;--pale:#e2f1eb}}
+*{{box-sizing:border-box}}body{{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}}
+header{{background:#fff;border-bottom:1px solid var(--line);padding:18px max(20px,calc((100vw - 900px)/2));display:flex;align-items:center;justify-content:space-between;gap:16px}}h1{{font-size:22px;margin:0}}header a,a{{color:var(--green)}}main{{max-width:900px;margin:26px auto;padding:0 20px}}.panel{{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}}.filters{{display:flex;align-items:end;gap:10px;flex-wrap:wrap}}.filters label{{display:grid;gap:4px;color:var(--muted);font-size:13px}}.filters input{{min-width:190px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:10px;color:var(--ink);font:inherit}}.filters button,.remove{{border:0;border-radius:8px;background:var(--green);color:#fff;padding:10px 14px;font:inherit;cursor:pointer}}.filters label.checkbox{{display:flex;align-items:center;gap:6px;padding:10px 0}}.filters input[type=checkbox]{{min-width:0}}button:disabled{{opacity:.6;cursor:wait}}.queue-list{{display:grid;gap:10px}}.queue-item{{border:1px solid var(--line);border-radius:9px;padding:14px;display:flex;justify-content:space-between;align-items:center;gap:14px}}.queue-item h2{{font-size:17px;margin:0 0 4px;overflow-wrap:anywhere}}.meta,.links{{font-size:13px;color:var(--muted);margin:0 0 6px;overflow-wrap:anywhere}}.links{{margin:0}}.remove{{background:var(--pale);color:var(--green);white-space:nowrap}}.empty{{color:var(--muted);padding:18px;text-align:center}}@media(max-width:600px){{header{{align-items:flex-start;flex-direction:column}}main{{margin:16px auto;padding:0 12px}}.panel{{padding:15px}}.queue-item{{align-items:flex-start;flex-direction:column}}.filters input{{min-width:0;width:100%}}.filters label:first-child{{flex:1 1 100%}}}}
+</style></head><body><header><h1>稍后阅读清单</h1><a href="/">返回 Feedloom 阅读简报</a></header>
+<main><section class="panel"><h2>筛选清单</h2><form class="filters" method="get" action="/queue"><label for="topic">主题<input id="topic" name="topic" value="{topic_value}" placeholder="全部主题"></label><label class="checkbox"><input type="checkbox" name="unread" value="1"{unread_checked}>仅看未读</label><button type="submit">应用筛选</button></form></section>
+<section class="panel"><h2>共 {len(items)} 篇</h2><div class="queue-list">{article_html}</div></section></main>
+<script>for(const button of document.querySelectorAll('.remove'))button.addEventListener('click',async()=>{{button.disabled=true;try{{const response=await fetch('/api/queue?article_id='+encodeURIComponent(button.dataset.articleId),{{method:'DELETE'}});if(!response.ok)throw new Error('移出失败');location.reload()}}catch(error){{button.disabled=false;alert(error.message)}}}});</script>
+</body></html>'''
+
+
 _CALENDAR_PAGE = r"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>阅读日历 · Feedloom</title><style>
@@ -1055,6 +1099,24 @@ def serve(
                 self._send(
                     200,
                     _reading_calendar_page(selected_date).encode("utf-8"),
+                    "text/html; charset=utf-8",
+                )
+                return
+            if parsed.path in {"/queue", "/reading-queue"}:
+                params = parse_qs(parsed.query, keep_blank_values=True)
+                topic = (params.get("topic") or [None])[0]
+                unread_only = (params.get("unread") or [""])[0].casefold() in {
+                    "1",
+                    "true",
+                    "yes",
+                }
+                self._send(
+                    200,
+                    _reading_queue_page(
+                        store.list_queue(topic=topic or None, unread_only=unread_only),
+                        topic=topic or None,
+                        unread_only=unread_only,
+                    ).encode("utf-8"),
                     "text/html; charset=utf-8",
                 )
                 return
