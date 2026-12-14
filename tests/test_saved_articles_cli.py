@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from feedloom.cli import main
+from feedloom.store import Store
+
+
+class SavedArticlesCliTest(unittest.TestCase):
+    def test_favorite_add_remove_and_list(self) -> None:
+        with TemporaryDirectory() as directory:
+            database = Path(directory) / "feedloom.json"
+            store = Store(database)
+            feed = store.add_feed("https://example.com/feed.xml", "示例订阅")
+            store.save_feed(
+                feed["id"],
+                "示例订阅",
+                "https://example.com/",
+                [
+                    {
+                        "title": "本地收藏文章",
+                        "summary": "收藏命令的测试文章。",
+                        "link": "https://example.com/favorite",
+                    }
+                ],
+            )
+            article_id = store.articles(limit=None)[0]["id"]
+
+            output = StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(
+                    main(["--db", str(database), "favorite", "add", article_id]), 0
+                )
+            self.assertIn("已收藏文章", output.getvalue())
+            self.assertEqual(
+                [
+                    article["id"]
+                    for article in Store(database).articles(
+                        favorites_only=True, limit=None
+                    )
+                ],
+                [article_id],
+            )
+
+            output = StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(main(["--db", str(database), "favorite", "list"]), 0)
+            self.assertIn("本地收藏文章", output.getvalue())
+            self.assertIn("示例订阅", output.getvalue())
+            self.assertIn("https://example.com/favorite", output.getvalue())
+
+            output = StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(
+                    main(["--db", str(database), "favorite", "remove", article_id]), 0
+                )
+            self.assertIn("已取消收藏文章", output.getvalue())
+            self.assertEqual(
+                Store(database).articles(favorites_only=True, limit=None), []
+            )
+
+    def test_favorite_help_is_complete_and_in_chinese(self) -> None:
+        output = StringIO()
+        with redirect_stdout(output), self.assertRaises(SystemExit) as raised:
+            main(["--help"])
+        self.assertEqual(raised.exception.code, 0)
+        self.assertIn("favorite", output.getvalue())
+        self.assertIn("管理收藏文章", output.getvalue())
+
+        output = StringIO()
+        with redirect_stdout(output), self.assertRaises(SystemExit) as raised:
+            main(["favorite", "--help"])
+        self.assertEqual(raised.exception.code, 0)
+        help_text = output.getvalue()
+        self.assertIn("用法：", help_text)
+        self.assertIn("add", help_text)
+        self.assertIn("remove", help_text)
+        self.assertIn("list", help_text)
+        self.assertIn("收藏一篇文章", help_text)
+        self.assertIn("取消收藏一篇文章", help_text)
+        self.assertIn("查看已收藏文章", help_text)
+
+        for command, description in (
+            ("add", "收藏一篇文章"),
+            ("remove", "取消收藏一篇文章"),
+            ("list", "查看已收藏文章"),
+        ):
+            output = StringIO()
+            with redirect_stdout(output), self.assertRaises(SystemExit) as raised:
+                main(["favorite", command, "--help"])
+            self.assertEqual(raised.exception.code, 0)
+            self.assertIn("用法：", output.getvalue())
+            self.assertIn(description, output.getvalue())
+            if command != "list":
+                self.assertIn("文章 ID", output.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -209,6 +209,22 @@ def _parser() -> argparse.ArgumentParser:
         "--output", "-o", help="写入指定文件；省略时输出到终端"
     )
 
+    favorite = commands.add_parser("favorite", help="管理收藏文章")
+    favorite_commands = favorite.add_subparsers(
+        dest="favorite_command", required=True
+    )
+    favorite_add = favorite_commands.add_parser(
+        "add", help="收藏一篇文章", description="收藏一篇文章。"
+    )
+    favorite_add.add_argument("article_id", help="文章 ID，可从 articles 命令查看")
+    favorite_remove = favorite_commands.add_parser(
+        "remove", help="取消收藏一篇文章", description="取消收藏一篇文章。"
+    )
+    favorite_remove.add_argument("article_id", help="文章 ID，可从 favorite list 查看")
+    favorite_commands.add_parser(
+        "list", help="查看已收藏文章", description="查看已收藏文章。"
+    )
+
     keyword = commands.add_parser("keyword", help="管理关键词关注规则")
     keyword_commands = keyword.add_subparsers(dest="keyword_command", required=True)
     keyword_add = keyword_commands.add_parser(
@@ -1018,6 +1034,33 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 sys.stdout.write(markdown)
             return 0
+    if args.command == "favorite":
+        if args.favorite_command in {"add", "remove"}:
+            is_favorite = args.favorite_command == "add"
+            try:
+                store.set_article_favorite(args.article_id, is_favorite)
+            except ValueError as exc:
+                action = "收藏" if is_favorite else "取消收藏"
+                print(f"无法{action}文章：{exc}", file=sys.stderr)
+                return 1
+            if is_favorite:
+                print(f"已收藏文章：{args.article_id}。")
+            else:
+                print(f"已取消收藏文章：{args.article_id}。")
+            return 0
+
+        articles = store.articles(favorites_only=True, limit=None)
+        if not articles:
+            print("收藏列表为空。使用 `feedloom favorite add <文章 ID>` 收藏文章。")
+            return 0
+        for index, article in enumerate(articles, start=1):
+            title = article.get("title") or "（无标题）"
+            source = article.get("feed_title") or article.get("feed_id") or "未知来源"
+            print(f"{index}. [{article.get('id', '')}] {title}")
+            print(f"  来源：{source}")
+            if article.get("link"):
+                print(f"  {article['link']}")
+        return 0
     if args.command == "brief":
         markdown = generate_briefing(store)
         if args.output:
