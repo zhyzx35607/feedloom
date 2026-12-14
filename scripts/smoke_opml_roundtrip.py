@@ -29,7 +29,7 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from feedloom.opml_portability import parse_opml  # noqa: E402
+from feedloom.opml_portability import inspect_opml, parse_opml  # noqa: E402
 
 
 def require(condition: bool, message: str) -> None:
@@ -302,7 +302,10 @@ def main() -> int:
     try:
         rss_base = f"http://127.0.0.1:{rss_server.server_port}"
         source_xml = grouped_opml(rss_base)
-        source_records = parse_opml(source_xml)
+        source_report = inspect_opml(source_xml)
+        require(source_report["duplicates"] == 1, "grouped OPML fixture did not report its duplicate")
+        require(source_report["invalid"] == 1, "grouped OPML fixture did not report its invalid entry")
+        source_records = source_report["feeds"]
         expected_categories = {
             record["url"]: record["category"] for record in source_records
         }

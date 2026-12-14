@@ -833,8 +833,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         skipped_count = duplicate_count + result["skipped"]
         print(
-            f"OPML 导入完成：成功新增 {result['added']} 个，跳过重复 "
-            f"{skipped_count} 个，无效 {invalid_count} 个。"
+            f"OPML 导入完成：已导入 {result['added']} 个订阅源（成功新增 "
+            f"{result['added']} 个，跳过重复 {skipped_count} 个，无效 {invalid_count} 个）。"
         )
         return 0
     if args.command == "export-opml" or (
