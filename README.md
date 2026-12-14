@@ -400,7 +400,7 @@ uv run python -m feedloom remove https://feeds.bbci.co.uk/news/world/rss.xml
 
 ## 导入与导出 OPML
 
-网页启动后，点击顶部「导入 OPML」并选择 `.opml` 或 `.xml` 文件，也可以将文件拖入页面。预览会显示订阅标题、地址、分类路径和状态，并统计可新增与重复项目；文件内重复地址只保留首次出现项，已存在的订阅默认不勾选且不会覆盖已有信息，新订阅默认勾选。确认所选项目后，完成提示会显示成功新增和跳过的重复订阅数量，Feedloom 会自动更新新导入的订阅。若文件中有无效地址，界面会报告无效项目数并拒绝整批导入，任何有效项目也不会写入；修正 OPML 中的无效地址后重新选择文件并导入即可。OPML 的嵌套目录会保存为完整分类路径，例如「新闻 / 国际」。
+网页启动后，点击顶部「导入 OPML」并选择 `.opml` 或 `.xml` 文件，也可以将文件拖入页面。预览会显示订阅标题、地址、分类路径和状态，并统计可新增、重复（包括文件内重复和已存在订阅）及无效项目；文件内重复地址只保留首次出现项，已存在的订阅默认不勾选且不会覆盖已有信息，新订阅默认勾选。若文件中有无效地址，预览会显示无效项目数；无效项目会跳过，其余有效项目仍可选择并导入。确认导入后，完成提示会显示成功新增、跳过重复和无效项目的数量，Feedloom 会自动更新新导入的订阅。OPML 的嵌套目录会保存为完整分类路径，例如「新闻 / 国际」。
 
 导出时，在顶部「导出范围」中选择「全部订阅」或一个分类，再点击「导出 OPML」。选择上级分类会同时导出其下级分类，分类层级会保留在文件中。
 
@@ -421,7 +421,7 @@ python3 -m feedloom --db "$opml_db" opml export --output "$opml_demo_dir/全部.
 运行以下端到端冒烟脚本，可进一步验证网页导入、重启后的订阅持久化、网页与命令行导出，以及将命令行导出的 OPML 导入到新的临时数据库：
 
 ```sh
-uv run python scripts/smoke_opml_roundtrip.py
+python scripts/smoke_opml_transfer.py
 ```
 
 脚本使用本地 RSS 服务和临时数据库，不依赖外部订阅源，也不会更改默认数据文件。
@@ -537,17 +537,18 @@ uv run python -m feedloom queue list --topic "科技"
 
 ## 开发与验证
 
-在仓库根目录执行以下命令，可运行与 GitHub Actions 相同的冒烟、OPML 往返、功能、语法和 JavaScript 检查：
+在仓库根目录执行以下命令，可运行与 GitHub Actions 相同的端到端冒烟、稍后阅读、OPML 往返、功能、语法和 JavaScript 检查：
 
 ```sh
 python3 -m feedloom smoke
-python3 scripts/smoke_opml_roundtrip.py
+python3 scripts/smoke_reading_queue.py
+python3 scripts/smoke_opml_transfer.py
 python3 -m unittest discover -s tests -v
 python3 -m compileall -q feedloom tests
 node --test tests/test_keyboard_reading.js tests/test_article_highlights_anchors.js
 ```
 
-`smoke` 会启动本地样例 RSS 服务和真实网页应用，验证网页刷新 1 个订阅源并新增 2 篇文章、打开文章并读取订阅正文，以及阅读日历、OPML、阅读清单和 Markdown 导出。该验证使用临时数据文件，不依赖外部 RSS 服务。GitHub Actions 会逐项运行上面的五条命令，任何一步失败都会使检查失败。
+`smoke` 会启动本地样例 RSS 服务和真实网页应用，验证网页刷新 1 个订阅源并新增 2 篇文章、打开文章并读取订阅正文，以及阅读日历、OPML、阅读清单和 Markdown 导出。该验证使用临时数据文件，不依赖外部 RSS 服务。GitHub Actions 会逐项运行上面的六条命令，任何一步失败都会使检查失败。
 
 保存筛选冒烟测试使用本地 RSS 文章验证标签筛选、打开结果和标记已读，并编辑筛选后重启应用确认保存条件仍可使用：
 

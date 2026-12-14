@@ -44,31 +44,42 @@ class OpmlIoTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "无效订阅项目"):
             parse_opml(document)
 
-    def test_inspects_repeated_and_invalid_entries(self) -> None:
+    def test_inspects_mixed_entries_and_keeps_first_valid_feed(self) -> None:
         document = '''<opml version="2.0"><body>
           <outline text="News">
             <outline type="rss" text="First title" xmlUrl="https://example.com/feed.xml" />
             <outline type="rss" text="Duplicate title" xmlUrl="https://example.com/feed.xml" />
             <outline type="rss" text="Invalid URL" xmlUrl="file:///tmp/feed.xml" />
-            <outline type="rss" text="Missing URL" />
           </outline>
         </body></opml>'''
 
         report = inspect_opml(document)
 
-        self.assertEqual(report["duplicates"], 1)
-        self.assertEqual(report["invalid"], 2)
         self.assertEqual(
-            report["feeds"],
-            [
-                {
-                    "url": "https://example.com/feed.xml",
-                    "title": "First title",
-                    "category": "News",
-                    "site_url": "",
-                    "type": "rss",
-                }
-            ],
+            report,
+            {
+                "feeds": [
+                    {
+                        "url": "https://example.com/feed.xml",
+                        "title": "First title",
+                        "category": "News",
+                        "site_url": "",
+                        "type": "rss",
+                    }
+                ],
+                "duplicates": 1,
+                "invalid": 1,
+            },
+        )
+
+    def test_inspects_feed_without_url_as_invalid(self) -> None:
+        document = '''<opml version="2.0"><body>
+          <outline type="rss" text="Missing URL" />
+        </body></opml>'''
+
+        self.assertEqual(
+            inspect_opml(document),
+            {"feeds": [], "duplicates": 0, "invalid": 1},
         )
 
     def test_import_skips_existing_and_repeated_subscriptions(self) -> None:
