@@ -177,6 +177,7 @@ class SourceHealthSmokeTest(unittest.TestCase):
 
                 page = _request(base_url).decode("utf-8")
                 self.assertIn("仅显示异常订阅", page)
+                self.assertIn("最近成功获取", page)
                 initial_health = _json_request(base_url, "/api/feed-health")
                 self.assertEqual(
                     {feed["status"] for feed in initial_health["feeds"]}, {"pending"}
@@ -197,6 +198,22 @@ class SourceHealthSmokeTest(unittest.TestCase):
                 self.assertEqual(current[redirect_feed["id"]]["url"], old_url)
                 self.assertEqual(current[redirect_feed["id"]]["redirect_candidate_url"], new_url)
                 self.assertEqual(current[redirect_feed["id"]]["status"], "success")
+                listed_feeds = {
+                    item["id"]: item for item in _json_request(base_url, "/api/feeds")["feeds"]
+                }
+                self.assertEqual(
+                    listed_feeds[normal_feed["id"]]["last_success_article_count"], 2
+                )
+                self.assertEqual(listed_feeds[normal_feed["id"]]["article_count"], 2)
+                self.assertEqual(listed_feeds[broken_feed["id"]]["status"], "failure")
+                self.assertEqual(
+                    listed_feeds[broken_feed["id"]]["last_success_article_count"], 0
+                )
+                cli_list = StringIO()
+                with redirect_stdout(cli_list):
+                    self.assertEqual(main(["--db", str(database), "list"]), 0)
+                self.assertIn("最近成功获取：2 篇；累计文章：2 篇", cli_list.getvalue())
+                self.assertIn("状态：失败", cli_list.getvalue())
 
                 anomaly_feeds = _json_request(
                     base_url, "/api/feed-health?anomalies=1"
@@ -228,6 +245,7 @@ class SourceHealthSmokeTest(unittest.TestCase):
                     )
                     self.assertEqual(failed["feed"]["last_success_at"], normal_success_at)
                     self.assertEqual(failed["feed"]["article_count"], 2)
+                    self.assertEqual(failed["feed"]["last_success_article_count"], 2)
                 self.assertIn(
                     normal_url,
                     {
@@ -347,6 +365,7 @@ class SourceHealthSmokeTest(unittest.TestCase):
                 )
                 self.assertEqual(succeeded_health["status"], "success")
                 self.assertEqual(succeeded_health["article_count"], 2)
+                self.assertEqual(succeeded_health["last_success_article_count"], 2)
                 self.assertTrue(succeeded_health["last_fetched_at"])
                 self.assertEqual(succeeded_health["consecutive_failures"], 0)
                 rule = reopened.create_tag_rule({"feed_id": new_url, "tag": "重定向源"})

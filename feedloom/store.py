@@ -97,6 +97,11 @@ class Store:
             or not isinstance(self._article_summary_generations, dict)
         ):
             raise ValueError(f"本地数据文件格式无效: {self.path}")
+        article_counts: dict[str, int] = {}
+        for article in self._articles.values():
+            if isinstance(article, dict):
+                feed_id = str(article.get("feed_id", ""))
+                article_counts[feed_id] = article_counts.get(feed_id, 0) + 1
         for article_id, queue_item in self._reading_queue.items():
             article = self._articles.get(article_id)
             if (
@@ -112,6 +117,17 @@ class Store:
                 feed.setdefault("category", "")
                 feed.setdefault("site_url", "")
                 feed.setdefault("type", "rss")
+                if not feed.get("last_fetched_at"):
+                    feed["last_fetched_at"] = feed.get("updated_at", "")
+                if not feed.get("last_success_at"):
+                    feed["last_success_at"] = feed.get("updated_at", "")
+                feed.setdefault("last_attempt_status", "")
+                feed.setdefault("last_error", "")
+                feed.setdefault("consecutive_failures", 0)
+                feed.setdefault(
+                    "last_success_article_count",
+                    article_counts.get(str(feed.get("id", "")), 0),
+                )
         for article in self._articles.values():
             if isinstance(article, dict):
                 article.setdefault("author", "")
@@ -199,6 +215,12 @@ class Store:
                     "type": (feed_type or "rss").strip().casefold() or "rss",
                     "added_at": _now(),
                     "updated_at": "",
+                    "last_fetched_at": "",
+                    "last_success_at": "",
+                    "last_success_article_count": 0,
+                    "last_attempt_status": "",
+                    "last_error": "",
+                    "consecutive_failures": 0,
                 }
                 self._feeds[identifier] = feed
             elif title and title.strip():
@@ -1175,6 +1197,7 @@ class Store:
             feed["updated_at"] = fetched_at
             feed["last_fetched_at"] = fetched_at
             feed["last_success_at"] = fetched_at
+            feed["last_success_article_count"] = len(articles)
             feed["last_attempt_status"] = "success"
             feed["last_error"] = ""
             feed["consecutive_failures"] = 0
@@ -1268,6 +1291,7 @@ class Store:
                 "new_article_ids": new_article_ids,
                 "new_keyword_watch_ids": new_keyword_watch_ids,
                 "articles": len(articles),
+                "last_success_article_count": len(articles),
                 "fetched_at": fetched_at,
             }
 
