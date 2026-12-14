@@ -18,6 +18,7 @@ from .offline_reading import export_from_store as export_reading_html_from_store
 from .reading_highlights.markdown import export_highlights_markdown
 from .reading_stats import build_weekly_stats
 from .reading_summary import generate_reading_summary
+from .selected_reading_digest import render_markdown as render_selected_reading_digest
 from .newsletter_export import generate_newsletter
 from .reading_calendar import validate_scheduled_date
 from .store import Store
@@ -238,6 +239,9 @@ const selectedHighlightIds=new Set();
 let exportingHighlights=false;
 let newsletterResult=null;
 let exportingReadingSummary=false;
+let exportingSelectedReadingDigest=false;
+let selectedReadingDigestResult=null;
+let selectedReadingDigestRequest=0;
 let editingBriefingId='';
 async function api(url,options){const response=await fetch(url,options);const data=response.status===204?{}:await response.json();if(!response.ok){const error=new Error(data.error||'请求失败');Object.assign(error,data);throw error}return data}
 function say(text){noticeNode.textContent=text}
@@ -324,7 +328,7 @@ digestGroups.addEventListener('click',async event=>{
 });
 function updateTopicSelection(){const count=selectedTopicArticles.size;document.querySelector('#selectionCount').textContent=`已选 ${count} 篇文章`;for(const id of ['saveTopicBtn','saveTopicInViewBtn']){const button=document.querySelector('#'+id);button.disabled=!count;button.textContent=editingBriefingId?'保存专题修改':'创建专题简报'}for(const checkbox of document.querySelectorAll('.topic-select input'))checkbox.checked=selectedTopicArticles.has(checkbox.value)}
 function makeBriefSelector(article){const label=document.createElement('label');label.className='brief-select topic-select';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.value=article.id;checkbox.checked=selectedTopicArticles.has(article.id);const text=document.createElement('span');text.textContent='加入专题简报';label.append(checkbox,text);return label}
-function updateNewsletterSelection(){const count=selectedNewsletterArticles.size;document.querySelector('#newsletterSelectionCount').textContent=`已选 ${count} 篇文章`;document.querySelector('#generateNewsletterBtn').disabled=!count;document.querySelector('#downloadReadingSummaryBtn').disabled=!count||exportingReadingSummary;for(const checkbox of document.querySelectorAll('.newsletter-select input'))checkbox.checked=selectedNewsletterArticles.has(checkbox.value)}
+function updateNewsletterSelection(){const count=selectedNewsletterArticles.size;document.querySelector('#newsletterSelectionCount').textContent=`已选 ${count} 篇文章`;document.querySelector('#generateNewsletterBtn').disabled=!count;document.querySelector('#downloadReadingSummaryBtn').disabled=!count||exportingReadingSummary;document.querySelector('#previewSelectedReadingDigestBtn').disabled=!count||exportingSelectedReadingDigest;for(const checkbox of document.querySelectorAll('.newsletter-select input'))checkbox.checked=selectedNewsletterArticles.has(checkbox.value)}
 function resetNewsletterPreview(){newsletterResult=null;document.querySelector('#newsletterPreview').hidden=true;document.querySelector('#newsletterStatus').textContent=''}
 async function generateNewsletter(){
  const button=document.querySelector('#generateNewsletterBtn');button.disabled=true;
@@ -346,8 +350,8 @@ function downloadNewsletter(format){
 }
 document.querySelector('#generateNewsletterBtn').onclick=generateNewsletter;
 document.querySelector('#newsletterTitle').addEventListener('input',resetNewsletterPreview);document.querySelector('#newsletterSort').addEventListener('change',resetNewsletterPreview);
-document.querySelector('#selectNewsletterResults').onclick=()=>{for(const article of window.currentArticles||[])selectedNewsletterArticles.add(article.id);resetNewsletterPreview();updateNewsletterSelection()};
-document.querySelector('#clearNewsletterSelection').onclick=()=>{selectedNewsletterArticles.clear();resetNewsletterPreview();updateNewsletterSelection()};
+document.querySelector('#selectNewsletterResults').onclick=()=>{for(const article of window.currentArticles||[])selectedNewsletterArticles.add(article.id);resetNewsletterPreview();resetSelectedReadingDigestPreview();updateNewsletterSelection()};
+document.querySelector('#clearNewsletterSelection').onclick=()=>{selectedNewsletterArticles.clear();resetNewsletterPreview();resetSelectedReadingDigestPreview();updateNewsletterSelection()};
 for(const [id,format] of [['copyNewsletterHtml','html'],['copyNewsletterText','text']])document.querySelector('#'+id).onclick=()=>copyNewsletter(format);
 for(const [id,format] of [['downloadNewsletterHtml','html'],['downloadNewsletterText','text']])document.querySelector('#'+id).onclick=()=>downloadNewsletter(format);
 const readingSummaryButton=document.createElement('button');readingSummaryButton.type='button';readingSummaryButton.className='secondary';readingSummaryButton.id='downloadReadingSummaryBtn';readingSummaryButton.textContent='下载阅读摘要 Markdown';readingSummaryButton.disabled=true;document.querySelector('.newsletter-panel .newsletter-tools').append(readingSummaryButton);
@@ -362,6 +366,26 @@ async function downloadReadingSummary(){
  finally{exportingReadingSummary=false;updateNewsletterSelection()}
 }
 readingSummaryButton.onclick=downloadReadingSummary;
+const selectedReadingDigestTools=document.createElement('div');selectedReadingDigestTools.className='newsletter-tools';
+const selectedReadingDigestTitle=document.createElement('input');selectedReadingDigestTitle.type='text';selectedReadingDigestTitle.id='selectedReadingDigestTitle';selectedReadingDigestTitle.value='选中文章阅读摘要';selectedReadingDigestTitle.setAttribute('aria-label','选读摘要标题');selectedReadingDigestTitle.placeholder='选读摘要标题';selectedReadingDigestTools.append(selectedReadingDigestTitle);
+const selectedReadingDigestButton=document.createElement('button');selectedReadingDigestButton.type='button';selectedReadingDigestButton.className='secondary';selectedReadingDigestButton.id='previewSelectedReadingDigestBtn';selectedReadingDigestButton.textContent='预览选中文章摘要 Markdown';selectedReadingDigestButton.disabled=true;selectedReadingDigestTools.append(selectedReadingDigestButton);document.querySelector('#newsletterPanel').insertBefore(selectedReadingDigestTools,document.querySelector('#newsletterPreview'));
+const selectedReadingDigestStatus=document.createElement('p');selectedReadingDigestStatus.className='notice';selectedReadingDigestStatus.id='selectedReadingDigestStatus';selectedReadingDigestStatus.setAttribute('aria-live','polite');document.querySelector('#newsletterPanel').insertBefore(selectedReadingDigestStatus,document.querySelector('#newsletterPreview'));
+const selectedReadingDigestPreview=document.createElement('section');selectedReadingDigestPreview.className='newsletter-preview';selectedReadingDigestPreview.id='selectedReadingDigestPreview';selectedReadingDigestPreview.hidden=true;
+const selectedReadingDigestPreviewHeading=document.createElement('h3');selectedReadingDigestPreviewHeading.textContent='选读摘要 Markdown 预览';
+const selectedReadingDigestMarkdown=document.createElement('pre');selectedReadingDigestMarkdown.id='selectedReadingDigestMarkdown';
+const selectedReadingDigestDownloadButton=document.createElement('button');selectedReadingDigestDownloadButton.type='button';selectedReadingDigestDownloadButton.className='secondary';selectedReadingDigestDownloadButton.id='downloadSelectedReadingDigestBtn';selectedReadingDigestDownloadButton.textContent='下载 Markdown';selectedReadingDigestDownloadButton.disabled=true;
+selectedReadingDigestPreview.append(selectedReadingDigestPreviewHeading,selectedReadingDigestMarkdown,selectedReadingDigestDownloadButton);document.querySelector('#newsletterPanel').insertBefore(selectedReadingDigestPreview,document.querySelector('#newsletterPreview'));
+function resetSelectedReadingDigestPreview(){selectedReadingDigestRequest++;selectedReadingDigestResult=null;selectedReadingDigestMarkdown.textContent='';selectedReadingDigestPreview.hidden=true;selectedReadingDigestDownloadButton.disabled=true;selectedReadingDigestStatus.textContent=''}
+async function previewSelectedReadingDigest(){
+ if(!selectedNewsletterArticles.size)return;const title=selectedReadingDigestTitle.value.trim();if(!title){selectedReadingDigestStatus.textContent='请填写选读摘要标题。';return}const request=++selectedReadingDigestRequest;exportingSelectedReadingDigest=true;updateNewsletterSelection();selectedReadingDigestStatus.textContent='正在生成选中文章摘要预览…';
+ try{
+  const data=await api('/api/selected-reading-digest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,article_ids:[...selectedNewsletterArticles]})});
+  if(request!==selectedReadingDigestRequest)return;selectedReadingDigestResult=data;selectedReadingDigestMarkdown.textContent=data.markdown;selectedReadingDigestPreview.hidden=false;selectedReadingDigestDownloadButton.disabled=false;selectedReadingDigestStatus.textContent=`已生成 ${data.article_count} 篇文章的选读摘要，请检查预览后下载。`;
+ }catch(error){if(request===selectedReadingDigestRequest)selectedReadingDigestStatus.textContent='生成预览失败：'+error.message}
+ finally{exportingSelectedReadingDigest=false;updateNewsletterSelection()}
+}
+function downloadSelectedReadingDigest(){if(!selectedReadingDigestResult)return;const blob=new Blob([selectedReadingDigestResult.markdown],{type:'text/markdown;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='feedloom-selected-reading-digest.md';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);selectedReadingDigestStatus.textContent=`已下载 ${selectedReadingDigestResult.article_count} 篇文章的选读摘要 Markdown。`}
+selectedReadingDigestButton.onclick=previewSelectedReadingDigest;selectedReadingDigestDownloadButton.onclick=downloadSelectedReadingDigest;selectedReadingDigestTitle.addEventListener('input',resetSelectedReadingDigestPreview);
 function makeNewsletterSelector(article){const label=document.createElement('label');label.className='brief-select newsletter-select';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.value=article.id;checkbox.checked=selectedNewsletterArticles.has(article.id);const text=document.createElement('span');text.textContent='加入邮件简报';label.append(checkbox,text);return label}
 function makeEpubSelector(article){const wrapper=document.createElement('div');const label=document.createElement('label');label.className='epub-select';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.value=article.id;checkbox.checked=selectedEpubArticles.has(article.id);const text=document.createElement('span');text.textContent='加入离线阅读包';label.append(checkbox,text);const status=document.createElement('small');status.className='epub-status';status.textContent=article.reading_status?.message||'正文状态未知';wrapper.append(label,status);return wrapper}
 function renderEpubSelection(){
@@ -794,7 +818,7 @@ async function loadTopicBriefings(){try{const result=await api('/api/topic-brief
 async function openTopicPreview(id){try{const result=await api('/api/topic-briefings/'+encodeURIComponent(id));const briefing=result.briefing,preview=document.querySelector('#topicPreview');preview.replaceChildren();const heading=document.createElement('h2');heading.textContent=briefing.title;preview.append(heading);for(const article of briefing.articles){const card=document.createElement('article');card.className='panel article';const title=document.createElement('h3');title.textContent=article.title||'（无标题）';const source=document.createElement('div');source.className='meta';source.textContent='来源：'+(article.feed_title||'未知来源');const summary=document.createElement('p');summary.className='summary';summary.textContent=article.summary||article.content||'';card.append(title,source,summary);const url=safeArticleUrl(article.link);if(url){const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='阅读原文';card.append(link)}preview.append(card)}const details=document.createElement('details');const summary=document.createElement('summary');summary.textContent='查看 Markdown 内容';const markdown=document.createElement('pre');markdown.textContent=briefing.markdown||'';details.append(summary,markdown);const actions=document.createElement('p');const page=document.createElement('a');page.href='/topic-briefings/'+encodeURIComponent(id);page.target='_blank';page.rel='noopener noreferrer';page.textContent='在新页面打开专题预览';const download=document.createElement('a');download.className='download';download.href='/topic-briefings/'+encodeURIComponent(id)+'.md';download.download='专题简报.md';download.textContent='下载 Markdown';actions.append(page,document.createTextNode(' · '),download);preview.append(details,actions);preview.hidden=false}catch(error){say('预览专题失败：'+error.message)}}
 async function saveTopic(title){const articleIds=[...selectedTopicArticles];if(!title.trim()){say('请填写专题标题。');return}if(!articleIds.length){say('请至少勾选一篇文章。');return}try{const id=editingBriefingId,url=id?'/api/topic-briefings/'+encodeURIComponent(id):'/api/topic-briefings';const result=await api(url,{method:id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:title.trim(),article_ids:articleIds})});editingBriefingId='';document.querySelector('#topicTitle').value='';document.querySelector('#topicTitleInView').value='';selectedTopicArticles.clear();updateTopicSelection();await loadTopicBriefings();showView('topics');await openTopicPreview(result.briefing.id);say(id?'专题简报已更新。':'专题简报已创建。')}catch(error){say('保存专题失败：'+error.message)}}
 async function editTopic(id){try{const result=await api('/api/topic-briefings/'+encodeURIComponent(id));const briefing=result.briefing;editingBriefingId=id;document.querySelector('#topicTitle').value=briefing.title;document.querySelector('#topicTitleInView').value=briefing.title;selectedTopicArticles.clear();for(const articleId of briefing.article_ids)selectedTopicArticles.add(articleId);updateTopicSelection();selectedFeed='';searchNode.value='';showView('articles');await loadFeeds();await loadArticles();say('已载入专题文章，请调整选择后保存。')}catch(error){say('无法编辑专题：'+error.message)}}
-document.querySelector('#articles').addEventListener('change',event=>{const topic=event.target.closest('.topic-select input');if(topic){if(topic.checked)selectedTopicArticles.add(topic.value);else selectedTopicArticles.delete(topic.value);updateTopicSelection();return}const newsletter=event.target.closest('.newsletter-select input');if(newsletter){if(newsletter.checked)selectedNewsletterArticles.add(newsletter.value);else selectedNewsletterArticles.delete(newsletter.value);resetNewsletterPreview();updateNewsletterSelection();return}const epub=event.target.closest('.epub-select input');if(epub){const article=[...document.querySelectorAll('#articles .article')].find(card=>card.querySelector('.epub-select input')?.value===epub.value);if(epub.checked){if(article){const selected=[...window.currentArticles||[]].find(item=>item.id===epub.value);if(selected)selectedEpubArticles.set(epub.value,selected)}}else selectedEpubArticles.delete(epub.value);renderEpubSelection()}});
+document.querySelector('#articles').addEventListener('change',event=>{const topic=event.target.closest('.topic-select input');if(topic){if(topic.checked)selectedTopicArticles.add(topic.value);else selectedTopicArticles.delete(topic.value);updateTopicSelection();return}const newsletter=event.target.closest('.newsletter-select input');if(newsletter){if(newsletter.checked)selectedNewsletterArticles.add(newsletter.value);else selectedNewsletterArticles.delete(newsletter.value);resetNewsletterPreview();resetSelectedReadingDigestPreview();updateNewsletterSelection();return}const epub=event.target.closest('.epub-select input');if(epub){const article=[...document.querySelectorAll('#articles .article')].find(card=>card.querySelector('.epub-select input')?.value===epub.value);if(epub.checked){if(article){const selected=[...window.currentArticles||[]].find(item=>item.id===epub.value);if(selected)selectedEpubArticles.set(epub.value,selected)}}else selectedEpubArticles.delete(epub.value);renderEpubSelection()}});
 articlesNode.addEventListener('click',event=>{const button=event.target.closest('button[data-action="merge-duplicates"]');if(button)mergeDuplicateArticle(button)});
 document.querySelector('#epubSelected').addEventListener('click',event=>{const button=event.target.closest('button[data-epub-action]');if(!button)return;const id=button.dataset.articleId;if(button.dataset.epubAction==='remove')selectedEpubArticles.delete(id);else reorderEpubArticle(id,button.dataset.epubAction==='up'?-1:1);renderEpubSelection()});
 document.querySelector('#selectEpubResults').onclick=()=>{for(const article of window.currentArticles||[])selectedEpubArticles.set(article.id,article);renderEpubSelection()};
@@ -1427,6 +1451,35 @@ def serve(
                     200,
                     {
                         "markdown": generate_reading_summary(articles),
+                        "article_count": len(articles),
+                        "article_ids": [article["id"] for article in articles],
+                    },
+                )
+                return
+            if path == "/api/selected-reading-digest":
+                payload = self._json_body()
+                article_ids = payload.get("article_ids") if payload else None
+                if (
+                    not isinstance(article_ids, list)
+                    or not article_ids
+                    or any(not isinstance(article_id, str) or not article_id.strip() for article_id in article_ids)
+                    or len(set(article_ids)) != len(article_ids)
+                ):
+                    self._json(400, {"error": "请先选择至少一篇不重复的文章"})
+                    return
+                available = {article["id"]: article for article in store.articles(limit=None)}
+                if any(article_id not in available for article_id in article_ids):
+                    self._json(404, {"error": "所选文章已不存在，请刷新文章列表后重试"})
+                    return
+                title = payload.get("title", "选中文章阅读摘要") if payload else "选中文章阅读摘要"
+                if not isinstance(title, str) or not title.strip():
+                    self._json(400, {"error": "请填写选读摘要标题"})
+                    return
+                articles = [available[article_id] for article_id in article_ids]
+                self._json(
+                    200,
+                    {
+                        "markdown": render_selected_reading_digest(title.strip(), articles),
                         "article_count": len(articles),
                         "article_ids": [article["id"] for article in articles],
                     },
