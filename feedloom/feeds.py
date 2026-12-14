@@ -193,6 +193,7 @@ def refresh(store, url: str | None = None) -> dict:
                 "new_keyword_watch_articles": len(new_watch_ids),
                 "new_keyword_watch_article_ids": new_watch_ids,
                 "last_fetched_at": saved["fetched_at"],
+                "last_success_article_count": saved["last_success_article_count"],
             }
             if final_url != feed["url"]:
                 feed_result["redirect_url"] = final_url

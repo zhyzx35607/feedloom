@@ -652,18 +652,63 @@ def main(argv: list[str] | None = None) -> int:
             f"更新完成：处理 {feeds_count} 个订阅源，获取 {articles_count} 篇文章。"
             f"{followed_summary}"
         )
+        health_by_id = {
+            str(feed.get("id", "")): feed for feed in store.feed_health()
+        }
+        for feed_result in result.get("feeds", []):
+            feed_id = str(feed_result.get("id", ""))
+            health_feed = health_by_id.get(feed_id, {})
+            title = feed_result.get("title") or health_feed.get("title") or feed_id
+            last_success_at = (
+                health_feed.get("last_success_at")
+                or feed_result.get("last_fetched_at")
+                or "时间未知"
+            )
+            print(
+                f"更新成功：{title} [{feed_id}]；最近成功：{last_success_at}；"
+                f"本次文章：{feed_result.get('articles', 0)} 篇；累计文章："
+                f"{health_feed.get('article_count', feed_result.get('articles', 0))} 篇"
+            )
         for error in result.get("errors", []):
-            print(f"更新失败：{error.get('url', '')} {error.get('error', error)}", file=sys.stderr)
+            feed_id = str(error.get("id", ""))
+            health_feed = health_by_id.get(feed_id, {})
+            title = health_feed.get("title") or error.get("url") or feed_id or "未知订阅源"
+            last_success_at = health_feed.get("last_success_at") or "从未成功"
+            article_count = health_feed.get("article_count", 0)
+            print(
+                f"更新失败：{title} [{feed_id}]；最近成功：{last_success_at}；"
+                f"文章数：{article_count} 篇；错误：{error.get('error', error)}",
+                file=sys.stderr,
+            )
         return 1 if result.get("errors") else 0
     if args.command == "list":
         feeds = store.feeds()
         if not feeds:
             print("还没有订阅源。使用 `feedloom add <网址>` 添加一个。")
+        health_by_id = {
+            str(feed.get("id", "")): feed for feed in store.feed_health()
+        }
         for feed in feeds:
             print(
                 f"{feed.get('id', '')}\t{feed.get('category') or '未分类'}\t"
                 f"{feed.get('title') or feed.get('url', '')}\t{feed.get('url', '')}"
             )
+            health_feed = health_by_id.get(str(feed.get("id", "")), {})
+            status_labels = {
+                "success": "成功",
+                "failure": "失败",
+                "pending": "待抓取",
+                "stale": "长期未更新",
+            }
+            status = status_labels.get(health_feed.get("status"), "待抓取")
+            print(
+                f"  状态：{status}；最近成功："
+                f"{health_feed.get('last_success_at') or '从未成功'}；最近成功获取："
+                f"{health_feed.get('last_success_article_count', 0)} 篇；累计文章："
+                f"{health_feed.get('article_count', 0)} 篇"
+            )
+            if health_feed.get("error_summary"):
+                print(f"  最近错误：{health_feed['error_summary']}")
         return 0
     if args.command in {"source-health", "health"}:
         if args.health_command == "list":
