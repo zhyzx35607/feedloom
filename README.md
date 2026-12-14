@@ -18,7 +18,7 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、�
 - 在文章详情中手动获取可公开访问的网页正文，在 Feedloom 内切换查看订阅原文和提取全文；成功获取的正文保存在本地，可离线阅读并手动重新获取。
 - 在文章详情的全文阅读中将外文正文按段落翻译为中文，原文与译文对应显示；生成稿保存在本机，可在之后的阅读中再次打开。
 - 在已保存正文中选中文字并添加短笔记；可编辑或删除笔记，在集中笔记页按关键词和文章筛选，点击摘录返回原文位置。若正文变化导致无法准确定位，原文摘录与笔记仍会保留并显示提示。
-- 从筛选后的文章列表挑选文章，预览正文保存情况、设置书名并调整顺序，导出包含中文目录、作者、日期、文章来源与原文链接的 EPUB 阅读包。缺少正文时可选择跳过文章或保留摘要，导出不会改变阅读状态。
+- 从筛选后的文章列表跨来源挑选文章，预览正文保存情况、设置书名并调整顺序，下载包含中文目录、作者、日期、文章来源与原文链接的单页 HTML 或 EPUB 阅读包。网页文件可在停止 Feedloom 后直接本地打开；缺少正文时可选择跳过文章或保留摘要，导出不会改变已读或收藏状态。
 - 从文章列表或详情页将文章加入稍后阅读队列，调整阅读顺序，并在全文阅读中连续打开上一篇、下一篇或读完当前文章后继续。
 - 从文章列表为文章安排指定阅读日期；可通过「阅读日历」导航按日期查看计划并直接打开文章，日历与文章列表共用已读状态。
 - 在文章阅读页面用键盘切换队列文章、标记已读、收藏文章或加入稍后阅读；快捷键提示可随时打开，输入控件聚焦或正文有选中文字时不会执行阅读操作。
@@ -124,16 +124,83 @@ uv run python -m feedloom --db .feedloom-health-demo/feedloom.json source-health
 UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/venv" uv run python -m feedloom web
 ```
 
-### 导出 EPUB 阅读包
+### 导出离线阅读包（网页或 EPUB）
 
-1. 打开「订阅文章」，使用关键词、订阅源、标签或阅读状态筛选文章。勾选文章旁的「加入离线阅读包」，或在「制作离线阅读包」面板点击「选择当前筛选结果」，加入当前显示的筛选结果。已选文章会跨筛选保留。
+1. 打开「订阅文章」，使用关键词、订阅源、标签或阅读状态筛选文章。勾选文章旁的「加入离线阅读包」，或在「制作离线阅读包」面板点击「选择当前筛选结果」，加入当前显示的筛选结果。已选文章会跨筛选、跨订阅源保留，可以把不同来源的文章合并为一份阅读包。
 2. 在面板预览预计纳入的文章、正文保存情况和跳过原因，编辑阅读包书名，并选择「保留摘要」或「跳过摘要」。默认保留摘要。
-3. 使用「上移」「下移」调整章节顺序，或移除文章，再点击「下载 EPUB」。目录和翻页顺序会按预览中的排列生成。
-4. 用 Calibre、Thorium Reader 或其他支持 EPUB 的阅读器打开文件，可查看中文目录和文章。
+3. 使用「上移」「下移」调整文章顺序，或移除文章，再点击「下载网页」。浏览器会下载一个 `.html` 文件，标题、目录和正文顺序与面板设置一致，不需要同时保存其他文件。
+4. 停止 Feedloom 和 RSS 服务后，双击下载的文件，或用浏览器的「打开文件」从本地打开。点击中文目录跳转到正文，再用「返回目录」继续选择文章。关闭网络、关闭浏览器后重新打开，仍可阅读已导出的内容。
+5. 如需电子书格式，保留相同选文、书名、顺序和摘要设置，点击原有的「下载 EPUB」，再用 Calibre、Thorium Reader 或其他支持 EPUB 的阅读器打开。
 
-导出只读取本机已有数据，优先使用已保存全文，其次使用订阅正文。选择「保留摘要」时，仅有订阅摘要的文章会明确标注「摘要」。选择「跳过摘要」时，这些文章会被跳过。没有已保存正文或摘要的文章始终跳过，预览会列出原因。导出不会为了补齐内容重新抓取网页，也不会修改文章的已读或未读状态。
+两种导出都只读取本机已有数据，优先使用已保存全文，其次使用订阅正文。选择「保留摘要」时，仅有订阅摘要的文章会明确标注「摘要」，网页中还会说明这不是全文。选择「跳过摘要」时，这些文章会被跳过。没有已保存正文或摘要的文章始终跳过，预览会列出原因；若没有可导出的内容，页面会提示，而不会生成空阅读包。导出不会为了补齐内容重新抓取网页，也不会修改文章的已读、未读或收藏状态。
 
-每章包含标题、作者、发布时间、文章来源和原文链接。缺少作者或日期时会显示相应说明。正文中已保存在本机的图片会随 EPUB 打包，未保存在本地的图片会显示提示，其余文字照常导出。原文链接可在联网时返回文章来源，离线阅读不依赖这些链接。
+每篇包含标题、作者、发布时间、文章来源和原文链接。缺少作者或日期时会显示相应说明。正文中可用的本地图片会内嵌到网页或随 EPUB 打包；未保存在本地的图片会显示提示，其余文字照常导出。网页的样式已内嵌，不依赖远程 JavaScript、CSS、字体或图片服务，也不需要 Feedloom 继续运行。原文链接保留作回看入口，访问原网站仍需联网；离线阅读和目录跳转不依赖这些链接。
+
+#### 使用本地 RSS 样例验证网页离线阅读
+
+以下样例包含两个订阅来源、三篇文章，分别演示订阅正文、只有摘要和没有可用内容；不会请求外部 RSS 服务。在仓库根目录的第一个终端复制以下命令，记下输出的演示目录，并保持本地 RSS 服务运行：
+
+```sh
+feedloom_offline_dir=$(mktemp -d "${TMPDIR:-/tmp}/feedloom-offline-demo.XXXXXX")
+printf '演示目录：%s\n' "$feedloom_offline_dir"
+cat > "$feedloom_offline_dir/body.xml" <<'RSS'
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>本地正文来源</title>
+    <link>https://example.com/</link>
+    <description>验证已保存的订阅正文</description>
+    <item>
+      <title>本地正文样例</title>
+      <link>https://example.com/offline-body</link>
+      <description>这只是正文的简短介绍。</description>
+      <content:encoded><![CDATA[<p>这是已保存的中文订阅正文。停止 Feedloom 和 RSS 服务后，下载的网页仍应显示这段内容。</p>]]></content:encoded>
+      <author>样例作者甲</author>
+      <pubDate>Mon, 14 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
+RSS
+cat > "$feedloom_offline_dir/summary.xml" <<'RSS'
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>本地摘要来源</title>
+    <link>https://example.com/</link>
+    <description>验证保留摘要与跳过空文章</description>
+    <item>
+      <title>仅有摘要样例</title>
+      <link>https://example.com/offline-summary</link>
+      <description>这篇文章只有订阅摘要，不能当作全文。</description>
+      <author>样例作者乙</author>
+      <pubDate>Mon, 14 Dec 2026 08:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>无正文样例</title>
+      <link>https://example.com/offline-empty</link>
+    </item>
+  </channel>
+</rss>
+RSS
+python3 -m http.server --bind 127.0.0.1 --directory "$feedloom_offline_dir" 8767
+```
+
+在第二个终端将第一行替换为实际演示目录，再导入两个本地 RSS 地址、抓取文章并启动独立的演示阅读器：
+
+```sh
+feedloom_offline_dir='/替换为第一个终端输出的演示目录'
+export FEEDLOOM_DB="$feedloom_offline_dir/feedloom.json"
+python3 -m feedloom add http://127.0.0.1:8767/body.xml
+python3 -m feedloom add http://127.0.0.1:8767/summary.xml
+python3 -m feedloom update
+python3 -m feedloom web --port 8001
+```
+
+1. 在浏览器打开 <http://127.0.0.1:8001>，进入「订阅文章」。两次添加订阅后，更新应从两个来源新增三篇文章。
+2. 分别按「本地正文来源」和「本地摘要来源」筛选，将三篇样例加入离线阅读包；切换来源时已选文章应保留。记录文章的已读和收藏状态。
+3. 修改书名，用「上移」「下移」将摘要样例放到正文样例之前，选择「保留摘要」并下载网页。预览应纳入两篇、跳过「无正文样例」；再选择「跳过摘要」下载另一份网页，此时只纳入正文样例。
+4. 在两个终端分别按 Ctrl+C，停止 Feedloom 和本地 RSS 服务。断开网络后从本地打开两份 `.html` 文件，核对目录顺序、中文正文、来源、作者、日期和原文链接。保留摘要的文件应明确说明摘要并非全文，另一份不应包含摘要文章。样例中的原文链接是演示地址，本地阅读不需要访问它们。
+5. 用相同的 `FEEDLOOM_DB` 重新启动 Feedloom，确认已读和收藏状态没有因选文、调整顺序或下载而变化。演示结束后停止服务，运行 `unset FEEDLOOM_DB`；确认不再需要演示数据后，可删除临时演示目录。
 
 ### 识别与归并重复文章
 
@@ -469,6 +536,30 @@ uv run python -m unittest discover -s tests -p 'test_reading_epub_smoke.py' -v
 6. 回到 Feedloom 列表，确认导出前后的已读或未读状态一致。
 
 自动结构检查通过说明文件结构与内容符合检查项；阅读器兼容性和实际断网显示以以上手动检查结果为准。
+
+单独检查网页离线阅读包的生成、下载与数据安全：
+
+```sh
+uv run python -m unittest discover -s tests -p 'test_offline_reading.py' -v
+```
+
+该测试核对跨来源文章顺序、中文内容和元数据、摘要保留与跳过、本地图片内嵌、空内容处理及不可信 HTML 清理；还会通过真实网页接口下载文件，并确认导出前后阅读与收藏数据不变。
+
+真实浏览器检查由独立脚本提供。它需要当前 `python3` 环境可导入 Playwright；可在开发用 Python 虚拟环境中通过 `python3 -m pip install playwright` 安装。Playwright 只用于开发验证，不是 Feedloom 的运行依赖。已有 Playwright 缓存中的 Chromium 时，直接运行：
+
+```sh
+bash scripts/smoke_offline_reading.sh
+```
+
+也可通过环境变量复用本机已有的 Chromium，无须再次下载浏览器：
+
+```sh
+PLAYWRIGHT_CHROMIUM_EXECUTABLE='/替换为本机 Chromium 可执行文件路径' bash scripts/smoke_offline_reading.sh
+```
+
+脚本从两个本地 RSS 服务导入文章，在真实网页中选择文章并下载 HTML，确认未选文章不会导出、已读与收藏状态不变；随后停止 Feedloom 和两个 RSS 服务，在全新离线浏览器上下文中以 `file://` 打开下载文件，核对目录跳转、返回目录、全文优先、摘要提示、来源元数据和缺失图片说明，并检查没有网络请求、浏览器脚本错误、控制台错误或 HTTP 5xx。整个验证不依赖外部 RSS 服务。
+
+脚本会打印本次产物目录，并将其保留在 `${TMPDIR:-/tmp}/feedloom-offline-reading-*`，不会自动删除。成功运行后可检查 `offline-reading.html`、离线整页截图 `offline-reading.png`、应用日志 `web.log`、导出前后的 `states-before.json` / `states-after.json`，以及 `browser-errors.json`、`feed-requests.json` 和 `offline-network-requests.json`；失败时会尽可能保存 `failure.png`。浏览器人工断网检查仍可按前文「使用本地 RSS 样例验证网页离线阅读」操作。
 
 仅验证每日摘要时，运行以下精简端到端测试。它会启动真实网页应用和本地 RSS/Atom 示例源，导入多个订阅并抓取当天文章，验证摘要分组与筛选、队列操作、打开全文及标记已读后的状态保存。
 
