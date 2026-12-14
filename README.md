@@ -288,6 +288,29 @@ uv run python -m feedloom watch
 
 操作示例：打开「关键词屏蔽」，输入标题关键词「限时优惠」，选择「科技周刊」来源；查看预览中列出的文章和命中规则后保存。新文章抓取后会按相同条件自动隐藏。之后可在「已隐藏文章」中打开原文、检查命中原因，并恢复需要继续阅读的文章。
 
+也可以通过命令行管理屏蔽规则。先运行 `list` 查看订阅源 ID；省略 `--feed` 时规则作用于全部订阅源。`preview` 只查看已有命中，不会修改数据；`create`、`edit` 和 `enable` 会先显示预览并要求确认，使用 `--yes` 或 `-y` 可跳过询问。`mute list` 会显示规则 ID，`mute hidden` 会显示文章 ID。停用规则会使受影响的文章重新显示，恢复单篇文章只改变显示状态，不会删除文章或已保存正文。
+
+```sh
+# 查看订阅源 ID，并预览全部订阅源中标题含「限时优惠」的文章
+uv run python -m feedloom list
+uv run python -m feedloom mute preview "限时优惠"
+
+# 保存并启用规则；命令会先预览并询问是否确认
+uv run python -m feedloom mute create "限时优惠"
+
+# 只作用于某个订阅源时，在命令后加 --feed <订阅源 ID>
+uv run python -m feedloom mute preview "限时优惠" --feed <订阅源 ID>
+uv run python -m feedloom mute create "限时优惠" --feed <订阅源 ID> --yes
+
+# 查看隐藏文章和规则 ID，按输出中的文章 ID 恢复单篇文章
+uv run python -m feedloom mute hidden
+uv run python -m feedloom mute restore <文章 ID>
+
+# 按输出中的规则 ID 停用规则；也可用 mute edit 或 mute enable 修改规则
+uv run python -m feedloom mute list
+uv run python -m feedloom mute disable <规则 ID>
+```
+
 ### 获取文章全文
 
 打开订阅文章的「文章详情」，点击「获取全文」即可请求文章原文页面，并在 Feedloom 中阅读提取出的标题、段落和基础排版。文章详情保留原文链接，也可以在订阅原有内容与提取全文之间切换。获取成功的正文会保存到本地数据文件，应用重启或原站暂时不可用时仍可阅读；需要刷新时，可在详情中手动重新获取。
@@ -398,6 +421,14 @@ python3 -m feedloom --db "$opml_db" opml export --output "$opml_demo_dir/全部.
 | `keyword edit <规则标识> [--name 名称] [--keyword 关键词]` | 编辑关注规则（`--match` 也可使用） |
 | `keyword disable <规则标识>` | 停用关注规则 |
 | `watch [--limit 篇数]` | 查看已命中关注规则的文章 |
+| `mute list` | 查看标题关键词屏蔽规则及启用状态 |
+| `mute preview <关键词> [--feed 标识]` | 预览关键词将命中的文章；省略 `--feed` 时检查全部订阅源 |
+| `mute create <关键词> [--feed 标识] [--disabled] [--yes]` | 预览并新建屏蔽规则；默认启用并要求确认，`--disabled` 保存为停用规则 |
+| `mute edit <规则标识> [--keyword 关键词] [--feed 标识\|--all-feeds] [--yes]` | 预览并编辑屏蔽规则，可修改关键词和订阅源范围 |
+| `mute enable <规则标识> [--yes]` | 预览并启用屏蔽规则 |
+| `mute disable <规则标识>` | 停用屏蔽规则，使受影响文章重新显示 |
+| `mute hidden` | 查看已隐藏文章、文章 ID 和命中规则 |
+| `mute restore <文章标识>` | 恢复单篇已隐藏文章的显示 |
 | `epub <文章标识...> --title 标题 -o 文件 [--summary-policy keep\|skip]` | 按给定顺序导出 EPUB 阅读包，可选择保留或跳过摘要文章 |
 | `queue add <文章标识> [--topic 主题]` | 将文章加入稍后阅读清单 |
 | `queue list [--topic 主题] [--unread-only]` | 按主题查看清单，可仅查看未读文章 |
