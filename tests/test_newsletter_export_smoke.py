@@ -149,6 +149,7 @@ class NewsletterExportSmokeTest(unittest.TestCase):
                 self.assertIn('id="downloadNewsletterHtml"', page)
                 self.assertIn('id="downloadNewsletterText"', page)
                 self.assertIn('id=\'downloadReadingSummaryBtn\'', page)
+                self.assertIn('id=\'downloadSelectedReadingDigestBtn\'', page)
                 self.assertIn("new Blob", page)
 
                 feeds = _json_request(base_url + "/api/feeds")["feeds"]
@@ -198,6 +199,33 @@ class NewsletterExportSmokeTest(unittest.TestCase):
                     with self.subTest(reading_summary_payload=payload):
                         status, error = _json_error_request(
                             base_url + "/api/reading-summary", payload
+                        )
+                        self.assertEqual(status, expected_status)
+                        self.assertTrue(error["error"])
+
+                selected_digest = _json_request(
+                    base_url + "/api/selected-reading-digest",
+                    "POST",
+                    {"article_ids": selected_ids},
+                )
+                self.assertEqual(selected_digest["article_count"], 2)
+                self.assertEqual(selected_digest["article_ids"], selected_ids)
+                self.assertTrue(selected_digest["markdown"].startswith("# 选中文章阅读摘要\n"))
+                self.assertLess(
+                    selected_digest["markdown"].index("上午简报精选"),
+                    selected_digest["markdown"].index("晚间简报精选"),
+                )
+                self.assertIn("摘要甲：上午产品更新。", selected_digest["markdown"])
+                self.assertIn("摘要乙：晚间产品更新。", selected_digest["markdown"])
+                self.assertIn("- 来源：本周来源", selected_digest["markdown"])
+                for payload, expected_status in (
+                    ({"article_ids": []}, 400),
+                    ({"article_ids": [selected_ids[0], selected_ids[0]]}, 400),
+                    ({"article_ids": ["missing-article"]}, 404),
+                ):
+                    with self.subTest(selected_digest_payload=payload):
+                        status, error = _json_error_request(
+                            base_url + "/api/selected-reading-digest", payload
                         )
                         self.assertEqual(status, expected_status)
                         self.assertTrue(error["error"])
