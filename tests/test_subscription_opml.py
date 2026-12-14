@@ -14,7 +14,7 @@ SAMPLE_OPML = ROOT / "examples" / "sample-subscriptions.opml"
 
 class SubscriptionOpmlTest(unittest.TestCase):
     def test_cli_preview_confirm_restart_and_export(self) -> None:
-        with TemporaryDirectory(dir=ROOT) as directory:
+        with TemporaryDirectory() as directory:
             db_path = Path(directory) / "subscriptions.json"
             export_path = Path(directory) / "exported.opml"
 
@@ -30,6 +30,16 @@ class SubscriptionOpmlTest(unittest.TestCase):
                 )
                 return result.stdout
 
+            def run_cli_result(*args: str) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(
+                    [sys.executable, "-m", "feedloom", "--db", str(db_path), *args],
+                    cwd=ROOT,
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                )
+
             preview = run_cli("import-opml", str(SAMPLE_OPML), input_text="n\n")
             self.assertIn("机器学习周刊", preview)
             self.assertIn("本地阅读", preview)
@@ -40,13 +50,18 @@ class SubscriptionOpmlTest(unittest.TestCase):
             listing = run_cli("list")
             self.assertIn("https://example.com/machine-learning.xml", listing)
             self.assertIn("https://example.org/local-reading.xml", listing)
-            run_cli("export-opml", "--output", str(export_path))
+            export_status = run_cli("export-opml", "--output", str(export_path))
+            self.assertIn("订阅清单已导出：", export_status)
+            self.assertIn("成功 2 个，重复 0 个，无效 0 个", export_status)
             preview = run_cli("opml", "preview", str(SAMPLE_OPML))
             self.assertIn("分组：科技 / 人工智能", preview)
             self.assertIn("已存在，导入时跳过", preview)
 
             grouped_path = Path(directory) / "grouped.opml"
-            run_cli("opml", "export", "--group", "科技", "--output", str(grouped_path))
+            grouped_status = run_cli(
+                "opml", "export", "--group", "科技", "--output", str(grouped_path)
+            )
+            self.assertIn("成功 1 个，重复 0 个，无效 0 个", grouped_status)
             grouped = ET.parse(grouped_path).getroot()
             group_urls = [node.attrib["xmlUrl"] for node in grouped.iter() if "xmlUrl" in node.attrib]
             self.assertEqual(group_urls, ["https://example.com/machine-learning.xml"])
@@ -75,6 +90,20 @@ class SubscriptionOpmlTest(unittest.TestCase):
                     "https://example.org/local-reading.xml": "",
                 },
             )
+
+            invalid_path = Path(directory) / "invalid.opml"
+            invalid_path.write_text(
+                """<opml version="2.0"><body>
+                  <outline type="rss" text="不得部分导入" xmlUrl="https://example.net/new.xml" />
+                  <outline type="rss" text="无效地址" xmlUrl="file:///new.xml" />
+                </body></opml>""",
+                encoding="utf-8",
+            )
+            failed_import = run_cli_result("import-opml", str(invalid_path), "--yes")
+            self.assertNotEqual(failed_import.returncode, 0)
+            self.assertIn("1 个可新增，0 个重复，1 个无效", failed_import.stdout)
+            self.assertIn("未导入任何订阅", failed_import.stderr)
+            self.assertNotIn("https://example.net/new.xml", run_cli("list"))
 
 
 if __name__ == "__main__":

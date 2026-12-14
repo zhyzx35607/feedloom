@@ -133,7 +133,7 @@ def _verify_opml_cli() -> None:
 
         preview = run_cli(db_path, "import-opml", str(source_path), input_text="n\n")
         for value in (
-            "OPML 包含 2 个订阅源",
+            "OPML 统计：2 个可新增，0 个重复，0 个无效。",
             "本地 RSS 示例（分组：技术；将新增）",
             "本地 Atom 示例（分组：研究；将新增）",
             "已取消导入",
@@ -144,7 +144,7 @@ def _verify_opml_cli() -> None:
             raise RuntimeError("取消 OPML 预览后不应添加订阅源")
 
         imported = run_cli(db_path, "import-opml", str(source_path), "--yes")
-        if "已导入 2 个订阅源" not in imported:
+        if "成功新增 2 个，跳过重复 0 个，无效 0 个" not in imported:
             raise RuntimeError("CLI 未按确认导入两条 OPML 订阅")
 
         # Each invocation starts a new process and Store, proving persisted reads.
@@ -241,7 +241,7 @@ def run_smoke() -> None:
                 str(opml_sample),
                 input_text="n\n",
             )
-            if "机器学习周刊" not in preview or "尚未添加" not in preview:
+            if "机器学习周刊" not in preview or "将新增" not in preview:
                 raise RuntimeError("OPML 预览未显示示例订阅")
             if "https://example.com/machine-learning.xml" in run_cli(opml_db_path, "list"):
                 raise RuntimeError("OPML 预览不应修改本地订阅")
