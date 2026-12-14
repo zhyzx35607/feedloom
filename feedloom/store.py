@@ -362,9 +362,16 @@ class Store:
                     for item in article_tags
                 ):
                     continue
-                if needle and not any(
-                    needle in str(article.get(field, "")).casefold()
-                    for field in ("title", "summary", "content", "fulltext_text")
+                if needle and not (
+                    any(
+                        needle in str(article.get(field, "")).casefold()
+                        for field in ("title", "summary", "content", "fulltext_text")
+                    )
+                    or any(
+                        isinstance(source, dict)
+                        and needle in str(source.get("title", "")).casefold()
+                        for source in sources
+                    )
                 ):
                     continue
                 item = dict(article)
