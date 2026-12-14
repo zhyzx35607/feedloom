@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from urllib.parse import quote
 import unittest
 
 from feedloom.smoke import _free_port, _request, _start_web, _stop_web, _wait_for_web
@@ -60,11 +61,16 @@ class DuplicateArticlesSmokeTest(unittest.TestCase):
                         "/second.xml": ("乙来源", "second"),
                         "/third.xml": ("丙来源", "third"),
                     }[self.path]
+                    article_title = {
+                        "first": "本地重复文章标题",
+                        "second": "乙来源备用标题",
+                        "third": "丙来源备用标题",
+                    }[suffix]
                     document = (
                         "<?xml version='1.0'?><rss version='2.0'><channel>"
                         f"<title>{source_name}</title><link>http://127.0.0.1:{self.server.server_port}</link>"
-                        "<item><title>本地重复文章标题</title>"
-                        f"<link>http://127.0.0.1:{self.server.server_port}/article-{suffix}</link>"
+                        f"<item><title>{article_title}</title>"
+                        f"<link>http://127.0.0.1:{self.server.server_port}/article?utm_source={suffix}</link>"
                         "<description>来自本地订阅的文章</description>"
                         "<pubDate>Tue, 08 Dec 2026 09:00:00 GMT</pubDate>"
                         "</item></channel></rss>"
@@ -132,7 +138,13 @@ class DuplicateArticlesSmokeTest(unittest.TestCase):
                     self.assertEqual(len(articles), 2)
                     self.assertTrue(all(article["duplicate_count"] == 2 for article in articles))
                     self.assertEqual(len({article["duplicate_group_id"] for article in articles}), 1)
-                    article_ids = [article["id"] for article in articles]
+                    article_ids = [
+                        article["id"]
+                        for article in sorted(
+                            articles,
+                            key=lambda article: article.get("feed_title") != "甲来源",
+                        )
+                    ]
                     for article_id in article_ids:
                         api("/api/queue", "POST", {"article_id": article_id, "topic": "稍后阅读"})
                     api("/api/queue/read", "POST", {"article_id": article_ids[0]})
@@ -140,8 +152,9 @@ class DuplicateArticlesSmokeTest(unittest.TestCase):
                     merged = api("/api/articles/merge", "POST", {"article_ids": article_ids})["article"]
                     self.assertEqual(len(merged["duplicate_sources"]), 2)
                     self.assertEqual({item["link"] for item in merged["duplicate_sources"]}, {
-                        source + "/article-first", source + "/article-second",
+                        source + "/article?utm_source=first", source + "/article?utm_source=second",
                     })
+                    self.assertEqual(merged["title"], "本地重复文章标题")
 
                     # Restart the actual web process against the same database so the
                     # following checks prove the merged article and its read state survive.
@@ -154,6 +167,10 @@ class DuplicateArticlesSmokeTest(unittest.TestCase):
                     self.assertEqual(len(queue), 1)
                     self.assertEqual(queue[0]["id"], merged["id"])
                     self.assertFalse(queue[0]["read_at"])
+                    alternate_title_matches = api(
+                        "/api/articles?q=" + quote("乙来源备用标题")
+                    )["articles"]
+                    self.assertEqual([item["id"] for item in alternate_title_matches], [merged["id"]])
 
                     third_opml = (
                         '<opml version="2.0"><body>'
