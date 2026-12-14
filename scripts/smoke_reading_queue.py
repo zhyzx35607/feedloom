@@ -153,20 +153,6 @@ def run() -> None:
             )
             require(len(unread.get("articles", [])) == 3, "未读筛选未返回三篇文章")
 
-            # Verify removal without changing the final order used by the reading flow.
-            remove_path = "/api/queue?article_id=" + quote(ids[1], safe="")
-            require(request_json(base_url, remove_path, "DELETE").get("ok") is True,
-                    "阅读清单删除接口未确认删除")
-            after_remove = request_json(base_url, "/api/queue").get("articles", [])
-            require([item.get("id") for item in after_remove] == [ids[0], ids[2]],
-                    "删除文章后阅读清单顺序不正确")
-            request_json(
-                base_url,
-                "/api/queue",
-                "POST",
-                {"article_id": ids[1], "topic": "连续阅读"},
-            )
-
             request_json(
                 base_url,
                 "/api/queue/reorder",
@@ -215,6 +201,13 @@ def run() -> None:
             markdown = _request(base_url + "/queue.md").decode("utf-8")
             require("连续阅读" in markdown and all(f"队列文章{n}" in markdown for n in (1, 2, 3)),
                     "Markdown 阅读清单缺少队列文章")
+
+            remove_path = "/api/queue?article_id=" + quote(ids[1], safe="")
+            require(request_json(base_url, remove_path, "DELETE").get("ok") is True,
+                    "阅读清单删除接口未确认删除")
+            after_remove = request_json(base_url, "/api/queue").get("articles", [])
+            require([item.get("id") for item in after_remove] == [ids[2], ids[0]],
+                    "重启后删除文章未从阅读清单移除或顺序不正确")
     finally:
         if web_process is not None:
             _stop_web(web_process)

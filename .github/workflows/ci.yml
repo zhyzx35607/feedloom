@@ -19,6 +19,8 @@ jobs:
           python-version: "3.12"
       - name: 运行本地端到端冒烟验证
         run: python3 -m feedloom smoke
+      - name: 运行稍后阅读真实入口端到端冒烟验证
+        run: python3 scripts/smoke_reading_queue.py
       - name: 运行 OPML 往返冒烟验证
         run: python3 scripts/smoke_opml_roundtrip.py
       - name: 运行功能测试
