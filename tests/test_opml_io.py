@@ -4,7 +4,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from feedloom.opml_portability import export_opml, import_selected, parse_opml
+from feedloom.opml_portability import (
+    export_opml,
+    import_selected,
+    inspect_opml,
+    parse_opml,
+)
 from feedloom.store import Store
 
 
@@ -36,8 +41,35 @@ class OpmlIoTests(unittest.TestCase):
           <outline type="rss" text="Not a feed" xmlUrl="file:///tmp/feed.xml" />
         </body></opml>'''
 
-        with self.assertRaisesRegex(ValueError, "无效订阅地址"):
+        with self.assertRaisesRegex(ValueError, "无效订阅项目"):
             parse_opml(document)
+
+    def test_inspects_repeated_and_invalid_entries(self) -> None:
+        document = '''<opml version="2.0"><body>
+          <outline text="News">
+            <outline type="rss" text="First title" xmlUrl="https://example.com/feed.xml" />
+            <outline type="rss" text="Duplicate title" xmlUrl="https://example.com/feed.xml" />
+            <outline type="rss" text="Invalid URL" xmlUrl="file:///tmp/feed.xml" />
+            <outline type="rss" text="Missing URL" />
+          </outline>
+        </body></opml>'''
+
+        report = inspect_opml(document)
+
+        self.assertEqual(report["duplicates"], 1)
+        self.assertEqual(report["invalid"], 2)
+        self.assertEqual(
+            report["feeds"],
+            [
+                {
+                    "url": "https://example.com/feed.xml",
+                    "title": "First title",
+                    "category": "News",
+                    "site_url": "",
+                    "type": "rss",
+                }
+            ],
+        )
 
     def test_import_skips_existing_and_repeated_subscriptions(self) -> None:
         with TemporaryDirectory() as directory:

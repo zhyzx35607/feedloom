@@ -9,7 +9,12 @@ from pathlib import Path
 
 from .briefing import generate_briefing
 from .feeds import refresh
-from .opml_portability import export_opml, import_selected, preview_opml
+from .opml_portability import (
+    export_opml,
+    import_selected,
+    parse_opml,
+    preview_opml_report,
+)
 from .daily_digest import export_digest_markdown, generate_digest
 from .newsletter_export import generate_newsletter
 from .reading_summary import generate_reading_summary
@@ -773,25 +778,37 @@ def main(argv: list[str] | None = None) -> int:
     ):
         source = Path(args.file).expanduser()
         try:
-            parsed = preview_opml(
+            preview = preview_opml_report(
                 source.read_text(encoding="utf-8-sig"), store.feeds()
             )
         except (OSError, ValueError) as exc:
             print(f"无法读取 OPML 文件：{exc}", file=sys.stderr)
             return 1
 
+        parsed = preview["feeds"]
         new_feeds = [feed for feed in parsed if not feed["exists"]]
+        existing_count = len(parsed) - len(new_feeds)
+        duplicate_count = preview["duplicates"] + existing_count
+        invalid_count = preview["invalid"]
         preview_only = args.command == "opml" and args.opml_command == "preview"
-        print(f"OPML 包含 {len(parsed)} 个订阅源，其中 {len(new_feeds)} 个尚未添加：")
+        print(
+            f"OPML 统计：{len(new_feeds)} 个可新增，{duplicate_count} 个重复，"
+            f"{invalid_count} 个无效。"
+        )
+        print("订阅预览：")
         for feed in (parsed if preview_only else new_feeds):
             title = feed.get("title") or feed.get("url", "")
             category = feed.get("category")
             category_text = f"分组：{category}" if category else "分组：未分类"
             status = "已存在，导入时跳过" if feed["exists"] else "将新增"
             print(f"  - {title}（{category_text}；{status}）\n    {feed.get('url', '')}")
-        skipped = len(parsed) - len(new_feeds)
-        if skipped:
-            print(f"将跳过已存在的 {skipped} 个订阅源。")
+        if preview["duplicates"]:
+            print(f"文件内有 {preview['duplicates']} 个重复地址，将只保留首次出现的项目。")
+        if existing_count:
+            print(f"当前清单中已有 {existing_count} 个订阅源，导入时将跳过。")
+        if invalid_count:
+            print("发现无效订阅项目，未导入任何订阅；请修正地址后重新导入。", file=sys.stderr)
+            return 1
         if preview_only:
             return 0
         if not new_feeds:
@@ -814,7 +831,11 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             print(f"无法导入 OPML 订阅：{exc}", file=sys.stderr)
             return 1
-        print(f"已导入 {result['added']} 个订阅源，跳过 {result['skipped']} 个已存在订阅。")
+        skipped_count = duplicate_count + result["skipped"]
+        print(
+            f"OPML 导入完成：已导入 {result['added']} 个订阅源（成功新增 "
+            f"{result['added']} 个，跳过重复 {skipped_count} 个，无效 {invalid_count} 个）。"
+        )
         return 0
     if args.command == "export-opml" or (
         args.command == "opml" and args.opml_command == "export"
@@ -825,7 +846,10 @@ def main(argv: list[str] | None = None) -> int:
             target = Path(args.output).expanduser()
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(opml, encoding="utf-8")
-            print(f"订阅清单已导出：{target}")
+            exported_count = len(parse_opml(opml))
+            print(
+                f"订阅清单已导出：{target}（成功 {exported_count} 个，重复 0 个，无效 0 个）"
+            )
         else:
             sys.stdout.write(opml)
         return 0
