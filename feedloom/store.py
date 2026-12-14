@@ -1194,6 +1194,9 @@ class Store:
                     "feed_id": feed_id,
                     "fetched_at": fetched_at,
                 }
+                if current:
+                    article["read_at"] = current.get("read_at", "")
+                    article["is_favorite"] = current.get("is_favorite", False)
                 article["author"] = str(
                     entry.get("author") or current.get("author") or ""
                 ).strip()

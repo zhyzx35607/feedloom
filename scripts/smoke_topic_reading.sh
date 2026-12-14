@@ -22,6 +22,8 @@ from urllib.parse import quote
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
+from playwright.sync_api import sync_playwright
+
 
 ROOT = Path(sys.argv[1])
 
@@ -115,7 +117,16 @@ def wait_for_web(process: subprocess.Popen, base_url: str) -> None:
         if process.poll() is not None:
             raise RuntimeError(f"Feedloom web exited early with status {process.returncode}")
         try:
-            with urlopen(base_url + "/api/feeds", timeout=1):
+            with urlopen(base_url + "/api/feeds", timeout=1) as response:
+                require(
+                    response.status == 200,
+                    f"Feedloom web readiness returned HTTP {response.status}",
+                )
+                payload = json.loads(response.read().decode("utf-8"))
+                require(
+                    isinstance(payload.get("feeds"), list),
+                    "Feedloom web readiness returned an invalid feeds payload",
+                )
                 return
         except (OSError, URLError) as error:
             last_error = error
@@ -143,8 +154,33 @@ def titles(articles: list[dict]) -> set[str]:
     return {article["title"] for article in articles}
 
 
+def capture_browser_errors(page, errors: dict[str, list[str]]) -> None:
+    page.on("pageerror", lambda error: errors["pageerror"].append(str(error)))
+
+    def capture_console(message) -> None:
+        if message.type == "error":
+            errors["console.error"].append(message.text)
+
+    def capture_response(response) -> None:
+        if response.status >= 500:
+            errors["http_5xx"].append(f"HTTP {response.status} {response.url}")
+
+    page.on("console", capture_console)
+    page.on("response", capture_response)
+
+
+def require_browser_clean(errors: dict[str, list[str]]) -> None:
+    captured = {name: values for name, values in errors.items() if values}
+    require(not captured, f"Browser reported errors: {captured}")
+
+
 feed_servers = []
 web_process = None
+playwright_manager = None
+playwright = None
+browser = None
+page = None
+browser_errors = {"pageerror": [], "console.error": [], "http_5xx": []}
 try:
     server_a, thread_a, state_a = make_feed_server(
         "本地来源 A",
@@ -174,6 +210,28 @@ try:
             return process
 
         web_process = boot_web()
+        with urlopen(base_url + "/", timeout=5) as response:
+            require(response.status == 200, f"Feedloom homepage returned HTTP {response.status}")
+            homepage = response.read().decode("utf-8")
+        require(
+            all(
+                marker in homepage
+                for marker in (
+                    'aria-label="阅读导航"',
+                    'id="savedSearchesTab"',
+                    'id="refreshBtn"',
+                    'id="topicView"',
+                )
+            ),
+            "Feedloom homepage is missing the reading navigation, saved-search entry, refresh control, or topic view",
+        )
+        playwright_manager = sync_playwright()
+        playwright = playwright_manager.start()
+        browser = playwright.chromium.launch(headless=True)
+        page = browser.new_page()
+        capture_browser_errors(page, browser_errors)
+        page.goto(base_url + "/", wait_until="domcontentloaded")
+
         opml = ElementTree.Element("opml", {"version": "2.0"})
         body = ElementTree.SubElement(opml, "body")
         for title, server in (("本地来源 A", server_a), ("本地来源 B", server_b)):
@@ -268,6 +326,7 @@ try:
         )
         second_refresh = request_json(base_url, "/api/refresh", "POST", {})
         require(second_refresh["new_articles"] == 1, f"Expected one newly fetched article, got {second_refresh}")
+        require(not second_refresh["errors"], f"Second refresh had errors: {second_refresh['errors']}")
         require(
             "Climate solar grid update" in titles(topic_articles(base_url, all_a)),
             "A newly fetched matching article did not enter the saved topic",
@@ -312,11 +371,21 @@ try:
         )
         require(bool(restarted_article["read_at"]), "Read state did not persist across web restart")
         require(restarted_article["is_favorite"] is True, "Favorite state did not persist across web restart")
-        print("Topic reading smoke passed: OPML, matching, scope, refresh, evidence, read/favorite, restart.")
+        page.reload(wait_until="domcontentloaded")
+        require_browser_clean(browser_errors)
+        print("Topic reading smoke passed: OPML, matching, scope, refresh, evidence, read/favorite, restart, browser.")
 finally:
-    stop_web(web_process)
-    for server, thread in feed_servers:
-        server.shutdown()
-        server.server_close()
-        thread.join(timeout=2)
+    try:
+        if browser is not None:
+            browser.close()
+    finally:
+        try:
+            if playwright is not None:
+                playwright.stop()
+        finally:
+            stop_web(web_process)
+            for server, thread in feed_servers:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2)
 PY

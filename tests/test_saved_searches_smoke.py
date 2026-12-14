@@ -10,12 +10,50 @@ import unittest
 from urllib.parse import quote
 
 from feedloom.smoke import _free_port, _request, _start_web, _stop_web, _wait_for_web
+from feedloom.store import Store
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class SavedSearchesSmokeTest(unittest.TestCase):
+    def test_refresh_preserves_article_read_and_favorite_state(self) -> None:
+        with tempfile.TemporaryDirectory(prefix=".feedloom-saved-search-state-") as directory:
+            store = Store(Path(directory) / "feedloom.json")
+            feed = store.add_feed("https://example.com/feed.xml")
+            entry = {
+                "title": "主题文章",
+                "link": "https://example.com/articles/topic",
+                "summary": "更新后的摘要",
+            }
+
+            first_result = store.save_feed_with_result(
+                feed["id"], "Example", "https://example.com", [entry]
+            )
+            article_id = first_result["new_article_ids"][0]
+            self.assertTrue(store.mark_article_read(article_id))
+            self.assertTrue(store.toggle_article_favorite(article_id))
+            saved_article = store.get_article(article_id)
+            saved_read_at = saved_article["read_at"]
+
+            entry.update(read_at="", is_favorite=False)
+            store.save_feed_with_result(
+                feed["id"], "Example", "https://example.com", [entry]
+            )
+            refreshed_article = store.get_article(article_id)
+            self.assertEqual(refreshed_article["read_at"], saved_read_at)
+            self.assertTrue(refreshed_article["is_favorite"])
+
+            self.assertTrue(store.mark_article_unread(article_id))
+            self.assertFalse(store.toggle_article_favorite(article_id))
+            entry.update(read_at="feed-provided-read-state", is_favorite=True)
+            store.save_feed_with_result(
+                feed["id"], "Example", "https://example.com", [entry]
+            )
+            refreshed_article = store.get_article(article_id)
+            self.assertFalse(refreshed_article["read_at"])
+            self.assertFalse(refreshed_article["is_favorite"])
+
     def test_filter_articles_edit_open_read_restart_and_delete(self) -> None:
         items = [
             ("Python 入门指南", "beginner", "Python 基础内容"),
