@@ -341,6 +341,7 @@ class Store:
         limit: int | None = 100,
         tag: str | None = None,
         include_muted: bool = False,
+        favorites_only: bool = False,
     ) -> list[dict]:
         with self._synchronized():
             feed_ids = None
@@ -365,6 +366,8 @@ class Store:
             found = []
             for article in annotated_articles:
                 if article.get("duplicate_absorbed"):
+                    continue
+                if favorites_only and not article.get("is_favorite", False):
                     continue
                 sources = article.get("duplicate_sources", [])
                 source_feed_ids = {
@@ -1664,6 +1667,18 @@ class Store:
             article["is_favorite"] = not bool(article.get("is_favorite", False))
             self._save()
             return article["is_favorite"]
+
+    def set_article_favorite(self, article_id: str, is_favorite: bool) -> bool:
+        """设置文章收藏状态，并返回设置后的状态。"""
+        with self._synchronized():
+            article = self._articles.get(article_id)
+            if article is None:
+                raise ValueError(f"找不到文章: {article_id}")
+            favorite = bool(is_favorite)
+            if bool(article.get("is_favorite", False)) != favorite:
+                article["is_favorite"] = favorite
+                self._save()
+            return favorite
 
     def add_highlight(
         self,
