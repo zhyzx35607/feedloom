@@ -10,29 +10,68 @@ import unittest
 from urllib.parse import quote
 
 from feedloom.smoke import _free_port, _request, _start_web, _stop_web, _wait_for_web
+from feedloom.store import Store
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class SavedSearchesSmokeTest(unittest.TestCase):
+    def test_refresh_preserves_article_read_and_favorite_state(self) -> None:
+        with tempfile.TemporaryDirectory(prefix=".feedloom-saved-search-state-") as directory:
+            store = Store(Path(directory) / "feedloom.json")
+            feed = store.add_feed("https://example.com/feed.xml")
+            entry = {
+                "title": "主题文章",
+                "link": "https://example.com/articles/topic",
+                "summary": "更新后的摘要",
+            }
+
+            first_result = store.save_feed_with_result(
+                feed["id"], "Example", "https://example.com", [entry]
+            )
+            article_id = first_result["new_article_ids"][0]
+            self.assertTrue(store.mark_article_read(article_id))
+            self.assertTrue(store.toggle_article_favorite(article_id))
+            saved_article = store.get_article(article_id)
+            saved_read_at = saved_article["read_at"]
+
+            entry.update(read_at="", is_favorite=False)
+            store.save_feed_with_result(
+                feed["id"], "Example", "https://example.com", [entry]
+            )
+            refreshed_article = store.get_article(article_id)
+            self.assertEqual(refreshed_article["read_at"], saved_read_at)
+            self.assertTrue(refreshed_article["is_favorite"])
+
+            self.assertTrue(store.mark_article_unread(article_id))
+            self.assertFalse(store.toggle_article_favorite(article_id))
+            entry.update(read_at="feed-provided-read-state", is_favorite=True)
+            store.save_feed_with_result(
+                feed["id"], "Example", "https://example.com", [entry]
+            )
+            refreshed_article = store.get_article(article_id)
+            self.assertFalse(refreshed_article["read_at"])
+            self.assertFalse(refreshed_article["is_favorite"])
+
     def test_filter_articles_edit_open_read_restart_and_delete(self) -> None:
         items = [
             ("Python 入门指南", "beginner", "Python 基础内容"),
             ("Python 进阶指南", "advanced", "Python 进阶内容"),
             ("Python 实战记录", "practice", "Python 实战内容"),
         ]
+        other_items = [("SQL 基础手册", "sql-basics", "数据库入门内容")]
 
-        def rss() -> bytes:
+        def rss(feed_items: list[tuple[str, str, str]], title: str) -> bytes:
             entries = "".join(
                 "<item><title>" + title + "</title>"
                 f"<link>http://127.0.0.1:{source_server.server_port}/article/{slug}</link>"
                 f"<description>{summary}</description></item>"
-                for title, slug, summary in items
+                for title, slug, summary in feed_items
             )
             return (
                 "<?xml version='1.0' encoding='utf-8'?>"
-                "<rss version='2.0'><channel><title>本地技术站</title>"
+                f"<rss version='2.0'><channel><title>{title}</title>"
                 f"<link>http://127.0.0.1:{source_server.server_port}/</link>"
                 f"{entries}</channel></rss>"
             ).encode("utf-8")
@@ -40,7 +79,10 @@ class SavedSearchesSmokeTest(unittest.TestCase):
         class LocalFeedHandler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
                 if self.path == "/feed.xml":
-                    document = rss()
+                    document = rss(items, "本地技术站")
+                    content_type = "application/rss+xml; charset=utf-8"
+                elif self.path == "/other-feed.xml":
+                    document = rss(other_items, "本地数据库站")
                     content_type = "application/rss+xml; charset=utf-8"
                 else:
                     document = f"<html><body>本地原文：{self.path}</body></html>".encode("utf-8")
@@ -59,7 +101,7 @@ class SavedSearchesSmokeTest(unittest.TestCase):
         source_thread.start()
         web_process: subprocess.Popen | None = None
         try:
-            with tempfile.TemporaryDirectory(prefix=".feedloom-saved-searches-", dir=ROOT) as directory:
+            with tempfile.TemporaryDirectory(prefix=".feedloom-saved-searches-") as directory:
                 database = Path(directory) / "feedloom.json"
                 port = _free_port()
                 base = f"http://127.0.0.1:{port}"
@@ -76,13 +118,17 @@ class SavedSearchesSmokeTest(unittest.TestCase):
                 opml = (
                     '<opml version="2.0"><body>'
                     f'<outline type="rss" text="本地技术站" xmlUrl="http://127.0.0.1:{source_server.server_port}/feed.xml" />'
+                    f'<outline type="rss" text="本地数据库站" xmlUrl="http://127.0.0.1:{source_server.server_port}/other-feed.xml" />'
                     "</body></opml>"
                 )
                 imported = api("/api/opml/preview", "POST", {"xml": opml})
-                self.assertEqual(len(imported["feeds"]), 1)
-                self.assertEqual(api("/api/opml/import", "POST", {"feeds": imported["feeds"]})["added"], 1)
-                feed = api("/api/feeds")["feeds"][0]
-                self.assertEqual(api("/api/refresh", "POST", {})["new_articles"], 3)
+                self.assertEqual(len(imported["feeds"]), 2)
+                self.assertEqual(api("/api/opml/import", "POST", {"feeds": imported["feeds"]})["added"], 2)
+                feeds = api("/api/feeds")["feeds"]
+                feed_by_title = {feed["title"]: feed for feed in feeds}
+                feed = feed_by_title["本地技术站"]
+                other_feed = feed_by_title["本地数据库站"]
+                self.assertEqual(api("/api/refresh", "POST", {})["new_articles"], 4)
 
                 tag_rule = api(
                     "/api/tag-rules",
@@ -115,20 +161,118 @@ class SavedSearchesSmokeTest(unittest.TestCase):
                 results = api(result_path)["articles"]
                 self.assertEqual({article["title"] for article in results}, {"Python 入门指南", "Python 进阶指南"})
                 self.assertEqual(results[0]["tags"], ["学习"])
+                self.assertEqual(
+                    results[0]["match_evidence"],
+                    [{"keyword": "指南", "locations": ["title"]}],
+                )
+
+                topic = api(
+                    "/api/saved-searches",
+                    "POST",
+                    {
+                        "name": "Python 入门主题",
+                        "keywords": ["指南", "基础"],
+                        "keyword_mode": "all",
+                        "feed_ids": [feed["id"]],
+                    },
+                )["search"]
+                self.assertEqual(topic["keywords"], ["指南", "基础"])
+                self.assertEqual(topic["keyword_mode"], "all")
+                self.assertEqual(topic["feed_ids"], [feed["id"]])
+                topic_path = f"/api/saved-searches/{quote(topic['id'], safe='')}/articles"
+                topic_results = api(topic_path)["articles"]
+                self.assertEqual([article["title"] for article in topic_results], ["Python 入门指南"])
+                self.assertEqual(
+                    topic_results[0]["match_evidence"],
+                    [
+                        {"keyword": "指南", "locations": ["title"]},
+                        {"keyword": "基础", "locations": ["summary"]},
+                    ],
+                )
+
+                any_topic = api(
+                    "/api/saved-searches",
+                    "POST",
+                    {
+                        "name": "Python 指南或基础主题",
+                        "keywords": ["指南", "基础"],
+                        "keyword_mode": "any",
+                        "feed_ids": [feed["id"]],
+                    },
+                )["search"]
+                any_topic_path = f"/api/saved-searches/{quote(any_topic['id'], safe='')}/articles"
+                any_topic_results = api(any_topic_path)["articles"]
+                any_topic_titles = {article["title"] for article in any_topic_results}
+                self.assertEqual(any_topic_titles, {"Python 入门指南", "Python 进阶指南"})
+                advanced = next(article for article in any_topic_results if article["title"] == "Python 进阶指南")
+                self.assertEqual(
+                    advanced["match_evidence"],
+                    [{"keyword": "指南", "locations": ["title"]}],
+                )
+
+                other_topic = api(
+                    "/api/saved-searches",
+                    "POST",
+                    {
+                        "name": "数据库基础主题",
+                        "keywords": ["基础"],
+                        "keyword_mode": "any",
+                        "feed_ids": [other_feed["id"]],
+                    },
+                )["search"]
+                other_topic_path = f"/api/saved-searches/{quote(other_topic['id'], safe='')}/articles"
+                self.assertEqual(
+                    [article["title"] for article in api(other_topic_path)["articles"]],
+                    ["SQL 基础手册"],
+                )
+
+                items.extend(
+                    [
+                        ("Python 发布指南", "release-guide", "Python 最新发布内容"),
+                        ("Python 基础指南专题", "basics-guide", "Python 专题内容"),
+                    ]
+                )
+                self.assertEqual(api("/api/refresh", "POST", {})["new_articles"], 2)
+                refreshed_any_titles = {article["title"] for article in api(any_topic_path)["articles"]}
+                self.assertEqual(
+                    refreshed_any_titles,
+                    {"Python 入门指南", "Python 进阶指南", "Python 发布指南", "Python 基础指南专题"},
+                )
+                refreshed_all_titles = {article["title"] for article in api(topic_path)["articles"]}
+                self.assertEqual(
+                    refreshed_all_titles,
+                    {"Python 入门指南", "Python 基础指南专题"},
+                )
 
                 opened = _request(results[0]["link"]).decode("utf-8")
                 self.assertIn("本地原文", opened)
-                read_article = results[0]
+                read_article = next(article for article in results if article["title"] == "Python 入门指南")
+                topic_article_id = read_article["id"]
+                api(f"/api/articles/{quote(topic_article_id, safe='')}/favorite", "POST", {})
                 api("/api/digest/read", "POST", {"article_id": read_article["id"]})
+                updated_topic_article = next(
+                    article for article in api(topic_path)["articles"] if article["id"] == topic_article_id
+                )
+                self.assertTrue(updated_topic_article["read_at"])
+                self.assertTrue(updated_topic_article["is_favorite"])
                 self.assertEqual(
                     {article["title"] for article in api(result_path)["articles"]},
-                    {"Python 进阶指南" if read_article["title"] == "Python 入门指南" else "Python 入门指南"},
+                    {
+                        "Python 进阶指南",
+                        "Python 发布指南",
+                        "Python 基础指南专题",
+                    },
                 )
 
                 api("/api/digest/unread", "POST", {"article_id": read_article["id"]})
                 self.assertEqual(
                     {article["title"] for article in api(result_path)["articles"]},
-                    {"Python 入门指南", "Python 进阶指南"},
+                    {
+                        "Python 入门指南",
+                        "Python 进阶指南",
+                        "Python 发布指南",
+                        "Python 基础指南专题",
+                    },
                 )
 
                 edited = api(
@@ -150,11 +294,23 @@ class SavedSearchesSmokeTest(unittest.TestCase):
                 self.assertEqual(persisted[0]["name"], "已读 Python 指南")
                 self.assertEqual(persisted[0]["feed_ids"], [feed["id"]])
                 self.assertEqual(persisted[0]["tags"], ["学习"])
+                persisted_topic = next(search for search in persisted if search["id"] == topic["id"])
+                self.assertEqual(persisted_topic["keywords"], ["指南", "基础"])
+                self.assertEqual(persisted_topic["keyword_mode"], "all")
+                self.assertEqual(persisted_topic["feed_ids"], [feed["id"]])
+                restarted_topic_article = next(
+                    article for article in api(topic_path)["articles"] if article["id"] == topic_article_id
+                )
+                self.assertTrue(restarted_topic_article["read_at"])
+                self.assertTrue(restarted_topic_article["is_favorite"])
                 self.assertEqual(
                     {article["title"] for article in api(result_path)["articles"]},
                     {read_article["title"]},
                 )
 
+                api(f"/api/saved-searches/{quote(topic['id'], safe='')}", "DELETE")
+                api(f"/api/saved-searches/{quote(any_topic['id'], safe='')}", "DELETE")
+                api(f"/api/saved-searches/{quote(other_topic['id'], safe='')}", "DELETE")
                 api(f"/api/saved-searches/{quote(search_id, safe='')}", "DELETE")
                 self.assertEqual(api("/api/saved-searches")["searches"], [])
         finally:

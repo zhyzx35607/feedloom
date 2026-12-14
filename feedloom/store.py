@@ -24,6 +24,7 @@ from .reading_highlights import create_highlight
 from .reading_calendar import validate_scheduled_date
 from .reading_queue import move_queue_item, normalize_queue_order, ordered_queue_ids
 from .saved_searches import matches as saved_search_matches
+from .saved_searches import match_evidence as saved_search_match_evidence
 from .saved_searches import normalize as normalize_saved_search
 from .keyword_watch import RULE_FIELDS as KEYWORD_RULE_FIELDS, matches as keyword_rule_matches
 from .mute_rules import matches as mute_rule_matches
@@ -445,11 +446,15 @@ class Store:
             search = self._saved_searches.get(search_id)
             if search is None:
                 raise ValueError("找不到已保存筛选")
-            articles = self.articles(query=search.get("query"), limit=None)
-            found = [
-                article for article in articles
-                if saved_search_matches(search, article)
-            ]
+            query = None if search.get("keywords") else search.get("query")
+            articles = self.articles(query=query, limit=None)
+            found = []
+            for article in articles:
+                if not saved_search_matches(search, article):
+                    continue
+                item = dict(article)
+                item["match_evidence"] = saved_search_match_evidence(search, article)
+                found.append(item)
             return found if limit is None else found[: max(0, limit)]
 
     def _article_mute_rules(self, article: dict) -> list[dict]:
@@ -1189,6 +1194,9 @@ class Store:
                     "feed_id": feed_id,
                     "fetched_at": fetched_at,
                 }
+                if current:
+                    article["read_at"] = current.get("read_at", "")
+                    article["is_favorite"] = current.get("is_favorite", False)
                 article["author"] = str(
                     entry.get("author") or current.get("author") or ""
                 ).strip()

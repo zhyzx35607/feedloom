@@ -3,10 +3,32 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import re
 from uuid import uuid4
 
 
 READ_STATUSES = {"all", "unread", "read"}
+KEYWORD_MATCH_MODES = {"any", "all"}
+SEARCHABLE_FIELDS = ("title", "summary", "content", "fulltext_text")
+
+
+def _normalize_keywords(value: object) -> list[str]:
+    if isinstance(value, str):
+        values = re.split(r"[,，、;；\n\r]+", value)
+    elif isinstance(value, list):
+        values = value
+    else:
+        raise ValueError("关键词必须是列表或文本")
+
+    keywords = []
+    seen = set()
+    for item in values:
+        keyword = str(item).strip()
+        folded = keyword.casefold()
+        if keyword and folded not in seen:
+            keywords.append(keyword)
+            seen.add(folded)
+    return keywords
 
 
 def normalize(values: dict, existing: dict | None = None) -> dict:
@@ -18,6 +40,11 @@ def normalize(values: dict, existing: dict | None = None) -> dict:
     name = str(data.get("name") or "").strip()
     if not name:
         raise ValueError("请填写筛选名称")
+
+    keywords = _normalize_keywords(data.get("keywords", []))
+    keyword_mode = str(data.get("keyword_mode") or "any").strip()
+    if keyword_mode not in KEYWORD_MATCH_MODES:
+        raise ValueError("关键词匹配方式必须是 any 或 all")
 
     feed_ids = data.get("feed_ids", [])
     if not isinstance(feed_ids, list):
@@ -44,6 +71,8 @@ def normalize(values: dict, existing: dict | None = None) -> dict:
         "id": str(data.get("id") or uuid4().hex[:12]),
         "name": name,
         "query": str(data.get("query") or "").strip(),
+        "keywords": keywords,
+        "keyword_mode": keyword_mode,
         "feed_ids": selected_feed_ids,
         "tags": selected_tags,
         "read_status": read_status,
@@ -53,7 +82,16 @@ def normalize(values: dict, existing: dict | None = None) -> dict:
 
 
 def matches(search: dict, article: dict) -> bool:
-    """Return whether an article satisfies a saved search's non-text filters."""
+    """Return whether an article satisfies a saved search's conditions."""
+    keywords = search.get("keywords", [])
+    if keywords:
+        matched_keywords = match_evidence(search, article)
+        keyword_mode = search.get("keyword_mode", "any")
+        if keyword_mode == "all" and len(matched_keywords) != len(keywords):
+            return False
+        if keyword_mode != "all" and not matched_keywords:
+            return False
+
     feed_ids = search.get("feed_ids", [])
     if feed_ids:
         article_feed_ids = {str(article.get("feed_id", ""))}
@@ -80,3 +118,24 @@ def matches(search: dict, article: dict) -> bool:
     if read_status == "read" and not article.get("read_at"):
         return False
     return True
+
+
+def match_evidence(search: dict, article: dict) -> list[dict]:
+    """Return each matched keyword and the searchable fields containing it."""
+    keywords = search.get("keywords", [])
+    if not keywords:
+        query = str(search.get("query") or "").strip()
+        keywords = [query] if query else []
+
+    evidence = []
+    for keyword in keywords:
+        keyword = str(keyword)
+        folded_keyword = keyword.casefold()
+        locations = [
+            field
+            for field in SEARCHABLE_FIELDS
+            if folded_keyword in str(article.get(field, "")).casefold()
+        ]
+        if locations:
+            evidence.append({"keyword": keyword, "locations": locations})
+    return evidence
