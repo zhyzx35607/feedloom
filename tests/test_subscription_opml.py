@@ -99,11 +99,13 @@ class SubscriptionOpmlTest(unittest.TestCase):
                 </body></opml>""",
                 encoding="utf-8",
             )
-            failed_import = run_cli_result("import-opml", str(invalid_path), "--yes")
-            self.assertNotEqual(failed_import.returncode, 0)
-            self.assertIn("1 个可新增，0 个重复，1 个无效", failed_import.stdout)
-            self.assertIn("未导入任何订阅", failed_import.stderr)
-            self.assertNotIn("https://example.net/new.xml", run_cli("list"))
+            mixed_import = run_cli_result("import-opml", str(invalid_path), "--yes")
+            self.assertEqual(mixed_import.returncode, 0, mixed_import.stderr)
+            self.assertIn("1 个可新增，0 个重复（文件内重复 0 个，当前清单已有 0 个），1 个无效", mixed_import.stdout)
+            self.assertIn("将忽略 1 个无效条目", mixed_import.stdout)
+            self.assertIn("成功新增 1 个订阅源，跳过重复 0 个，忽略无效 1 个", mixed_import.stdout)
+            self.assertIn("https://example.net/new.xml", run_cli("list"))
+            self.assertNotIn("file:///new.xml", run_cli("list"))
 
 
 if __name__ == "__main__":

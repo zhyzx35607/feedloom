@@ -327,18 +327,48 @@ def main() -> int:
             web_process = start_web(source_database, first_port)
             wait_for_web(web_process, first_url)
 
-            preview = request_json(
+            preview_report = request_json(
                 first_url,
                 "/api/opml/preview",
                 "POST",
                 {"xml": source_xml},
-            )["feeds"]
+            )
+            require(
+                preview_report.get("duplicates") == 1,
+                f"web OPML preview reported unexpected duplicates: {preview_report}",
+            )
+            require(
+                preview_report.get("invalid") == 1,
+                f"web OPML preview reported unexpected invalid entries: {preview_report}",
+            )
+            preview = preview_report["feeds"]
             require(len(preview) == 3, "web OPML preview did not return all grouped feeds")
             require(all(not feed["exists"] for feed in preview), "new feeds were marked as existing")
             require(
                 {feed["url"]: feed["category"] for feed in preview} == expected_categories,
                 "web OPML preview lost nested category paths",
             )
+
+            invalid_status, invalid_result = request_json_failure(
+                first_url,
+                "/api/opml/import",
+                "POST",
+                {
+                    "feeds": [
+                        *preview,
+                        {"url": "file:///invalid-feed.xml", "title": "无效地址"},
+                    ]
+                },
+            )
+            require(
+                invalid_status == 400 and invalid_result.get("invalid") == 1,
+                f"web OPML import did not reject the invalid mixed batch: {invalid_result}",
+            )
+            require(
+                not request_json(first_url, "/api/feeds")["feeds"],
+                "invalid mixed OPML import partially persisted valid subscriptions",
+            )
+
             imported = request_json(
                 first_url,
                 "/api/opml/import",
@@ -346,6 +376,16 @@ def main() -> int:
                 {"feeds": preview},
             )
             require(imported == {"added": 3, "skipped": 0}, f"unexpected web import result: {imported}")
+            duplicate_import = request_json(
+                first_url,
+                "/api/opml/import",
+                "POST",
+                {"feeds": preview},
+            )
+            require(
+                duplicate_import == {"added": 0, "skipped": 3},
+                f"unexpected web duplicate-import result: {duplicate_import}",
+            )
             listed = request_json(first_url, "/api/feeds")["feeds"]
             require(
                 {feed["url"]: feed["category"] for feed in listed} == expected_categories,

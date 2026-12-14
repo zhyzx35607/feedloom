@@ -788,13 +788,20 @@ def main(argv: list[str] | None = None) -> int:
         parsed = preview["feeds"]
         new_feeds = [feed for feed in parsed if not feed["exists"]]
         existing_count = len(parsed) - len(new_feeds)
-        duplicate_count = preview["duplicates"] + existing_count
+        file_duplicate_count = preview["duplicates"]
+        duplicate_count = file_duplicate_count + existing_count
         invalid_count = preview["invalid"]
         preview_only = args.command == "opml" and args.opml_command == "preview"
         print(
-            f"OPML 统计：{len(new_feeds)} 个可新增，{duplicate_count} 个重复，"
+            f"OPML 统计：{len(new_feeds)} 个可新增，{duplicate_count} 个重复"
+            f"（文件内重复 {file_duplicate_count} 个，当前清单已有 {existing_count} 个），"
             f"{invalid_count} 个无效。"
         )
+        if invalid_count:
+            if preview_only:
+                print(f"有 {invalid_count} 个无效条目，不会作为有效订阅展示。")
+            else:
+                print(f"将忽略 {invalid_count} 个无效条目，继续导入其余有效的新订阅。")
         print("订阅预览：")
         for feed in (parsed if preview_only else new_feeds):
             title = feed.get("title") or feed.get("url", "")
@@ -802,17 +809,17 @@ def main(argv: list[str] | None = None) -> int:
             category_text = f"分组：{category}" if category else "分组：未分类"
             status = "已存在，导入时跳过" if feed["exists"] else "将新增"
             print(f"  - {title}（{category_text}；{status}）\n    {feed.get('url', '')}")
-        if preview["duplicates"]:
-            print(f"文件内有 {preview['duplicates']} 个重复地址，将只保留首次出现的项目。")
+        if file_duplicate_count:
+            print(f"文件内有 {file_duplicate_count} 个重复地址，将只保留首次出现的项目。")
         if existing_count:
             print(f"当前清单中已有 {existing_count} 个订阅源，导入时将跳过。")
-        if invalid_count:
-            print("发现无效订阅项目，未导入任何订阅；请修正地址后重新导入。", file=sys.stderr)
-            return 1
         if preview_only:
             return 0
         if not new_feeds:
-            print("没有需要导入的新订阅源。")
+            print(
+                f"没有需要导入的新订阅源（跳过重复 {duplicate_count} 个，"
+                f"忽略无效 {invalid_count} 个）。"
+            )
             return 0
 
         confirmed = args.yes
@@ -833,8 +840,9 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         skipped_count = duplicate_count + result["skipped"]
         print(
-            f"OPML 导入完成：已导入 {result['added']} 个订阅源（成功新增 "
-            f"{result['added']} 个，跳过重复 {skipped_count} 个，无效 {invalid_count} 个）。"
+            f"OPML 导入完成：已导入 {result['added']} 个订阅源，"
+            f"成功新增 {result['added']} 个订阅源，"
+            f"跳过重复 {skipped_count} 个，忽略无效 {invalid_count} 个。"
         )
         return 0
     if args.command == "export-opml" or (

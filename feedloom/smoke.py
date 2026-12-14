@@ -133,7 +133,7 @@ def _verify_opml_cli() -> None:
 
         preview = run_cli(db_path, "import-opml", str(source_path), input_text="n\n")
         for value in (
-            "OPML 统计：2 个可新增，0 个重复，0 个无效。",
+            "OPML 统计：2 个可新增，0 个重复（文件内重复 0 个，当前清单已有 0 个），0 个无效。",
             "本地 RSS 示例（分组：技术；将新增）",
             "本地 Atom 示例（分组：研究；将新增）",
             "已取消导入",
@@ -144,7 +144,7 @@ def _verify_opml_cli() -> None:
             raise RuntimeError("取消 OPML 预览后不应添加订阅源")
 
         imported = run_cli(db_path, "import-opml", str(source_path), "--yes")
-        if "成功新增 2 个，跳过重复 0 个，无效 0 个" not in imported:
+        if "成功新增 2 个订阅源，跳过重复 0 个，忽略无效 0 个" not in imported:
             raise RuntimeError("CLI 未按确认导入两条 OPML 订阅")
 
         # Each invocation starts a new process and Store, proving persisted reads.
