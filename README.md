@@ -8,6 +8,7 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器，可抓取订阅文章、�
 - 查看订阅源健康状态、最近成功抓取时间、最近错误和连续失败次数；可筛选异常来源、单独重试，并在确认后更新 HTTP 重定向到的新地址。
 - 从 OPML 文件预览并确认批量导入 RSS/Atom 订阅，也可将现有订阅导出为 OPML，便于在阅读器之间迁移。
 - 在简洁的网页界面中按来源阅读文章，并搜索标题和正文。
+- 在网页文章列表按已读或未读状态筛选，并直接将文章标记为已读或未读；命令行也可按状态筛选文章并更新阅读状态。
 - 在文章列表或详情页收藏、取消收藏文章；命令行可添加、移除和列出收藏，网页文章列表可筛选为仅显示已收藏文章。
 - 为已获取正文的单篇文章生成并保存简体中文摘要卡片，列出 3～5 条关键要点、适合人群和预计阅读时间；列表可快速查看摘要状态与内容，详情页可重新生成或删除，并保留原文入口。
 - 从顶部「已保存筛选」创建、查看和管理命名筛选，按关键词、订阅源、标签和阅读状态查找文章；可打开结果文章并标记已读或未读。
@@ -444,7 +445,9 @@ python scripts/smoke_opml_transfer.py
 | `opml preview <文件>` | 预览 OPML 订阅、分组映射和已存在状态 |
 | `opml import <文件> [--yes]` | 导入 OPML 中的订阅；已有地址会跳过 |
 | `opml export [--group 分组] [-o 文件]` | 导出全部订阅或指定分组；省略文件时输出到终端 |
-| `articles [--feed 标识] [--search 关键词]` | 浏览文章，并按订阅源或关键词筛选 |
+| `articles [--feed 标识] [--search 关键词] [--status all\|unread\|read]` | 浏览文章，并按订阅源、关键词或阅读状态筛选；状态默认 `all` |
+| `article read <文章标识>` | 将文章标记为已读 |
+| `article unread <文章标识>` | 将文章标记为未读 |
 | `favorite add <文章标识>` | 收藏文章 |
 | `favorite remove <文章标识>` | 取消收藏文章 |
 | `favorite list` | 列出已收藏文章 |
@@ -476,6 +479,19 @@ uv run python -m feedloom brief --output 每日简报.md --audio 每日简报.wa
 ```
 
 音频依赖已安装并可用的本机语音合成程序，例如 Linux 上的 `espeak-ng` 或 `espeak`，以及 macOS 上的 `say`。具体可用语言和音频格式由本机引擎决定。未安装语音合成程序时，Markdown 导出仍可正常使用。
+
+### 筛选未读文章并保存阅读进度
+
+网页顶部打开「订阅文章」，使用阅读状态筛选框查看全部、未读或已读文章；列表中的「标记已读」和「标记未读」按钮可随时更新单篇文章。命令行可按状态筛选，并用文章标识切换阅读状态：
+
+```sh
+uv run python -m feedloom articles --status unread
+uv run python -m feedloom article read <文章标识>
+uv run python -m feedloom articles --status read
+uv run python -m feedloom article unread <文章标识>
+```
+
+网页和命令行共用本机数据文件，阅读状态会在应用重启后保留。
 
 命令行导出时，先从 `articles` 输出中复制文章标识，并按期望的阅读顺序传入：
 
@@ -556,18 +572,20 @@ uv run python -m feedloom queue list --topic "科技"
 
 ## 开发与验证
 
-在仓库根目录执行以下命令，可运行与 GitHub Actions 相同的端到端冒烟、稍后阅读、OPML 往返、功能、语法和 JavaScript 检查：
+在仓库根目录执行以下命令，可运行与 GitHub Actions 相同的端到端冒烟、稍后阅读、收藏、OPML 往返、已读状态、功能、语法和 JavaScript 检查：
 
 ```sh
 python3 -m feedloom smoke
 python3 scripts/smoke_reading_queue.py
+python3 scripts/smoke_saved_articles.py
 python3 scripts/smoke_opml_transfer.py
+python3 scripts/smoke_unread_articles.py
 python3 -m unittest discover -s tests -v
 python3 -m compileall -q feedloom tests
 node --test tests/test_keyboard_reading.js tests/test_article_highlights_anchors.js
 ```
 
-`smoke` 会启动本地样例 RSS 服务和真实网页应用，验证网页刷新 1 个订阅源并新增 2 篇文章、打开文章并读取订阅正文，以及阅读日历、OPML、阅读清单和 Markdown 导出。该验证使用临时数据文件，不依赖外部 RSS 服务。GitHub Actions 会逐项运行上面的六条命令，任何一步失败都会使检查失败。
+`smoke` 会启动本地样例 RSS 服务和真实网页应用，验证网页刷新 1 个订阅源并新增 2 篇文章、打开文章并读取订阅正文，以及阅读日历、OPML、阅读清单和 Markdown 导出。已读状态冒烟脚本通过本地 RSS、真实 CLI 和网页接口验证筛选、标记及重启恢复；这些验证均使用临时数据文件，不依赖外部 RSS 服务。GitHub Actions 会逐项运行上面的命令，任何一步失败都会使检查失败。
 
 保存筛选冒烟测试使用本地 RSS 文章验证标签筛选、打开结果和标记已读，并编辑筛选后重启应用确认保存条件仍可使用：
 

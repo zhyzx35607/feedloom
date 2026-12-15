@@ -342,8 +342,11 @@ class Store:
         tag: str | None = None,
         include_muted: bool = False,
         favorites_only: bool = False,
+        read_status: str = "all",
     ) -> list[dict]:
         with self._synchronized():
+            if read_status not in {"all", "read", "unread"}:
+                raise ValueError("阅读状态应为 all、read 或 unread")
             feed_ids = None
             if feed_id:
                 feed = self.get_feed(feed_id)
@@ -366,6 +369,10 @@ class Store:
             found = []
             for article in annotated_articles:
                 if article.get("duplicate_absorbed"):
+                    continue
+                if read_status != "all" and bool(article.get("read_at")) != (
+                    read_status == "read"
+                ):
                     continue
                 if favorites_only and not article.get("is_favorite", False):
                     continue
@@ -1594,6 +1601,11 @@ class Store:
             result.setdefault(
                 "feed_title", self._feeds.get(result.get("feed_id"), {}).get("title", "")
             )
+            queue_item = self._reading_queue.get(article_id, {})
+            queued_read_at = (
+                queue_item.get("read_at", "") if isinstance(queue_item, dict) else ""
+            )
+            result["read_at"] = result.get("read_at") or queued_read_at
             return result
 
     def get_article_summary(self, article_id: str) -> dict | None:
