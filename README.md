@@ -37,7 +37,7 @@ python3 -m feedloom queue add --topic "本周待读" --note "稍后核对来源"
 python3 -m feedloom queue list --topic "本周待读"
 ```
 
-在网页中，可通过文章列表的关键词搜索、来源和已读状态筛选文章，再从列表或文章详情加入稍后阅读。打开「稍后阅读」可调整顺序、按主题筛选；点击「开始阅读」后，可用「上一篇」「下一篇」浏览队列，或用「读完并继续」标记已读并前往下一篇未读文章。
+在网页中，可通过文章列表的关键词搜索、来源和已读状态筛选文章，再从列表或文章详情加入稍后阅读。打开「稍后阅读」可调整顺序、按主题筛选；点击「开始阅读」进入连续阅读，用「上一篇」「下一篇」浏览队列，或用「读完并继续」标记当前文章已读并前往下一篇未读文章。
 
 调整队列顺序时，位置从 1 开始计数；完成阅读后可标记文章已读，或将其移出队列：
 
@@ -116,6 +116,7 @@ python3 -m playwright install chromium
 ```sh
 python3 -m feedloom smoke
 python3 scripts/smoke_reading_queue.py
+python scripts/smoke_reading_position_recovery.py --launch
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
 
