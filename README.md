@@ -37,7 +37,7 @@ python3 -m feedloom queue add --topic "本周待读" --note "稍后核对来源"
 python3 -m feedloom queue list --topic "本周待读"
 ```
 
-在网页中，可通过文章列表的关键词搜索、来源和已读状态筛选文章，再从列表或文章详情加入稍后阅读。打开「稍后阅读」可调整顺序、按主题筛选；点击「开始阅读」进入连续阅读，用「上一篇」「下一篇」浏览队列，或用「读完并继续」标记当前文章已读并前往下一篇未读文章。
+在网页中，可通过文章列表的关键词搜索、来源和已读状态筛选文章，再从列表或文章详情加入稍后阅读。打开「稍后阅读」可调整顺序、按主题筛选；点击「开始阅读」进入连续阅读，用「上一篇」「下一篇」浏览队列，或用「读完并继续」标记当前文章已读并前往下一篇未读文章。阅读位置会按文章保存在当前浏览器中，关闭文章、刷新页面或重启浏览器后可继续；选择「从头阅读」可重置位置。
 
 调整队列顺序时，位置从 1 开始计数；完成阅读后可标记文章已读，或将其移出队列：
 
@@ -104,7 +104,7 @@ python3 -m feedloom queue --help
 
 订阅、文章和阅读队列保存在本机 JSON 文件中，不会自动同步到云端。默认路径为 `${XDG_DATA_HOME:-~/.local/share}/feedloom/feedloom.json`；设置 `FEEDLOOM_DB`，或在子命令前添加全局 `--db <路径>`，可改用其他数据库文件。刷新订阅时，Feedloom 会访问对应的 RSS/Atom 地址；使用模型摘要等功能时，文章内容会发送到 `FEEDLOOM_API_BASE` 指定的服务。
 
-Feedloom 本身以及下面列出的内置和阅读队列冒烟检查不需要浏览器。只有运行真实浏览器冒烟检查（例如 `scripts/smoke_source_retry.py`）时才需要 Playwright Python 包和 Playwright 管理的 Chromium；若当前环境尚未安装，可运行：
+Feedloom 本身以及内置样例和稍后阅读队列冒烟检查不依赖浏览器。阅读位置恢复和订阅源重试的浏览器冒烟检查需要 Playwright Python 包及 Playwright 管理的 Chromium；若当前环境尚未安装，可运行：
 
 ```sh
 python3 -m pip install playwright
@@ -116,7 +116,7 @@ python3 -m playwright install chromium
 ```sh
 python3 -m feedloom smoke
 python3 scripts/smoke_reading_queue.py
-python scripts/smoke_reading_position_recovery.py --launch
+python3 scripts/smoke_reading_position_recovery.py --launch
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
 

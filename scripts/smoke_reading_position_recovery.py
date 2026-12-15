@@ -1,22 +1,20 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import threading
+from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from xml.etree import ElementTree
-
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from feedloom.smoke import _free_port, _stop_web, _wait_for_web
-
 
 FIRST_TITLE = "Reading position recovery · Field notes"
 SECOND_TITLE = "Reading position recovery · Dispatches"
@@ -73,7 +71,7 @@ def make_feed_server(
     payload = ElementTree.tostring(root, encoding="utf-8", xml_declaration=True)
 
     class FeedHandler(BaseHTTPRequestHandler):
-        def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+        def do_GET(self) -> None:
             if self.path != "/feed.xml":
                 self.send_error(404)
                 return
@@ -137,14 +135,14 @@ def set_reader_offset(page, article_id: str, offset: int) -> None:
             || reader?.querySelector('.full-content');
           return root && Math.abs(Math.max(0, -root.getBoundingClientRect().top) - targetOffset) < 8;
         }""",
-        {"articleId": article_id, "targetOffset": offset},
+        arg={"articleId": article_id, "targetOffset": offset},
     )
     page.wait_for_function(
         """({articleId, keyPrefix, targetOffset}) => {
           const saved = JSON.parse(localStorage.getItem(keyPrefix + encodeURIComponent(articleId)) || 'null');
           return saved && saved.offset >= targetOffset - 8 && saved.offset <= targetOffset + 8;
         }""",
-        {
+        arg={
             "articleId": article_id,
             "keyPrefix": POSITION_KEY_PREFIX,
             "targetOffset": offset,
@@ -167,11 +165,28 @@ def open_reader(page, article_id: str) -> None:
             .find(element => element.dataset.articleId === articleId);
           return reader?.dataset.readerMode === 'subscription';
         }""",
-        article_id,
+        arg=article_id,
     )
     require(FIRST_MARKER in reader.locator(".full-content").inner_text()
             or SECOND_MARKER in reader.locator(".full-content").inner_text(),
             f"文章 {article_id} 的订阅正文没有显示测试标记")
+
+
+def show_articles(page) -> None:
+    page.locator("#articlesTab").click()
+    page.locator("#articleView").wait_for(state="visible")
+
+
+def wait_for_reader_open(page, article_id: str) -> None:
+    page.wait_for_function(
+        """articleId => {
+          const card = [...document.querySelectorAll('.article[data-article-id]')]
+            .find(element => element.dataset.articleId === articleId);
+          return card?.querySelector(':scope > details.article-detail')?.open === true;
+        }""",
+        arg=article_id,
+        timeout=30000,
+    )
 
 
 def close_reader(page, article_id: str) -> None:
@@ -186,11 +201,51 @@ def close_reader(page, article_id: str) -> None:
                 .find(element => element.dataset.articleId === articleId);
               return card && !card.querySelector(':scope > details.article-detail').open;
             }""",
-            article_id,
+            arg=article_id,
         )
 
 
 def require_offset(page, article_id: str, expected: int, context: str) -> None:
+    try:
+        page.wait_for_function(
+            """({articleId, expected}) => {
+          const card = [...document.querySelectorAll('.article[data-article-id]')]
+            .find(element => element.dataset.articleId === articleId);
+          const reader = card?.querySelector('.fulltext-reader');
+          const root = reader?.querySelector('.fulltext-pane:not([hidden]) .fulltext-body')
+            || reader?.querySelector('.full-content');
+          const actual = root && Math.max(0, -root.getBoundingClientRect().top);
+          return Number.isFinite(actual) && Math.abs(actual - expected) < 35;
+        }""",
+            arg={"articleId": article_id, "expected": expected},
+            timeout=5000,
+        )
+    except Exception as error:
+        state = page.evaluate(
+            """({articleId, keyPrefix, sessionKey}) => {
+              const card = [...document.querySelectorAll('.article[data-article-id]')]
+                .find(element => element.dataset.articleId === articleId);
+              const detail = card?.querySelector(':scope > details.article-detail');
+              const reader = card?.querySelector('.fulltext-reader');
+              const root = reader?.querySelector('.fulltext-pane:not([hidden]) .fulltext-body')
+                || reader?.querySelector('.full-content');
+              return {
+                detailOpen: detail?.open,
+                readerMode: reader?.dataset.readerMode,
+                positionRestored: reader?.dataset.positionRestored,
+                windowScrollY: window.scrollY,
+                actualOffset: root && Math.max(0, -root.getBoundingClientRect().top),
+                position: localStorage.getItem(keyPrefix + encodeURIComponent(articleId)),
+                session: localStorage.getItem(sessionKey),
+              };
+            }""",
+            arg={
+                "articleId": article_id,
+                "keyPrefix": POSITION_KEY_PREFIX,
+                "sessionKey": POSITION_SESSION_KEY,
+            },
+        )
+        raise RuntimeError(f"{context}等待位置恢复超时：{state!r}") from error
     actual = actual_reader_offset(page, article_id)
     require(
         abs(actual - expected) < 35,
@@ -231,13 +286,14 @@ def require_browser_clean(errors: dict[str, list[str]]) -> None:
 def save_redacted_screenshot(page, path: Path) -> None:
     page.screenshot(
         path=str(path),
-        full_page=True,
+        full_page=False,
         style=SCREENSHOT_REDACTION_STYLE,
     )
 
 
 def run_smoke(artifacts: Path, launch_visible: bool) -> None:
     try:
+        from playwright.sync_api import Error as PlaywrightError
         from playwright.sync_api import sync_playwright
     except ImportError as error:
         raise RuntimeError("运行此烟测需要安装 Playwright Python 包及 Chromium。") from error
@@ -254,9 +310,10 @@ def run_smoke(artifacts: Path, launch_visible: bool) -> None:
     log_path = artifacts / "smoke.log"
     web_log = None
     page = None
+    previous_directory = Path.cwd()
 
     def log_event(message: str) -> None:
-        entry = f"{datetime.now(timezone.utc).isoformat(timespec='seconds')} {message}"
+        entry = f"{datetime.now(UTC).isoformat(timespec='seconds')} {message}"
         print(entry, flush=True)
         with log_path.open("a", encoding="utf-8") as log_file:
             log_file.write(entry + "\n")
@@ -325,6 +382,9 @@ def run_smoke(artifacts: Path, launch_visible: bool) -> None:
         headless = not (launch_visible and display_available)
         log_event(f"烟测产物目录：{artifacts}")
 
+        # Keep Chromium's Unix-domain singleton socket short; relative TMPDIR
+        # resolves under this artifact directory, so all files stay in $TMPDIR.
+        os.chdir(artifacts)
         with sync_playwright() as playwright:
             executable = Path(
                 os.environ.get(
@@ -334,8 +394,7 @@ def run_smoke(artifacts: Path, launch_visible: bool) -> None:
             )
             require(executable.is_file(), f"找不到 Chromium 可执行文件：{executable}")
             browser_environment = os.environ.copy()
-            if sys.platform.startswith("linux"):
-                browser_environment["TMPDIR"] = "/tmp"
+            browser_environment["TMPDIR"] = "."
 
             def launch_context():
                 return playwright.chromium.launch_persistent_context(
@@ -357,6 +416,12 @@ def run_smoke(artifacts: Path, launch_visible: bool) -> None:
             page.locator("#opmlFile").set_input_files(str(opml_path))
             page.locator("#opmlPanel").wait_for(state="visible")
             page.locator("#opmlConfirm").click()
+            page.wait_for_function(
+                "expected => document.querySelectorAll('#articles > .article').length === expected",
+                arg=2,
+                timeout=30000,
+            )
+            show_articles(page)
             page.wait_for_function(
                 "expected => document.querySelectorAll('#articles > .article').length === expected",
                 arg=2,
@@ -392,8 +457,9 @@ def run_smoke(artifacts: Path, launch_visible: bool) -> None:
             require_offset(page, first_id, 1500, "初次阅读")
 
             page.reload(wait_until="networkidle")
+            show_articles(page)
             page.locator(f'.article[data-article-id="{first_id}"]').wait_for()
-            open_reader(page, first_id)
+            wait_for_reader_open(page, first_id)
             require_offset(page, first_id, 1500, "页面重新加载后恢复")
 
             close_reader(page, first_id)
@@ -415,8 +481,9 @@ def run_smoke(artifacts: Path, launch_visible: bool) -> None:
             capture_browser_errors(page, errors)
             page.route(base_url + "/favicon.ico", lambda route: route.fulfill(status=204, body=""))
             page.goto(base_url + "/", wait_until="networkidle")
+            show_articles(page)
             page.locator(f'.article[data-article-id="{first_id}"]').wait_for()
-            open_reader(page, first_id)
+            wait_for_reader_open(page, first_id)
             require_offset(page, first_id, 1500, "浏览器重启后恢复")
             log_event("重新加载、关闭详情、切换文章和重启浏览器均恢复了阅读位置。")
 
@@ -435,7 +502,7 @@ def run_smoke(artifacts: Path, launch_visible: bool) -> None:
                     || reader?.querySelector('.full-content');
                   return root && Math.max(0, -root.getBoundingClientRect().top) < 8;
                 }""",
-                first_id,
+                arg=first_id,
             )
             require_offset(page, first_id, 0, "从头阅读")
 
@@ -474,7 +541,7 @@ def run_smoke(artifacts: Path, launch_visible: bool) -> None:
         if page is not None:
             try:
                 save_redacted_screenshot(page, screenshot_path)
-            except Exception as screenshot_error:
+            except (OSError, PlaywrightError) as screenshot_error:
                 diagnostics.append(f"截图保存失败：{screenshot_error}")
                 (artifacts / "browser-errors.txt").write_text(
                     "\n".join(diagnostics) + "\n", encoding="utf-8"
@@ -483,6 +550,7 @@ def run_smoke(artifacts: Path, launch_visible: bool) -> None:
         log_event(f"失败诊断：{artifacts / 'browser-errors.txt'}")
         raise
     finally:
+        os.chdir(previous_directory)
         _stop_web(web_process) if web_process is not None else None
         if web_log is not None:
             web_log.close()
@@ -512,9 +580,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    artifacts = args.artifacts_dir.expanduser().resolve() if args.artifacts_dir else Path(
-        tempfile.mkdtemp(prefix="feedloom-reading-position-")
-    )
+    if args.artifacts_dir:
+        artifacts = args.artifacts_dir.expanduser().resolve()
+    else:
+        temp_root = Path(os.environ.get("TMPDIR") or tempfile.gettempdir()).expanduser()
+        artifacts = Path(
+            tempfile.mkdtemp(prefix="feedloom-reading-position-", dir=temp_root)
+        )
     artifacts.mkdir(parents=True, exist_ok=True)
     run_smoke(artifacts, args.launch)
     return 0

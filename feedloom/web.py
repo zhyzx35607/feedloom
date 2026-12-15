@@ -305,7 +305,7 @@ function readingPositionKey(articleId){return READING_POSITION_PREFIX+encodeURIC
 function loadReadingPosition(articleId){try{return JSON.parse(localStorage.getItem(readingPositionKey(articleId))||'null')}catch{return null}}
 function saveReadingPosition(articleId,mode,offset){localStorage.setItem(readingPositionKey(articleId),JSON.stringify({mode,offset:Math.max(0,Number(offset)||0)}))}
 function loadReadingSession(){try{return JSON.parse(localStorage.getItem(READING_SESSION_KEY)||'null')}catch{return null}}
-function saveReadingSession(view,articleId,finished=false){localStorage.setItem(READING_SESSION_KEY,JSON.stringify({view,articleId:String(articleId),finished:Boolean(finished)}))}
+function saveReadingSession(view,articleId,open){localStorage.setItem(READING_SESSION_KEY,JSON.stringify({view,articleId:String(articleId),open:Boolean(open)}))}
 function clearReadingSession(){localStorage.removeItem(READING_SESSION_KEY)}
 function visibleReadingRoot(reader){
  if(!reader?.isConnected||reader.closest('[hidden]'))return null;
@@ -317,21 +317,40 @@ function visibleReadingRoot(reader){
 function restoreReadingPosition(reader){
  const saved=loadReadingPosition(reader?.dataset.articleId);
  if(!saved||!Number.isFinite(Number(saved.offset)))return;
- requestAnimationFrame(()=>{
+ Promise.resolve(reader?.setReaderMode?.(saved.mode)).then(()=>requestAnimationFrame(()=>{
   const root=visibleReadingRoot(reader);if(!root)return;
   const documentTop=root.getBoundingClientRect().top+window.scrollY;
   window.scrollTo({top:Math.max(0,documentTop+Number(saved.offset)),behavior:'instant'});
- });
+ })).catch(error=>say('恢复阅读位置失败：'+error.message));
 }
-function activateReadingReader(reader){
+function activateReadingReader(reader,view='articles'){
  if(activeReadingReader!==reader)saveActiveReadingPosition();
  activeReadingReader=reader;
- reader?.restoreReadingPosition?.();
+ if(!reader)return;
+ saveReadingSession(view,reader.dataset.articleId,true);
+ if(!loadReadingPosition(reader.dataset.articleId))saveReadingPosition(reader.dataset.articleId,reader.dataset.readerMode,0);
+ if(reader.dataset.positionRestored!=='true'){
+  reader.dataset.positionRestored='true';
+  reader.restoreReadingPosition?.();
+ }
 }
 function saveActiveReadingPosition(){
  const reader=activeReadingReader,root=visibleReadingRoot(reader);if(!root)return;
  const documentTop=root.getBoundingClientRect().top+window.scrollY;
- saveReadingPosition(reader.dataset.articleId,reader.dataset.readerMode,window.scrollY-documentTop);
+ const mode=reader.dataset.readerMode,offset=Math.max(0,window.scrollY-documentTop),saved=loadReadingPosition(reader.dataset.articleId);
+ if(offset===0&&saved?.mode===mode&&Number(saved.offset)>0)return;
+ saveReadingPosition(reader.dataset.articleId,mode,offset);
+}
+function restoreReadingSession(){
+ const session=loadReadingSession();
+ if(!session?.open||session.view!=='articles'||document.querySelector('#articleView').hidden)return;
+ const articleId=String(session.articleId||'');
+ const card=[...articlesNode.querySelectorAll(':scope > .article')].find(item=>item.dataset.articleId===articleId);
+ const detail=card?.querySelector(':scope > details.article-detail');
+ const reader=detail?.querySelector('.fulltext-reader');
+ if(!detail||!reader)return;
+ detail.open=true;
+ activateReadingReader(reader,'articles');
 }
 window.addEventListener('scroll',()=>{
  if(readingPositionFrame)return;
@@ -576,6 +595,7 @@ async function retryFeed(button){
 function makeFulltextReader(article,queueItems=[],onQueueNavigate=null,finished=false){
  const wrapper=document.createElement('section');
  wrapper.className='fulltext-reader';
+ wrapper.dataset.articleId=String(article.id);
  const summaryCard=makeArticleSummaryCard(article);
  const controls=document.createElement('div');controls.className='fulltext-controls';
  const originalButton=document.createElement('button');originalButton.type='button';originalButton.className='secondary';originalButton.textContent='阅读订阅内容';
@@ -675,6 +695,7 @@ function makeFulltextReader(article,queueItems=[],onQueueNavigate=null,finished=
  const openBilingualButton=document.createElement('button');openBilingualButton.type='button';openBilingualButton.className='secondary';openBilingualButton.textContent='打开已保存双语稿';
  const bilingualPane=document.createElement('section');bilingualPane.className='bilingual-reader';bilingualPane.hidden=true;
  function renderBilingualReading(reading){
+  saveActiveReadingPosition();
   bilingualPane.replaceChildren();
   const heading=document.createElement('h4');heading.textContent='双语阅读稿';bilingualPane.append(heading);
   const metadata=document.createElement('p');metadata.className='bilingual-meta';metadata.textContent=reading.created_at?'已保存 · '+reading.created_at:'已保存';bilingualPane.append(metadata);
@@ -686,7 +707,7 @@ function makeFulltextReader(article,queueItems=[],onQueueNavigate=null,finished=
    translationLabel.className='bilingual-meta';translationLabel.textContent='中文译文';translationText.className='translation';translationText.textContent=paragraph.translation||'';translation.append(translationLabel,translationText);
    row.append(original,translation);bilingualPane.append(row);
   }
-  fulltextPane.hidden=true;originalPane.hidden=true;bilingualPane.hidden=false;
+  fulltextPane.hidden=true;originalPane.hidden=true;bilingualPane.hidden=false;wrapper.dataset.readerMode='bilingual';
  }
  async function openSavedBilingualReading(){
   openBilingualButton.disabled=true;status.textContent='正在读取已保存的双语稿…';
@@ -701,9 +722,9 @@ function makeFulltextReader(article,queueItems=[],onQueueNavigate=null,finished=
   catch(error){status.textContent=error.message}
   finally{generateBilingualButton.disabled=false;generateBilingualButton.textContent='生成并保存双语稿'}
  };
- function displayFulltext(value){fulltextTitle.textContent=value.fulltext_title||value.title||'（无标题）';fulltextBody.innerHTML=value.fulltext_html||'';originalPane.hidden=true;fulltextPane.hidden=false;bilingualPane.hidden=true;status.textContent='全文已保存在本地，可离线阅读。'}
+ function displayFulltext(value){saveActiveReadingPosition();fulltextTitle.textContent=value.fulltext_title||value.title||'（无标题）';fulltextBody.innerHTML=value.fulltext_html||'';originalPane.hidden=true;fulltextPane.hidden=false;bilingualPane.hidden=true;wrapper.dataset.readerMode='fulltext';status.textContent='全文已保存在本地，可离线阅读。'}
  if(article.fulltext_fetched_at)displayFulltext(article);
- originalButton.onclick=()=>{originalPane.hidden=false;fulltextPane.hidden=true;bilingualPane.hidden=true;status.textContent=''};
+ originalButton.onclick=()=>{saveActiveReadingPosition();originalPane.hidden=false;fulltextPane.hidden=true;bilingualPane.hidden=true;wrapper.dataset.readerMode='subscription';status.textContent=''};
  fulltextButton.onclick=()=>{if(article.fulltext_fetched_at)displayFulltext(article);else status.textContent='请先获取全文。'};
  fetchButton.onclick=async()=>{
   fetchButton.disabled=true;fetchButton.textContent='正在获取…';status.textContent='正在读取公开网页正文…';
@@ -725,9 +746,17 @@ function makeFulltextReader(article,queueItems=[],onQueueNavigate=null,finished=
   finally{fetchButton.disabled=false}
  };
  if(!article.fulltext_fetched_at)fulltextButton.disabled=true;
- controls.append(originalButton,fulltextButton,fetchButton);
+ const restartButton=document.createElement('button');restartButton.type='button';restartButton.className='secondary';restartButton.dataset.readerAction='restart';restartButton.textContent='从头阅读';restartButton.onclick=()=>{const root=visibleReadingRoot(wrapper);if(!root)return;const documentTop=root.getBoundingClientRect().top+window.scrollY;window.scrollTo({top:Math.max(0,documentTop),behavior:'instant'});saveReadingPosition(article.id,wrapper.dataset.readerMode,0);saveReadingSession(activeView==='newsletter'?'newsletter':'articles',article.id,true);status.textContent='已回到文章开头。'};
+ controls.append(originalButton,fulltextButton,fetchButton,restartButton);
  bilingualControls.append(bilingualHeading,bilingualHint,generateBilingualButton,openBilingualButton);
  if(queueItems.length&&onQueueNavigate){const index=queueItems.findIndex(item=>item.id===article.id),previous=document.createElement('button'),next=document.createElement('button'),done=document.createElement('button');previous.type=next.type=done.type='button';previous.className=next.className='secondary';previous.textContent='上一篇';next.textContent='下一篇';done.textContent='读完并继续';previous.disabled=index<=0;next.disabled=index<0||index>=queueItems.length-1;done.disabled=finished;previous.onclick=()=>{if(index>0)onQueueNavigate(queueItems[index-1].id)};next.onclick=()=>{if(index>=0&&index<queueItems.length-1)onQueueNavigate(queueItems[index+1].id)};done.onclick=async()=>{done.disabled=true;status.textContent='正在保存阅读状态…';try{const result=await api('/api/queue/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:article.id})});if(result.next_article_id)await onQueueNavigate(result.next_article_id);else{status.textContent='已完成，队列中没有下一篇未读文章。';await onQueueNavigate(article.id,true)}}catch(error){status.textContent=error.message;done.disabled=false}};controls.append(previous,next,done)}
+ wrapper.dataset.readerMode=article.fulltext_fetched_at?'fulltext':'subscription';
+ wrapper.setReaderMode=async mode=>{
+  if(mode==='subscription'){originalButton.onclick();return}
+  if(mode==='fulltext'&&article.fulltext_fetched_at){displayFulltext(article);return}
+  if(mode==='bilingual'){await openSavedBilingualReading()}
+ };
+ wrapper.restoreReadingPosition=()=>restoreReadingPosition(wrapper);
  wrapper.append(summaryCard,controls,originalPane,fulltextPane,highlightPanel,bilingualControls,bilingualPane,status);return wrapper;
 }
 function safeOriginalUrl(value){try{const parsed=new URL(value);return ['http:','https:'].includes(parsed.protocol)?parsed.href:''}catch{return ''}}
@@ -856,7 +885,8 @@ document.querySelector('#statsWeek').addEventListener('change',event=>{if(event.
 async function loadArticles(){
  try{
   const params=new URLSearchParams();if(selectedFeed)params.set('feed',selectedFeed);if(searchNode.value.trim())params.set('q',searchNode.value.trim());if(articleFavoriteFilter.value)params.set('favorite','1');const readFilter=document.querySelector('#articleReadFilter').value,readWeek=document.querySelector('#articleReadWeek').value;if(readFilter)params.set('read',readFilter);if(readFilter==='read'&&readWeek)params.set('week_start',readWeek);const selectedTag=document.querySelector('#tagFilter').value;if(selectedTag)params.set('tag',selectedTag);const dateFilter=document.querySelector('#articleDateFilter'),selectedDate=dateFilter.value;if(selectedDate)params.set('date',selectedDate);params.set('sort',document.querySelector('#articleSort').value);for(const id of selectedArticleIds)params.append('id',id);
-  const [data,queueData]=await Promise.all([api('/api/articles?'+params),api('/api/queue')]);queueOrder=queueData.articles||[];window.currentArticles=data.articles||[];dateFilter.replaceChildren(new Option('全部日期',''));for(const day of data.available_dates||[])dateFilter.add(new Option(day,day));dateFilter.value=[...dateFilter.options].some(option=>option.value===selectedDate)?selectedDate:'';articlesNode.replaceChildren();
+  const hasExplicitSelection=selectedArticleIds.length>0;
+  const [data,queueData]=await Promise.all([api('/api/articles?'+params),api('/api/queue')]);queueOrder=queueData.articles||[];window.currentArticles=data.articles||[];dateFilter.replaceChildren(new Option('全部日期',''));for(const day of data.available_dates||[])dateFilter.add(new Option(day,day));dateFilter.value=[...dateFilter.options].some(option=>option.value===selectedDate)?selectedDate:'';saveActiveReadingPosition();articlesNode.replaceChildren();
   if(!data.articles.length){selectedArticleIds=[];const empty=document.createElement('div');empty.className='panel empty';empty.textContent='没有找到文章。可以更新订阅源，或调整搜索词。';articlesNode.append(empty);updateTopicSelection();renderEpubSelection();updateNewsletterSelection();return}
   for(const article of data.articles){
    const card=document.createElement('article');card.className='panel article';card.dataset.articleId=article.id;const title=document.createElement('h2');const href=safeOriginalUrl(article.link);
@@ -864,13 +894,14 @@ async function loadArticles(){
    const meta=document.createElement('div');meta.className='meta';meta.textContent=[article.feed_title,article.published].filter(Boolean).join(' · ');
    const tags=document.createElement('div');for(const tag of Array.isArray(article.tags)?article.tags:[]){const label=document.createElement('span');label.className='topic-label';label.textContent=tag;tags.append(label)}
    if(selectedEpubArticles.has(article.id))selectedEpubArticles.set(article.id,article);const duplicate=makeDuplicateDetails(article);const body=document.createElement('p');body.className='summary';body.textContent=article.summary||article.content||'';
-   const detail=document.createElement('details');detail.className='article-detail';const detailSummary=document.createElement('summary');detailSummary.textContent='文章详情';detail.append(detailSummary);if(duplicate)detail.append(duplicate);const navigateArticle=async(id)=>{const target=[...articlesNode.querySelectorAll('.article')].find(item=>item.dataset.articleId===String(id));if(!target)return;for(const openDetail of articlesNode.querySelectorAll('.article > details.article-detail[open]'))openDetail.open=false;const targetDetail=target.querySelector(':scope > details.article-detail');if(!targetDetail)return;targetDetail.open=true;targetDetail.scrollIntoView({behavior:'smooth',block:'start'})};const navigateQueue=async(id,finished=false)=>{activeQueueArticleId=id;queueFinished=finished;showView('queue',false);await loadQueue();queueReaderNode.scrollIntoView({behavior:'smooth',block:'start'})};detail.append(makeFulltextReader(article,{articles:window.currentArticles,onNavigate:navigateArticle,queueItems:article.in_queue?queueOrder:[],onQueueNavigate:navigateQueue}),makeQueueForm(article));addOriginalLink(detail,article);
+   const detail=document.createElement('details');detail.className='article-detail';const detailSummary=document.createElement('summary');detailSummary.textContent='文章详情';detail.append(detailSummary);if(duplicate)detail.append(duplicate);const navigateArticle=async(id)=>{const target=[...articlesNode.querySelectorAll('.article')].find(item=>item.dataset.articleId===String(id));if(!target)return;for(const openDetail of articlesNode.querySelectorAll('.article > details.article-detail[open]'))openDetail.open=false;const targetDetail=target.querySelector(':scope > details.article-detail');if(!targetDetail)return;targetDetail.open=true;targetDetail.scrollIntoView({behavior:'smooth',block:'start'})};const navigateQueue=async(id,finished=false)=>{activeQueueArticleId=id;queueFinished=finished;showView('queue',false);await loadQueue();queueReaderNode.scrollIntoView({behavior:'smooth',block:'start'})};const reader=makeFulltextReader(article,{articles:window.currentArticles,onNavigate:navigateArticle,queueItems:article.in_queue?queueOrder:[],onQueueNavigate:navigateQueue});detail.append(reader,makeQueueForm(article));detail.addEventListener('click',event=>{if(event.target!==detailSummary||!detail.open||activeReadingReader!==reader)return;saveActiveReadingPosition();saveReadingSession('articles',article.id,false);activeReadingReader=null;reader.dataset.positionRestored='false'});detail.addEventListener('toggle',()=>{if(detail.open)activateReadingReader(reader,'articles');else if(activeReadingReader===reader){saveReadingPosition(article.id,reader.dataset.readerMode,loadReadingPosition(article.id)?.offset||0);saveReadingSession('articles',article.id,false);activeReadingReader=null;reader.dataset.positionRestored='false'}});addOriginalLink(detail,article);
    const readStatus=document.createElement('span');readStatus.className='article-read-status';readStatus.textContent=article.read_at?'已读':'未读';
    const readStatusButton=document.createElement('button');readStatusButton.type='button';readStatusButton.className='secondary read-status-toggle';readStatusButton.dataset.action='read-status';readStatusButton.dataset.articleId=article.id;readStatusButton.dataset.readAction=article.read_at?'unread':'read';readStatusButton.textContent=article.read_at?'标记未读':'标记已读';
    const favoriteButton=document.createElement('button');favoriteButton.type='button';favoriteButton.className='secondary favorite-toggle';favoriteButton.dataset.action='favorite';favoriteButton.dataset.articleId=article.id;favoriteButton.textContent=article.is_favorite?'取消收藏':'收藏';favoriteButton.setAttribute('aria-pressed',String(Boolean(article.is_favorite)));
    card.append(title,meta,readStatus,readStatusButton,favoriteButton,tags);if(duplicate){const badge=document.createElement('span');badge.className='duplicate-badge';badge.textContent=`重复 · ${Number(article.duplicate_count)||(article.duplicate_sources||[]).length} 个来源`;card.append(badge)}card.append(makeNewsletterSelector(article),makeBriefSelector(article),makeEpubSelector(article),body,makeArticleSummaryCard(article,true),makeQueueForm(article),detail);articlesNode.append(card);
   }
   if(selectedArticleIds.length){articlesNode.querySelector('.article')?.scrollIntoView({behavior:'smooth',block:'start'});selectedArticleIds=[]}
+  if(!hasExplicitSelection)restoreReadingSession();
   updateTopicSelection();renderEpubSelection();updateNewsletterSelection();
  }catch(error){say(error.message)}
 }
@@ -1044,6 +1075,8 @@ async function saveKeywordRule(event){event.preventDefault();const button=docume
 async function handleKeywordRuleAction(button){const rule=keywordRules.find(item=>item.id===button.dataset.ruleId);if(!rule)return;button.disabled=true;try{if(button.dataset.keywordRuleAction==='edit'){editingKeywordRuleId=rule.id;document.querySelector('#keywordRuleName').value=rule.name||'';document.querySelector('#keywordRuleKeyword').value=rule.keyword||'';for(const [field,id] of [['title','keywordRuleTitle'],['summary','keywordRuleSummary'],['content','keywordRuleContent'],['author','keywordRuleAuthor']])document.querySelector('#'+id).checked=(rule.fields||[]).includes(field);document.querySelector('#keywordRuleActive').checked=Boolean(rule.active);updateKeywordRuleForm();document.querySelector('#keywordRuleName').focus()}else{await api('/api/keyword-rules/'+encodeURIComponent(rule.id),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...rule,active:!rule.active})});await loadKeywordRules();await loadKeywordWatch();say(rule.active?'关键词关注规则已停用，已有命中保留。':'关键词关注规则已启用。')}}catch(error){say('更新关键词规则失败：'+error.message)}finally{button.disabled=false}}
 document.querySelector('#keywordRuleForm').addEventListener('submit',saveKeywordRule);document.querySelector('#keywordRuleReset').onclick=resetKeywordRuleForm;for(const input of document.querySelectorAll('#keywordRuleForm input'))input.addEventListener('input',updateKeywordRuleForm);document.querySelector('#keywordRules').addEventListener('click',event=>{const button=event.target.closest('button[data-keyword-rule-action]');if(button)handleKeywordRuleAction(button)});
 function showView(view,load=true){
+ if(activeReadingReader)saveActiveReadingPosition();
+ activeView=view;
  const views=[['digest','digestView','digestTab'],['articles','articleView','articlesTab'],['readingStats','readingStatsView','readingStatsTab'],['queue','queueView','queueTab'],['highlights','highlightsView','highlightsTab'],['topics','topicView','topicsTab'],['rules','rulesView','rulesTab'],['keywordWatch','keywordWatchView','keywordWatchTab'],['keywordRules','keywordRulesView','keywordRulesTab'],['health','healthView','healthTab']];
  for(const [name,section,tab] of views){
   const active=view===name;document.querySelector('#'+section).hidden=!(active||(name==='articles'&&view==='newsletter'));
