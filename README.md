@@ -75,6 +75,23 @@ python3 -m feedloom reading-summary <文章ID1> <文章ID2> --output 选读文�
 - 在网页中制作可离线打开的 HTML 阅读包或 EPUB；命令行 `epub` 也可按指定文章 ID 和顺序导出 EPUB。
 - 在网页中收藏文章、查看阅读笔记、设置阅读日期，以及筛选、搜索和管理阅读状态。
 
+## 订阅源状态与重试
+
+用 `health list` 查看每个订阅源的抓取状态、最近成功时间、最近尝试时间、连续失败次数、文章数和最近错误原因。`待抓取` 表示尚无成功抓取记录；`失败` 表示最近一次抓取未成功；`长期未更新` 表示最近一次成功抓取已超过 7 天。可用 `--abnormal` 仅查看待处理的异常订阅源：
+
+```sh
+python3 -m feedloom health list
+python3 -m feedloom health list --abnormal
+```
+
+可按订阅源网址或 ID 单独重试。网页的「订阅源状态」页也支持筛选异常来源并逐个重试；如果来源跳转到新地址，确认后才会更新订阅地址：
+
+```sh
+python3 -m feedloom health retry <订阅源网址或ID>
+```
+
+抓取失败会保留该来源已有的文章和阅读状态，修复来源后重试即可继续更新。
+
 查看完整命令选项：
 
 ```sh
@@ -91,4 +108,11 @@ python3 -m feedloom queue --help
 ```sh
 python3 -m feedloom smoke
 python3 scripts/smoke_reading_queue.py
+python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
+```
+
+要验证订阅源状态和单源重试，可运行完整的真实入口冒烟脚本。脚本会启动本地 RSS 服务，依次返回成功、503 和恢复响应，并同时检查网页与 CLI 的逐源状态、失败原因、异常筛选、按 ID/URL 单独重试，以及失败期间文章、已读时间和稍后阅读队列保持不变：
+
+```sh
+python3 scripts/smoke_source_retry.py
 ```
