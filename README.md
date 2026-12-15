@@ -110,3 +110,9 @@ python3 -m feedloom smoke
 python3 scripts/smoke_reading_queue.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
+
+要验证订阅源状态和单源重试，可运行完整的真实入口冒烟脚本。脚本会启动本地 RSS 服务，依次返回成功、503 和恢复响应，并同时检查网页与 CLI 的逐源状态、失败原因、异常筛选、按 ID/URL 单独重试，以及失败期间文章、已读时间和稍后阅读队列保持不变：
+
+```sh
+python3 scripts/smoke_source_retry.py
+```
