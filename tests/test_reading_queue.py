@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -11,6 +12,45 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReadingQueueTest(unittest.TestCase):
+    def test_loading_queue_repairs_persist_positions(self) -> None:
+        with TemporaryDirectory(dir=ROOT) as directory:
+            database = Path(directory) / "feedloom.json"
+            store = Store(database)
+            feed = store.add_feed("https://example.com/feed.xml", "示例订阅")
+            store.save_feed(
+                feed["id"],
+                feed["title"],
+                "https://example.com/",
+                [
+                    {"title": "文章一", "link": "https://example.com/one"},
+                    {"title": "文章二", "link": "https://example.com/two"},
+                    {"title": "文章三", "link": "https://example.com/three"},
+                ],
+            )
+            article_ids = [article["id"] for article in store.articles(limit=None)]
+            for article_id in article_ids:
+                store.add_to_queue(article_id)
+
+            data = json.loads(database.read_text(encoding="utf-8"))
+            data["reading_queue"][article_ids[0]]["position"] = 7
+            data["reading_queue"][article_ids[1]].pop("position")
+            data["reading_queue"][article_ids[2]]["position"] = True
+            data["reading_queue"]["missing-article"] = {"position": 3}
+            database.write_text(json.dumps(data), encoding="utf-8")
+
+            restored = Store(database)
+            queue = restored.list_queue()
+            persisted = json.loads(database.read_text(encoding="utf-8"))["reading_queue"]
+
+            self.assertEqual([item["position"] for item in queue], [1, 2, 3])
+            self.assertEqual(
+                [persisted[item["id"]]["position"] for item in queue], [1, 2, 3]
+            )
+            self.assertTrue(
+                all(type(persisted[item["id"]]["position"]) is int for item in queue)
+            )
+            self.assertNotIn("missing-article", persisted)
+
     def test_topic_unread_persistence_remove_and_markdown_export(self) -> None:
         with TemporaryDirectory(dir=ROOT) as directory:
             database = Path(directory) / "feedloom.json"

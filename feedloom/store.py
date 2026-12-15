@@ -61,7 +61,8 @@ class Store:
         self.path = Path(path) if path is not None else default_store_path()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock_path = self.path.with_name(self.path.name + ".lock")
-        self._load()
+        with self._synchronized():
+            pass
 
     def _load(self) -> None:
         if self.path.exists():
@@ -100,6 +101,7 @@ class Store:
             or not isinstance(self._article_summary_generations, dict)
         ):
             raise ValueError(f"本地数据文件格式无效: {self.path}")
+        saved_queue = json.dumps(self._reading_queue, ensure_ascii=False, sort_keys=True)
         article_counts: dict[str, int] = {}
         for article in self._articles.values():
             if isinstance(article, dict):
@@ -135,6 +137,8 @@ class Store:
             if isinstance(article, dict):
                 article.setdefault("author", "")
                 article.setdefault("is_favorite", False)
+        if json.dumps(self._reading_queue, ensure_ascii=False, sort_keys=True) != saved_queue:
+            self._save()
 
     @contextmanager
     def _synchronized(self):
