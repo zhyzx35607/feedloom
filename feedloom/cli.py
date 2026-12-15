@@ -113,7 +113,18 @@ def _parser() -> argparse.ArgumentParser:
     articles = commands.add_parser("articles", help="列出文章，可按来源和关键词筛选")
     articles.add_argument("--feed", help="订阅源 ID")
     articles.add_argument("--search", help="搜索标题与正文")
+    articles.add_argument(
+        "--status", choices=["all", "unread", "read"], default="all",
+        help="阅读状态：all 全部、unread 未读、read 已读（默认 all）",
+    )
     articles.add_argument("--limit", type=int, default=50, help="最多显示篇数（默认 50）")
+
+    article = commands.add_parser("article", help="更新文章阅读状态")
+    article_commands = article.add_subparsers(dest="article_command", required=True)
+    article_read = article_commands.add_parser("read", help="将文章标记为已读")
+    article_read.add_argument("article_id", help="文章 ID，可从 articles 命令查看")
+    article_unread = article_commands.add_parser("unread", help="将文章标记为未读")
+    article_unread.add_argument("article_id", help="文章 ID，可从 articles 命令查看")
 
     brief = commands.add_parser("brief", help="生成简报并可导出 Markdown 或本机音频")
     brief.add_argument("--output", "-o", help="Markdown 输出文件；省略时打印到终端")
@@ -923,13 +934,19 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.write(opml)
         return 0
     if args.command == "articles":
-        found = store.articles(feed_id=args.feed, query=args.search, limit=args.limit)
+        found = store.articles(
+            feed_id=args.feed,
+            query=args.search,
+            limit=max(0, args.limit),
+            read_status=args.status,
+        )
         for article in found:
             title = article.get("title", "（无标题）")
             link = article.get("link", "")
             duplicate_count = int(article.get("duplicate_count", 0) or 0)
             marker = f"（重复，{duplicate_count} 个订阅来源）" if duplicate_count > 1 else ""
-            print(f"[{article.get('id', '')}] {title}{marker}\n{link}")
+            status = "已读" if article.get("read_at") else "未读"
+            print(f"[{article.get('id', '')}] {title}{marker}（{status}）\n{link}")
             if duplicate_count > 1:
                 for source in article.get("duplicate_sources", []):
                     source_title = source.get("feed_title") or source.get("feed_id") or "未知来源"
@@ -941,6 +958,19 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{summary[:400]}\n")
         if not found:
             print("没有找到文章。可先运行 `feedloom update` 抓取订阅源。")
+        return 0
+    if args.command == "article":
+        is_read = args.article_command == "read"
+        updated = (
+            store.mark_article_read(args.article_id)
+            if is_read
+            else store.mark_article_unread(args.article_id)
+        )
+        if not updated:
+            print(f"找不到文章：{args.article_id}", file=sys.stderr)
+            return 1
+        status = "已读" if is_read else "未读"
+        print(f"已将文章 {args.article_id} 标记为{status}。")
         return 0
     if args.command in {"newsletter", "export-newsletter"}:
         return _newsletter_export(store, args)
