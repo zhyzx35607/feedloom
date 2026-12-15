@@ -192,6 +192,11 @@ def _parser() -> argparse.ArgumentParser:
     queue_add.add_argument(
         "--topic", help="主题名称；新文章默认归入“未分类”"
     )
+    queue_add.add_argument("--note", help="为文章添加阅读笔记")
+
+    queue_note = queue_commands.add_parser("note", help="更新队列文章的阅读笔记")
+    queue_note.add_argument("article_id", help="文章 ID")
+    queue_note.add_argument("text", help="笔记内容；传入空字符串可清除笔记")
 
     queue_list = queue_commands.add_parser("list", help="查看稍后阅读文章")
     queue_list.add_argument("--topic", help="只查看指定主题")
@@ -1001,7 +1006,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "queue":
         if args.queue_command == "add":
             try:
-                entry = store.add_to_queue(args.article_id, topic=args.topic)
+                if args.note is None:
+                    entry = store.add_to_queue(args.article_id, topic=args.topic)
+                else:
+                    entry = store.add_to_queue(
+                        args.article_id, topic=args.topic, note=args.note
+                    )
             except ValueError as exc:
                 print(f"无法加入稍后阅读：{exc}", file=sys.stderr)
                 return 1
@@ -1009,6 +1019,16 @@ def main(argv: list[str] | None = None) -> int:
                 f"已加入稍后阅读：文章 {args.article_id}"
                 f"（主题：{entry.get('topic', '未分类')}）"
             )
+            return 0
+        if args.queue_command == "note":
+            entry = store.update_queue_note(args.article_id, args.text)
+            if entry is None:
+                print(f"阅读清单中没有文章：{args.article_id}", file=sys.stderr)
+                return 1
+            if entry.get("note"):
+                print(f"已更新文章 {args.article_id} 的阅读笔记。")
+            else:
+                print(f"已清除文章 {args.article_id} 的阅读笔记。")
             return 0
         if args.queue_command == "list":
             entries = store.list_queue(topic=args.topic, unread_only=args.unread_only)
@@ -1025,6 +1045,9 @@ def main(argv: list[str] | None = None) -> int:
                     f"{title}（{topic}）"
                 )
                 print(f"  {entry.get('link', '')}")
+                note = entry.get("note", "")
+                if note:
+                    print(f"  笔记：{note}")
             return 0
         if args.queue_command == "move":
             try:

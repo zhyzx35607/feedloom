@@ -32,6 +32,9 @@ from .subscription_opml import url_identity, valid_feed_url
 from .source_health import feed_health_rows
 
 
+_UNSET = object()
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -657,7 +660,12 @@ class Store:
                         found.setdefault(tag.casefold(), tag)
             return sorted(found.values(), key=str.casefold)
 
-    def add_to_queue(self, article_id: str, topic: str | None = None) -> dict:
+    def add_to_queue(
+        self,
+        article_id: str,
+        topic: str | None = None,
+        note: str | None | object = _UNSET,
+    ) -> dict:
         with self._synchronized():
             article = self._articles.get(article_id)
             if article is None:
@@ -672,8 +680,14 @@ class Store:
             position = current.get("position")
             if not isinstance(position, int) or position < 1:
                 position = len(ordered_queue_ids(self._reading_queue, self._articles)) + 1
+            selected_note = (
+                current.get("note", "")
+                if note is _UNSET
+                else str(note or "").strip()
+            )
             self._reading_queue[article_id] = {
                 "topic": selected_topic,
+                "note": selected_note,
                 "added_at": current.get("added_at") or _now(),
                 "read_at": article.get("read_at") or current.get("read_at", ""),
                 "position": position,
@@ -718,6 +732,7 @@ class Store:
                 item.setdefault("feed_title", feed_titles.get(item.get("feed_id"), ""))
                 item.update(
                     topic=queue_item.get("topic", "未分类"),
+                    note=queue_item.get("note", ""),
                     added_at=queue_item.get("added_at", ""),
                     read_at=read_at,
                     position=position,
@@ -822,6 +837,16 @@ class Store:
             move_queue_item(self._reading_queue, self._articles, article_id, position)
             self._save()
             return self.list_queue()
+
+    def update_queue_note(self, article_id: str, note: str | None) -> dict | None:
+        """Update an item's private reading-queue note; an empty note clears it."""
+        with self._synchronized():
+            queue_item = self._reading_queue.get(article_id)
+            if not isinstance(queue_item, dict):
+                return None
+            queue_item["note"] = str(note or "").strip()
+            self._save()
+            return self._queue_item(article_id)
 
     def mark_read(self, article_id: str) -> bool:
         with self._synchronized():
@@ -986,6 +1011,15 @@ class Store:
                 )
                 self._reading_queue[canonical_id] = {
                     "topic": preferred_queue.get("topic", "未分类"),
+                    "note": preferred_queue.get("note", "")
+                    or next(
+                        (
+                            queue.get("note", "")
+                            for _, queue in queue_entries
+                            if queue.get("note", "")
+                        ),
+                        "",
+                    ),
                     "added_at": preferred_queue.get("added_at") or _now(),
                     "read_at": merged_read_at,
                     "position": preferred_queue.get("position"),
@@ -1027,25 +1061,34 @@ class Store:
                 lines.extend(["目前没有符合条件的文章。", ""])
                 return "\n".join(lines)
 
-            grouped: dict[str, list[dict]] = {}
-            for item in items:
-                grouped.setdefault(item.get("topic") or "未分类", []).append(item)
-            for item_topic, entries in grouped.items():
-                lines.extend([f"## {_markdown_text(item_topic)}", ""])
-                for article in entries:
-                    title = article.get("title") or "（无标题）"
-                    lines.extend([f"### {_markdown_text(title)}", ""])
-                    summary = (article.get("summary") or article.get("content") or "").strip()
-                    if summary:
-                        excerpt = " ".join(summary.split())
-                        if len(excerpt) > 360:
-                            excerpt = excerpt[:357].rstrip() + "…"
-                        lines.extend([f"- 摘要：{_markdown_text(excerpt)}"])
-                    link = article.get("link", "")
-                    if link:
-                        lines.append(f"- 原文链接：<{_markdown_url(link)}>")
-                    lines.append(f"- 状态：{'已读' if article.get('read_at') else '未读'}")
-                    lines.append("")
+            last_topic = None
+            for article in items:
+                item_topic = article.get("topic") or "未分类"
+                if item_topic != last_topic:
+                    lines.extend([f"## {_markdown_text(item_topic)}", ""])
+                    last_topic = item_topic
+                title = article.get("title") or "（无标题）"
+                lines.extend([f"### {_markdown_text(title)}", ""])
+                source = article.get("feed_title", "").strip()
+                if source:
+                    lines.append(f"- 来源：{_markdown_text(source)}")
+                published = article.get("published", "").strip()
+                if published:
+                    lines.append(f"- 发布日期：{_markdown_text(published)}")
+                summary = (article.get("summary") or article.get("content") or "").strip()
+                if summary:
+                    excerpt = " ".join(summary.split())
+                    if len(excerpt) > 360:
+                        excerpt = excerpt[:357].rstrip() + "…"
+                    lines.append(f"- 摘要：{_markdown_text(excerpt)}")
+                link = article.get("link", "")
+                if link:
+                    lines.append(f"- 原文链接：<{_markdown_url(link)}>")
+                note = article.get("note", "").strip()
+                if note:
+                    lines.append(f"- 笔记：{_markdown_text(note)}")
+                lines.append(f"- 状态：{'已读' if article.get('read_at') else '未读'}")
+                lines.append("")
             return "\n".join(lines).rstrip() + "\n"
 
     def list_topic_briefings(self) -> list[dict]:
@@ -1168,6 +1211,7 @@ class Store:
         queue_item = self._reading_queue[article_id]
         article.update(
             topic=queue_item.get("topic", "未分类"),
+            note=queue_item.get("note", ""),
             added_at=queue_item.get("added_at", ""),
             read_at=article.get("read_at") or queue_item.get("read_at", ""),
             position=queue_item.get("position", 0),
