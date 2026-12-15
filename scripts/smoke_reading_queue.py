@@ -49,14 +49,19 @@ def request_json(
 
 
 def run_cli(database: Path, *arguments: str) -> str:
-    result = subprocess.run(
-        [sys.executable, "-m", "feedloom", "--db", str(database), *arguments],
-        cwd=ROOT,
-        check=True,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "feedloom", "--db", str(database), *arguments],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError(
+            f"CLI 命令失败：{' '.join(arguments)}\n{error.stderr.strip()}"
+        ) from error
     return result.stdout
 
 
@@ -145,13 +150,63 @@ def run() -> None:
                 require(response.get("article", {}).get("id") == article_id,
                         f"文章未加入阅读清单：{article_id}")
 
-            queue = request_json(base_url, "/api/queue?topic=%E8%BF%9E%E7%BB%AD%E9%98%85%E8%AF%BB")
+            topic_query = quote("连续阅读", safe="")
+            filtered_page = _request(
+                base_url + f"/queue?topic={topic_query}&unread=1"
+            ).decode("utf-8")
+            require("共 3 篇" in filtered_page, "网页主题和未读筛选的文章数量不正确")
+            require(
+                'id="topic" name="topic" value="连续阅读"' in filtered_page,
+                "网页主题筛选没有保留当前主题",
+            )
+            require(
+                'name="unread" value="1" checked' in filtered_page,
+                "网页未读筛选没有保持勾选状态",
+            )
+            for number in (1, 2, 3):
+                require(f"队列文章{number}" in filtered_page,
+                        f"网页筛选结果缺少队列文章{number}")
+            empty_page = _request(
+                base_url + f"/queue?topic={quote('不存在主题', safe='')}"
+            ).decode("utf-8")
+            require("当前没有符合条件的文章。" in empty_page,
+                    "网页无结果主题筛选没有显示空状态")
+
+            queue = request_json(base_url, f"/api/queue?topic={topic_query}")
             require([item.get("id") for item in queue.get("articles", [])] == ids,
                     "主题筛选未返回加入队列的三篇文章")
             unread = request_json(
-                base_url, "/api/queue?topic=%E8%BF%9E%E7%BB%AD%E9%98%85%E8%AF%BB&unread=1"
+                base_url, f"/api/queue?topic={topic_query}&unread=1"
             )
             require(len(unread.get("articles", [])) == 3, "未读筛选未返回三篇文章")
+
+            markdown_path = Path(directory) / "queue-export.md"
+            export_output = run_cli(
+                database,
+                "queue",
+                "export",
+                "--topic",
+                "连续阅读",
+                "--output",
+                str(markdown_path),
+            )
+            require(markdown_path.is_file(), "CLI 阅读清单导出没有创建 Markdown 文件")
+            exported_markdown = markdown_path.read_text(encoding="utf-8")
+            require("阅读清单已导出" in export_output,
+                    "CLI 阅读清单导出没有返回成功提示")
+            require("## 连续阅读" in exported_markdown,
+                    "CLI 导出的 Markdown 缺少阅读清单主题")
+            for number in (1, 2, 3):
+                require(f"### 队列文章{number}" in exported_markdown,
+                        f"CLI 导出的 Markdown 缺少队列文章{number}")
+                require(
+                    f"第{number}篇用于连续阅读验证。" in exported_markdown,
+                    f"CLI 导出的 Markdown 缺少队列文章{number}摘要",
+                )
+                require(
+                    f"/article/{number}>" in exported_markdown,
+                    f"CLI 导出的 Markdown 缺少队列文章{number}链接",
+                )
 
             request_json(
                 base_url,
@@ -217,7 +272,10 @@ def run() -> None:
         if feed_thread is not None:
             feed_thread.join(timeout=5)
 
-    print("稍后阅读队列冒烟验证通过：加入、删除、排序、连续阅读和重启持久化均已核对。")
+    print(
+        "稍后阅读队列冒烟验证通过：加入、筛选、Markdown 导出、删除、排序、"
+        "连续阅读和重启持久化均已核对。"
+    )
 
 
 if __name__ == "__main__":
