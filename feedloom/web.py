@@ -11,7 +11,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 from .briefing import briefing_articles, generate_briefing
 from .feeds import refresh
 from .opml_portability import preview_opml_report, valid_feed_url
-from .opml_transfer import export_opml, import_selected, preview_opml
+from .opml_transfer import export_opml, import_selected
 from .daily_digest import generate_digest
 from .epub_reading_pack import article_reading_status, export_from_store
 from .offline_reading import export_from_store as export_reading_html_from_store
@@ -126,6 +126,7 @@ def _reading_queue_page(
         source = escape(str(item.get("feed_title") or "未知来源"))
         item_topic = escape(str(item.get("topic") or "未分类"))
         note = escape(str(item.get("note") or ""))
+        note_html = f'<p class="note">阅读笔记：{note}</p>' if note else ""
         status = "已读" if item.get("read_at") else "未读"
         link = str(item.get("link") or "")
         parsed_link = urlparse(link)
@@ -139,7 +140,7 @@ def _reading_queue_page(
         cards.append(
             f'<article class="queue-item"><div><h2>{title}</h2>'
             f'<p class="meta">来源：{source} · 主题：{item_topic} · {status}</p>'
-            f'{f"<p class=\"note\">阅读笔记：{note}</p>" if note else ""}'
+            f"{note_html}"
             f'<p class="links">{original or "原文链接不可用"}</p></div>'
             f'<form class="note-form" data-article-id="{article_id}">'
             f'<label for="note-{article_id}">阅读笔记</label>'

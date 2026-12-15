@@ -208,7 +208,6 @@ def run_smoke(artifacts: Path) -> None:
     web_process = None
     log_path = artifacts / "web.log"
     log = log_path.open("a", encoding="utf-8")
-    browser_errors = {"pageerror": [], "console.error": [], "http_5xx": []}
     print(f"产物保留在：{artifacts}", flush=True)
 
     try:

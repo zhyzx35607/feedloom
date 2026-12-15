@@ -4,7 +4,6 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import threading
 from urllib.parse import quote

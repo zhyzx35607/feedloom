@@ -312,7 +312,10 @@ class _PinnedHTTPHandler(urllib.request.HTTPHandler):
 
     def http_open(self, request):
         address = _validate_public_url(request.full_url, self.allowed_local_origin)
-        connection = lambda host, **kwargs: _PinnedHTTPConnection(host, address, **kwargs)
+
+        def connection(host, **kwargs):
+            return _PinnedHTTPConnection(host, address, **kwargs)
+
         return self.do_open(connection, request)
 
 
@@ -323,7 +326,10 @@ class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
 
     def https_open(self, request):
         address = _validate_public_url(request.full_url, self.allowed_local_origin)
-        connection = lambda host, **kwargs: _PinnedHTTPSConnection(host, address, **kwargs)
+
+        def connection(host, **kwargs):
+            return _PinnedHTTPSConnection(host, address, **kwargs)
+
         return self.do_open(
             connection,
             request,
