@@ -50,6 +50,18 @@ python3 -m feedloom queue remove <文章ID>
 
 `queue list` 会显示非空阅读笔记；可用 `queue note <文章ID> ""` 清除笔记。再次加入已有队列文章时，省略 `--note` 会保留原笔记。
 
+## 安排阅读日期
+
+除了「稍后阅读」队列，也可以将文章安排到具体日期。省略 `--date` 时使用当天日期；再次安排同一篇文章会更新其计划日期：
+
+```sh
+python3 -m feedloom calendar add <文章ID> --date 2026-12-20
+python3 -m feedloom calendar list --date 2026-12-20
+python3 -m feedloom calendar remove <文章ID>
+```
+
+网页首页的「阅读日历」入口可以按日期查看计划、安排未读文章或取消计划。
+
 ## 导出 Markdown
 
 导出队列时会按队列顺序写入文章，可按主题或未读状态筛选。默认输出到终端，也可用 `--output` 保存到文件：
@@ -73,7 +85,7 @@ python3 -m feedloom reading-summary <文章ID1> <文章ID2> --output 选读文�
 - 通过 `import-opml` 预览并导入 OPML 订阅，或用 `export-opml` 备份订阅清单。
 - 通过 `brief` 将未读文章整理为每日简报，可导出 Markdown；也可生成按主题归类的未读摘要。
 - 在网页中制作可离线打开的 HTML 阅读包或 EPUB；命令行 `epub` 也可按指定文章 ID 和顺序导出 EPUB。
-- 在网页中收藏文章、查看阅读笔记、设置阅读日期，以及筛选、搜索和管理阅读状态。
+- 在网页中收藏文章、查看阅读笔记，以及筛选、搜索和管理阅读状态。
 
 ## 订阅源状态与重试
 

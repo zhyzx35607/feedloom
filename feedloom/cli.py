@@ -225,6 +225,28 @@ def _parser() -> argparse.ArgumentParser:
         "--output", "-o", help="写入指定文件；省略时输出到终端"
     )
 
+    calendar = commands.add_parser("calendar", help="管理按日期安排的阅读清单")
+    calendar_commands = calendar.add_subparsers(
+        dest="calendar_command", required=True
+    )
+    calendar_list = calendar_commands.add_parser(
+        "list", help="查看指定日期的阅读计划（默认今天）"
+    )
+    calendar_list.add_argument(
+        "--date", help="计划日期，格式 YYYY-MM-DD（默认今天）"
+    )
+    calendar_add = calendar_commands.add_parser(
+        "add", help="将文章加入指定日期的阅读计划（默认今天）"
+    )
+    calendar_add.add_argument("article_id", help="文章 ID，可从 articles 命令查看")
+    calendar_add.add_argument(
+        "--date", help="计划日期，格式 YYYY-MM-DD（默认今天）"
+    )
+    calendar_remove = calendar_commands.add_parser(
+        "remove", help="从阅读计划中移除文章"
+    )
+    calendar_remove.add_argument("article_id", help="文章 ID")
+
     favorite = commands.add_parser("favorite", help="管理收藏文章")
     favorite_commands = favorite.add_subparsers(
         dest="favorite_command", required=True
@@ -1087,6 +1109,48 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 sys.stdout.write(markdown)
             return 0
+    if args.command == "calendar":
+        if args.calendar_command == "list":
+            selected_date = args.date or date.today().isoformat()
+            try:
+                entries = store.list_reading_calendar(selected_date)
+            except ValueError as exc:
+                print(f"无法查看阅读计划：{exc}", file=sys.stderr)
+                return 1
+            if not entries:
+                print(f"{selected_date} 的阅读计划为空。")
+                return 0
+            print(f"{selected_date} 的阅读计划：")
+            for index, entry in enumerate(entries, start=1):
+                status = "已读" if entry.get("read_at") else "未读"
+                title = entry.get("title") or "（无标题）"
+                source = entry.get("feed_title") or "未知来源"
+                published = entry.get("published") or "未知"
+                print(
+                    f"{index}. [{status}] [{entry.get('id', '')}] {title}"
+                    f"（来源：{source}）"
+                )
+                print(f"  发布时间：{published}")
+                print(f"  {entry.get('link', '')}")
+            return 0
+        if args.calendar_command == "add":
+            selected_date = args.date or date.today().isoformat()
+            try:
+                entry = store.schedule_article(args.article_id, selected_date)
+            except ValueError as exc:
+                print(f"无法加入阅读计划：{exc}", file=sys.stderr)
+                return 1
+            print(
+                f"已将文章加入 {entry.get('scheduled_date', selected_date)} 的阅读计划："
+                f"{args.article_id}"
+            )
+            return 0
+        if args.calendar_command == "remove":
+            if store.remove_calendar_schedule(args.article_id):
+                print(f"已从阅读计划移除文章 {args.article_id}。")
+                return 0
+            print(f"阅读计划中没有文章：{args.article_id}", file=sys.stderr)
+            return 1
     if args.command == "favorite":
         if args.favorite_command in {"add", "remove"}:
             is_favorite = args.favorite_command == "add"
