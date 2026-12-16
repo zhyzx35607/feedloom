@@ -6,6 +6,25 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器：抓取订阅文章，按�
 
 需要 Python 3.11 或更高版本。项目没有第三方 Python 运行依赖；在仓库根目录可直接运行 `python3 -m feedloom`，无需先安装。若已安装项目，也可以使用 `feedloom` 命令。`uv` 为可选工具。
 
+如需安装命令行入口，可创建虚拟环境并以可编辑模式安装项目：
+
+```sh
+venv_dir="${TMPDIR:-/tmp}/feedloom-venv"
+python3 -m venv "$venv_dir"
+source "$venv_dir/bin/activate"
+python -m pip install -e .
+feedloom --help
+```
+
+也可以使用 `uv` 同步环境并运行命令：
+
+```sh
+export UV_CACHE_DIR="${TMPDIR:-/tmp}/feedloom-uv-cache"
+export UV_PROJECT_ENVIRONMENT="${TMPDIR:-/tmp}/feedloom-uv-venv"
+uv sync
+uv run feedloom --help
+```
+
 ### 用本地样例启动
 
 在仓库根目录打开两个终端。终端一启动样例 RSS 服务并保持运行：
@@ -25,6 +44,12 @@ python3 -m feedloom web
 ```
 
 在浏览器打开 <http://127.0.0.1:8000>，即可按来源或阅读状态浏览两篇样例文章。终端二按 `Ctrl+C` 可停止网页应用；终端一按 `Ctrl+C` 可停止 RSS 服务。演示后运行 `unset FEEDLOOM_DB` 可恢复默认数据位置。
+
+## 阅读位置保存与恢复
+
+网页会在浏览器本地保存文章的阅读位置。重新打开文章时，可以选择“继续阅读”或“从头阅读”；如果文章正文内容发生变化，Feedloom 会自动从头开始。阅读页提供“清除阅读位置”操作，也可以清除浏览器中该站点的数据来移除保存的位置。
+
+阅读位置保存在浏览器的站点数据中，与 Feedloom 本机 JSON 数据文件分开管理。
 
 ## 筛选文章并加入队列
 
@@ -82,10 +107,12 @@ python3 -m feedloom reading-summary <文章ID1> <文章ID2> --output 选读文�
 
 ## 其他功能
 
+- 通过 `add`、`update` 和订阅管理页面添加、刷新和管理 RSS/Atom 订阅，并可按关键词、来源、日期、标签和阅读状态筛选文章。
 - 通过 `import-opml` 预览并导入 OPML 订阅，或用 `export-opml` 备份订阅清单。
-- 通过 `brief` 将未读文章整理为每日简报，可导出 Markdown；也可生成按主题归类的未读摘要。
-- 在网页中制作可离线打开的 HTML 阅读包或 EPUB；命令行 `epub` 也可按指定文章 ID 和顺序导出 EPUB。
-- 在网页中收藏文章、查看阅读笔记，以及筛选、搜索和管理阅读状态。
+- 稍后阅读队列支持主题、排序、连续阅读和笔记；「阅读日历」可按日期安排文章，网页和命令行都能管理队列与日历。
+- 在文章详情中抓取公开网页全文，网页可制作离线 HTML 阅读包或 EPUB；命令行 `epub` 也可按指定文章 ID 和顺序导出 EPUB。
+- 在网页中收藏文章、查看阅读笔记，以及搜索和管理阅读状态。
+- 通过 `brief` 将未读文章整理为每日简报，可导出 Markdown；`digest` 和邮件简报功能可生成按主题归类的摘要。
 
 ## 订阅源状态与重试
 
@@ -113,13 +140,14 @@ python3 -m feedloom queue --help
 
 ## 数据与验证
 
-订阅、文章和阅读队列保存在本机 JSON 文件中。默认路径为 `${XDG_DATA_HOME:-~/.local/share}/feedloom/feedloom.json`；设置 `FEEDLOOM_DB`，或在子命令前添加全局 `--db <路径>`，可改用其他数据库文件。刷新订阅时，Feedloom 会访问对应的 RSS/Atom 地址。
+订阅、文章、稍后阅读队列和其他应用数据保存在本机 JSON 文件中。默认路径为 `${XDG_DATA_HOME:-~/.local/share}/feedloom/feedloom.json`；设置 `FEEDLOOM_DB`，或在子命令前添加全局 `--db <路径>`，可改用其他数据库文件。阅读位置单独保存在浏览器的站点数据中，不包含在 JSON 文件里。刷新订阅时，Feedloom 会访问对应的 RSS/Atom 地址。
 
 运行内置冒烟检查验证本地样例；稍后阅读队列还有独立的端到端检查，会使用临时 RSS 服务、网页应用和数据库：
 
 ```sh
 python3 -m feedloom smoke
 python3 scripts/smoke_reading_queue.py
+python3 scripts/smoke_reading_position_resume.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
 
