@@ -665,8 +665,18 @@ def run_smoke(artifacts: Path) -> None:
                 )
                 page.locator("#articleSort").select_option("oldest")
                 page.wait_for_function(
-                    "expected => (window.currentArticles || []).some(article => article.title === expected)",
-                    arg=RECENT_A,
+                    "expected => {"
+                    "const articles = window.currentArticles || [];"
+                    "const titles = articles.map(article => article.title);"
+                    "const start = titles.indexOf(expected[0]);"
+                    "const rendered = [...document.querySelectorAll('#articles .article h2')]"
+                    ".map(node => node.textContent.trim());"
+                    "return document.querySelector('#articleSort').value === 'oldest' && "
+                    "start >= 0 && "
+                    "titles.slice(start, start + expected.length).join('\\n') === expected.join('\\n') && "
+                    "rendered.join('\\n') === titles.join('\\n');"
+                    "}",
+                    arg=[RECENT_A, RECENT_B, RECENT_LAST],
                 )
                 first_recent = article_card(page, RECENT_A)
                 first_recent.locator("details.article-detail > summary").click()
