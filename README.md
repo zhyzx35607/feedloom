@@ -52,6 +52,20 @@ python3 -m feedloom queue remove <文章ID>
 
 `queue list` 会显示非空阅读笔记；可用 `queue note <文章ID> ""` 清除笔记。再次加入已有队列文章时，省略 `--note` 会保留原笔记。
 
+## 收藏文章
+
+先用 `articles` 查看文章 ID，再通过 `favorite` 子命令收藏、取消收藏或查看全部收藏文章：
+
+```sh
+python3 -m feedloom articles --search "本地软件"
+python3 -m feedloom favorite add <文章ID>
+python3 -m feedloom favorite list
+python3 -m feedloom favorite remove <文章ID>
+python3 -m feedloom articles --favorite --status unread --search "本地软件"
+```
+
+`favorite list` 会列出已收藏文章的 ID、标题和来源，有原文链接时也会显示链接；可用其中的 ID 取消收藏。`articles --favorite` 只显示已收藏文章，还可与 `--feed`、`--search` 和 `--status` 组合筛选。在网页的「订阅文章」列表中，也可点击文章的「收藏」或「取消收藏」按钮；使用收藏状态筛选并选择「仅收藏」，可与来源、关键词、日期、阅读状态和标签筛选一起使用。
+
 ## 清理旧未读文章
 
 网页首页导航提供唯一的「清理旧未读」入口。选择订阅源和截止日期后，先预览符合条件的未读文章，再显式确认是否将其标记为已读。截止日期包含当天；筛选日期优先使用文章发布日期，发布日期缺失时回退到抓取日期。两种日期都缺失的文章会排除，预览会显示排除数量。仅预览或取消操作不会改变文章状态。
