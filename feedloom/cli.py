@@ -89,6 +89,9 @@ def _parser() -> argparse.ArgumentParser:
         "--output", "-o", help="输出文件路径；省略时输出到终端"
     )
     export_opml.add_argument(
+        "--title", default="Feedloom 订阅清单", help="OPML 文档标题"
+    )
+    export_opml.add_argument(
         "--group", help="只导出指定分组及其下级分组（例如：科技 / 人工智能）"
     )
 
@@ -105,6 +108,9 @@ def _parser() -> argparse.ArgumentParser:
     opml_export = opml_commands.add_parser("export", help="导出 OPML 订阅清单")
     opml_export.add_argument(
         "--output", "-o", help="输出文件路径；省略时输出到终端"
+    )
+    opml_export.add_argument(
+        "--title", default="Feedloom 订阅清单", help="OPML 文档标题"
     )
     opml_export.add_argument(
         "--group", help="只导出指定分组及其下级分组（例如：科技 / 人工智能）"
@@ -954,7 +960,7 @@ def main(argv: list[str] | None = None) -> int:
         args.command == "opml" and args.opml_command == "export"
     ):
         group = args.group
-        opml = export_opml(store, group=group)
+        opml = export_opml(store, title=args.title, group=group)
         if args.output:
             target = Path(args.output).expanduser()
             target.parent.mkdir(parents=True, exist_ok=True)

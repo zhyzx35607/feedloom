@@ -106,6 +106,38 @@ python3 -m feedloom reading-summary <文章ID1> <文章ID2> --output 选读文�
 
 网页的「稍后阅读」页也提供 Markdown 导出。邮件简报页可筛选并勾选文章，生成包含已保存摘要的邮件简报或选读 Markdown；这与命令行 `reading-summary` 的元数据清单不同。
 
+## OPML 备份与迁移
+
+在源实例中导出全部订阅，或只导出指定分组及其下级分组：
+
+```sh
+python3 -m feedloom opml export --output subscriptions.opml
+python3 -m feedloom opml export --group "新闻" --output news-subscriptions.opml
+python3 -m feedloom opml export --title "新闻订阅备份" --output news-subscriptions.opml
+```
+
+`--group` 也接受 `新闻 / 国际` 这样的分组路径；`--title` 设置 OPML 文档标题，默认是「Feedloom 订阅清单」；省略 `--output` 时，OPML 输出到终端。旧命令 `export-opml` 和 `import-opml` 仍可使用。
+
+网页首页订阅管理栏提供真实的「导出范围」和「导出 OPML」入口：默认导出全部订阅；选择某个分组后，点击按钮即可下载 `feedloom-subscriptions.opml`。下载按钮调用 `/subscriptions.opml`；分组导出使用 `/subscriptions.opml?group=新闻`，并包含该分组及其下级分组。CI 冒烟会启动本地网页服务，实际请求全量和分组下载路由，并核对导出的订阅标题与地址。
+
+将源实例导出的 `subscriptions.opml` 复制到目标实例后，先预览，再确认导入，最后抓取文章：
+
+```sh
+python3 -m feedloom opml preview subscriptions.opml
+python3 -m feedloom opml import subscriptions.opml
+python3 -m feedloom update
+```
+
+`preview` 只预览，不写入数据库；`import` 会再次显示预览，并在 `[y/N]` 提示中等待确认。预览会区分可新增订阅、文件内重复、当前已存在和无效项；导入只添加有效的新订阅，跳过重复与无效项，不覆盖已有订阅。无人值守时，将上面的 `import` 命令替换为以下命令即可，无须导入两次：
+
+```sh
+python3 -m feedloom opml import subscriptions.opml --confirm
+```
+
+OPML 保留订阅标题、RSS/Atom 订阅地址、站点链接、订阅类型和分组层级；嵌套分组在 Feedloom 中以 `新闻 / 国际` 这样的路径保存，导出时重建层级。它不包含文章内容、已读/未读状态、收藏、稍后阅读队列或阅读笔记，因此不是完整数据库备份。
+
+导出、预览和 CLI 导入仅处理订阅清单，不联网；CLI 导入不会抓取文章。目标实例执行 `update` 后才会联网获取订阅源当前提供的文章，不能据此恢复源实例的完整文章历史或阅读状态。
+
 ## 其他功能
 
 - 通过 `import-opml` 预览并导入 OPML 订阅，或用 `export-opml` 备份订阅清单。
@@ -145,6 +177,7 @@ python3 -m feedloom queue --help
 
 ```sh
 python3 -m feedloom smoke
+python3 scripts/smoke_opml_export.py
 python3 scripts/smoke_reading_queue.py
 python3 scripts/smoke_next_unread.py
 python3 scripts/smoke_reading_list_markdown.py
