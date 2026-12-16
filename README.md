@@ -52,6 +52,12 @@ python3 -m feedloom queue remove <文章ID>
 
 `queue list` 会显示非空阅读笔记；可用 `queue note <文章ID> ""` 清除笔记。再次加入已有队列文章时，省略 `--note` 会保留原笔记。
 
+## 清理旧未读文章
+
+网页首页提供统一的「清理旧未读」入口。选择订阅源和截止日期后先预览匹配文章；日期范围包含截止当天。匹配日期优先使用文章发布日期，发布日期缺失时使用抓取日期；两者都缺失的文章会排除，并在预览中提示。预览或取消不会更改任何状态，只有显式确认后，匹配的旧未读文章才会标记为已读。
+
+清理不会移除文章的收藏状态或稍后阅读队列条目；若文章已在队列中，其阅读状态会随文章更新。
+
 ## 安排阅读日期
 
 除了「稍后阅读」队列，也可以将文章安排到具体日期。省略 `--date` 时使用当天日期；再次安排同一篇文章会更新其计划日期：
@@ -142,6 +148,7 @@ python3 -m feedloom smoke
 python3 scripts/smoke_reading_queue.py
 python3 scripts/smoke_next_unread.py
 python3 scripts/smoke_reading_list_markdown.py
+python3 scripts/smoke_clear_old_unread.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
 

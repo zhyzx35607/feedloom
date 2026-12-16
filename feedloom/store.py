@@ -431,6 +431,103 @@ class Store:
             )
             return found if limit is None else found[: max(0, limit)]
 
+    def _old_unread_preview_data(
+        self, feed_id: str, cutoff_date: date
+    ) -> tuple[list[dict], int]:
+        feed_title = self._feeds[feed_id].get("title", "")
+        found = []
+        excluded_missing_date_count = 0
+        for article_id, article in self._articles.items():
+            if not isinstance(article, dict):
+                continue
+            if article.get("feed_id") != feed_id or article.get("duplicate_absorbed"):
+                continue
+            queue_item = self._reading_queue.get(article_id, {})
+            queued_read_at = queue_item.get("read_at", "") if isinstance(queue_item, dict) else ""
+            if article.get("read_at") or queued_read_at:
+                continue
+            effective_date = _markdown_publication_date(article.get("published"))
+            if effective_date is None:
+                effective_date = _markdown_publication_date(article.get("fetched_at"))
+            if effective_date is None:
+                excluded_missing_date_count += 1
+                continue
+            if effective_date > cutoff_date:
+                continue
+            item = dict(article)
+            item.setdefault("feed_title", feed_title)
+            item["id"] = article_id
+            item["read_at"] = ""
+            item["effective_date"] = effective_date.isoformat()
+            found.append(item)
+        found.sort(key=lambda article: (article["effective_date"], article.get("fetched_at", "")))
+        return found, excluded_missing_date_count
+
+    def _old_unread_articles(self, feed_id: str, cutoff_date: date) -> list[dict]:
+        return self._old_unread_preview_data(feed_id, cutoff_date)[0]
+
+    def preview_old_unread(self, feed_id: str, cutoff_date: str) -> list[dict]:
+        """Preview unread articles from one feed through an inclusive date."""
+        with self._synchronized():
+            selected_cutoff = _markdown_date_bound(cutoff_date, "截止日期")
+            if selected_cutoff is None:
+                raise ValueError("截止日期必须使用 YYYY-MM-DD 格式且为有效日期")
+            feed = self.get_feed(feed_id)
+            if feed is None:
+                raise ValueError("找不到该订阅源")
+            return self._old_unread_articles(feed["id"], selected_cutoff)
+
+    def preview_old_unread_details(self, feed_id: str, cutoff_date: str) -> dict:
+        """Return preview articles and the unread articles excluded for missing dates."""
+        with self._synchronized():
+            selected_cutoff = _markdown_date_bound(cutoff_date, "截止日期")
+            if selected_cutoff is None:
+                raise ValueError("截止日期必须使用 YYYY-MM-DD 格式且为有效日期")
+            feed = self.get_feed(feed_id)
+            if feed is None:
+                raise ValueError("找不到该订阅源")
+            articles, excluded_missing_date_count = self._old_unread_preview_data(
+                feed["id"], selected_cutoff
+            )
+            return {
+                "articles": articles,
+                "excluded_missing_date_count": excluded_missing_date_count,
+            }
+
+    def mark_old_unread_read(
+        self, feed_id: str, cutoff_date: str, article_ids: list[str]
+    ) -> list[str]:
+        """Mark selected preview articles read without changing other memberships."""
+        with self._synchronized():
+            selected_cutoff = _markdown_date_bound(cutoff_date, "截止日期")
+            if selected_cutoff is None:
+                raise ValueError("截止日期必须使用 YYYY-MM-DD 格式且为有效日期")
+            feed = self.get_feed(feed_id)
+            if feed is None:
+                raise ValueError("找不到该订阅源")
+            if not isinstance(article_ids, (list, tuple)) or any(
+                not isinstance(article_id, str) or not article_id
+                for article_id in article_ids
+            ):
+                raise ValueError("文章 ID 列表无效")
+            eligible_ids = {
+                item["id"]
+                for item in self._old_unread_articles(feed["id"], selected_cutoff)
+            }
+            selected_ids = list(dict.fromkeys(article_id for article_id in article_ids if article_id in eligible_ids))
+            if not selected_ids:
+                return []
+            read_at = _now()
+            marked_ids = []
+            for article_id in selected_ids:
+                self._articles[article_id]["read_at"] = read_at
+                queue_item = self._reading_queue.get(article_id)
+                if isinstance(queue_item, dict):
+                    queue_item["read_at"] = read_at
+                marked_ids.append(article_id)
+            self._save()
+            return marked_ids
+
     def list_saved_searches(self) -> list[dict]:
         """List saved article filters, most recently edited first."""
         with self._synchronized():
