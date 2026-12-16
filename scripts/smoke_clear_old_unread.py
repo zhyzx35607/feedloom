@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -28,6 +28,9 @@ sys.path.insert(0, str(ROOT))
 FEED_A_TITLE = "清理旧未读烟测 · 来源 A"
 FEED_B_TITLE = "清理旧未读烟测 · 来源 B"
 OLD_UNREAD_A = "清理旧未读烟测：来源 A 旧未读"
+ON_CUTOFF_A = "清理旧未读烟测：截止日未读"
+AFTER_CUTOFF_A = "清理旧未读烟测：截止日后未读"
+UNDATED_A = "清理旧未读烟测：无有效日期未读"
 OLD_READ = "清理旧未读烟测：原已读旧文章"
 OLD_FAVORITE_B = "清理旧未读烟测：来源 B 收藏旧未读"
 RECENT_A = "清理旧未读烟测：来源 A 较新未读"
@@ -35,13 +38,17 @@ RECENT_B = "清理旧未读烟测：来源 B 较新未读"
 RECENT_LAST = "清理旧未读烟测：最新未读"
 EXPECTED_TITLES = {
     OLD_UNREAD_A,
+    ON_CUTOFF_A,
+    AFTER_CUTOFF_A,
+    UNDATED_A,
     OLD_READ,
     OLD_FAVORITE_B,
     RECENT_A,
     RECENT_B,
     RECENT_LAST,
 }
-TARGET_OLD_UNREAD_TITLES = {OLD_UNREAD_A}
+OLD_UNREAD_TITLES = {OLD_UNREAD_A, ON_CUTOFF_A}
+TARGET_OLD_UNREAD_TITLES = OLD_UNREAD_TITLES
 OTHER_OLD_UNREAD_TITLES = {OLD_FAVORITE_B}
 FAVORITE_TITLES = {OLD_FAVORITE_B, RECENT_B}
 
@@ -53,6 +60,11 @@ def require(condition: bool, message: str) -> None:
 
 def write_json(path: Path, payload: object) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def capture_screenshot(page, path: Path) -> None:
+    page.screenshot(path=str(path), full_page=True)
+    require(path.is_file() and path.stat().st_size > 0, f"截图未成功保存：{path}")
 
 
 def free_port() -> int:
@@ -93,7 +105,8 @@ def make_feed_server(
         ElementTree.SubElement(item, "title").text = entry["title"]
         ElementTree.SubElement(item, "link").text = f"{origin}/article/{entry['slug']}"
         ElementTree.SubElement(item, "guid").text = f"{origin}/article/{entry['slug']}"
-        ElementTree.SubElement(item, "pubDate").text = format_datetime(entry["published"])
+        if entry.get("published") is not None:
+            ElementTree.SubElement(item, "pubDate").text = format_datetime(entry["published"])
         ElementTree.SubElement(item, "description").text = entry["description"]
     fixture.write_bytes(ElementTree.tostring(root, encoding="utf-8", xml_declaration=True))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -243,7 +256,7 @@ def preview_scope(page, fallback):
     return fallback
 
 
-def preview_old_unread(page, feed_title: str, cutoff_date: str):
+def preview_old_unread(page, base_url: str, feed_title: str, cutoff_date: str):
     container = old_unread_container(page)
     if container is None:
         clear_old_button(page).click()
@@ -264,7 +277,21 @@ def preview_old_unread(page, feed_title: str, cutoff_date: str):
     cutoff.fill(cutoff_date)
     preview = container.get_by_role("button", name=re.compile(r"预览", re.IGNORECASE))
     require(preview.count() == 1, "清理旧未读面板应有唯一的预览按钮")
-    preview.click()
+    with page.expect_response(
+        lambda response: response.url == base_url + "/api/old-unread/preview"
+        and response.request.method == "POST"
+    ) as pending_response:
+        preview.click()
+    response = pending_response.value
+    require(response.status == 200, f"旧未读预览 API 返回 HTTP {response.status}")
+    payload = response.request.post_data_json
+    result_payload = response.json()
+    require(
+        isinstance(payload, dict)
+        and payload.get("feed_id")
+        and payload.get("cutoff_date") == cutoff_date,
+        f"网页预览发送了错误的 API 参数：{payload}",
+    )
 
     result = preview_scope(page, container)
     require(result.is_visible(), "预览后未显示结果")
@@ -272,7 +299,7 @@ def preview_old_unread(page, feed_title: str, cutoff_date: str):
     cancel = result.get_by_role("button", name=re.compile(r"取消|返回"))
     require(confirm.count() == 1, "预览结果应提供唯一的显式确认按钮")
     require(cancel.count() == 1, "预览结果应提供唯一的取消按钮")
-    return result
+    return result, payload, result_payload
 
 
 def require_preview_articles(preview, included: set[str], excluded: set[str]) -> None:
@@ -288,28 +315,60 @@ def require_preview_articles(preview, included: set[str], excluded: set[str]) ->
         )
 
 
+def require_old_unread_preview(
+    request_payload: dict,
+    result_payload: dict,
+    feed_id: str,
+    cutoff_date: str,
+) -> None:
+    require(
+        request_payload.get("feed_id") == feed_id
+        and request_payload.get("cutoff_date") == cutoff_date,
+        f"预览请求使用了错误的来源或截止日期：{request_payload}",
+    )
+    articles = result_payload.get("articles")
+    require(isinstance(articles, list), f"预览 API 未返回文章列表：{result_payload}")
+    require(
+        {article.get("title") for article in articles if isinstance(article, dict)}
+        == TARGET_OLD_UNREAD_TITLES,
+        f"预览 API 返回了错误的文章集合：{articles}",
+    )
+    require(
+        result_payload.get("excluded_missing_date_count") == 1,
+        f"预览 API 未报告唯一一篇无有效日期文章：{result_payload}",
+    )
+    require(
+        isinstance(result_payload.get("unread_count"), int),
+        f"预览 API 未返回未读数量：{result_payload}",
+    )
+    effective_dates = {
+        article.get("title"): article.get("effective_date")
+        for article in articles
+        if isinstance(article, dict)
+    }
+    require(
+        effective_dates.get(ON_CUTOFF_A) == cutoff_date,
+        f"预览没有将截止当天视为符合条件：{effective_dates}",
+    )
+
+
 def cancel_preview(preview) -> None:
     cancel = preview.get_by_role("button", name=re.compile(r"取消|返回"))
     require(cancel.count() == 1, "预览结果应提供唯一的取消按钮")
     cancel.click()
 
 
-def confirm_preview(preview) -> None:
+def confirm_preview(page, base_url: str, preview):
     confirm = preview.get_by_role("button", name=re.compile(r"确认|标记为已读|清除"))
     require(confirm.count() == 1, "预览结果应提供唯一的显式确认按钮")
-    confirm.click()
-
-
-def require_queue_preserved(before: list[dict], after: list[dict], marked_id: str) -> None:
-    expected = [dict(item) for item in before]
-    for item in expected:
-        if item["id"] == marked_id:
-            item["read_at"] = "<marked>"
-    actual = [dict(item) for item in after]
-    for item in actual:
-        if item["id"] == marked_id:
-            item["read_at"] = "<marked>"
-    require(actual == expected, "清理操作改变了阅读队列顺序、主题、笔记或非目标状态")
+    with page.expect_response(
+        lambda response: response.url == base_url + "/api/old-unread/confirm"
+        and response.request.method == "POST"
+    ) as pending_response:
+        confirm.click()
+    response = pending_response.value
+    require(response.status == 200, f"旧未读确认 API 返回 HTTP {response.status}")
+    return response.request.post_data_json, response.json()
 
 
 def capture_browser_errors(page, errors: dict[str, list[str]]) -> None:
@@ -351,8 +410,10 @@ def run_smoke(artifacts: Path) -> None:
     try:
         now = datetime.now(timezone.utc).replace(hour=12, minute=0, second=0, microsecond=0)
 
-        def published(days_ago: int) -> datetime:
-            return now - timedelta(days=days_ago)
+        def published(days_ago: int | None) -> datetime | None:
+            return now - timedelta(days=days_ago) if days_ago is not None else None
+
+        cutoff_date = (now.date() - timedelta(days=30)).isoformat()
 
         feed_specs = (
             (
@@ -360,6 +421,9 @@ def run_smoke(artifacts: Path) -> None:
                 FEED_A_TITLE,
                 [
                     ("old-unread-a", OLD_UNREAD_A, 180),
+                    ("on-cutoff", ON_CUTOFF_A, 30),
+                    ("after-cutoff", AFTER_CUTOFF_A, 29),
+                    ("undated", UNDATED_A, None),
                     ("old-read", OLD_READ, 150),
                     ("recent-a", RECENT_A, 4),
                     ("recent-last", RECENT_LAST, 1),
@@ -428,19 +492,35 @@ def run_smoke(artifacts: Path) -> None:
         store = Store(database)
         by_title = {article["title"]: article for article in store.articles(limit=None)}
         require(set(by_title) == EXPECTED_TITLES, f"本地文章样本不符合预期：{sorted(by_title)}")
+        undated_article = store._articles[by_title[UNDATED_A]["id"]]
+        undated_article["published"] = "not-a-date"
+        undated_article["fetched_at"] = "not-a-date"
+        store._save()
         require(store.mark_article_read(by_title[OLD_READ]["id"]), "无法预置原已读文章")
         for title in FAVORITE_TITLES:
             require(store.toggle_article_favorite(by_title[title]["id"]), f"无法预置收藏文章：{title}")
+        store.add_to_queue(by_title[OLD_FAVORITE_B]["id"], topic="清理旧未读烟测", note="保留队列状态")
 
         initial = article_snapshot(Store(database).articles(limit=None))
+        queue_before = queue_snapshot(base_url)
         require(initial[OLD_READ]["read_at"], "原已读文章没有预置为已读")
-        for title in OLD_UNREAD_TITLES | {RECENT_A, RECENT_B, RECENT_LAST}:
+        for title in EXPECTED_TITLES - {OLD_READ}:
             require(not initial[title]["read_at"], f"测试文章应初始未读：{title}")
+        require(
+            undated_article["published"] == "not-a-date"
+            and undated_article["fetched_at"] == "not-a-date",
+            "无日期测试文章必须同时缺少有效发布日期与抓取日期",
+        )
+        require(
+            [item["id"] for item in queue_before] == [by_title[OLD_FAVORITE_B]["id"]],
+            "来源 B 的旧未读文章未正确加入阅读队列",
+        )
         require(
             {title for title, state in initial.items() if state["is_favorite"]} == FAVORITE_TITLES,
             "收藏测试状态没有正确预置",
         )
         write_json(artifacts / "states-before.json", initial)
+        write_json(artifacts / "queue-before.json", queue_before)
 
         stop_web(web_process)
         web_process = start_web(database, port, log)
@@ -463,24 +543,71 @@ def run_smoke(artifacts: Path) -> None:
                     "expected => document.querySelectorAll('#articles .article').length === expected",
                     arg=len(EXPECTED_TITLES),
                 )
-                page.screenshot(path=str(artifacts / "clear-old-unread-before.png"), full_page=True)
+                capture_screenshot(page, artifacts / "clear-old-unread-before.png")
 
-                clear_button = clear_old_button(page)
-                cancel_message = dismiss_confirmation(page, clear_button)
-                require(cancel_message.strip(), "取消操作的确认提示不应为空")
+                expected_ids = {
+                    by_title[title]["id"] for title in TARGET_OLD_UNREAD_TITLES
+                }
+                selected_feed_id = initial[OLD_UNREAD_A]["feed_id"]
+                preview, preview_request, preview_result = preview_old_unread(
+                    page, base_url, FEED_A_TITLE, cutoff_date
+                )
+                require_old_unread_preview(
+                    preview_request,
+                    preview_result,
+                    selected_feed_id,
+                    cutoff_date,
+                )
+                require_preview_articles(
+                    preview,
+                    TARGET_OLD_UNREAD_TITLES,
+                    EXPECTED_TITLES - TARGET_OLD_UNREAD_TITLES,
+                )
+                cancel_preview(preview)
                 cancelled = browser_snapshot(base_url)
                 require(cancelled == initial, "取消清理后文章阅读或收藏状态发生变化")
+                queue_after_cancel = queue_snapshot(base_url)
+                require(queue_after_cancel == queue_before, "取消清理后阅读队列状态发生变化")
                 write_json(artifacts / "states-after-cancel.json", cancelled)
-                page.screenshot(path=str(artifacts / "clear-old-unread-cancelled.png"), full_page=True)
+                write_json(artifacts / "queue-after-cancel.json", queue_after_cancel)
+                capture_screenshot(page, artifacts / "clear-old-unread-cancelled.png")
 
-                clear_button = clear_old_button(page)
-                confirm_message = accept_confirmation(page, clear_button)
-                require(confirm_message.strip(), "确认操作的确认提示不应为空")
+                preview, preview_request, preview_result = preview_old_unread(
+                    page, base_url, FEED_A_TITLE, cutoff_date
+                )
+                require_old_unread_preview(
+                    preview_request,
+                    preview_result,
+                    selected_feed_id,
+                    cutoff_date,
+                )
+                require_preview_articles(
+                    preview,
+                    TARGET_OLD_UNREAD_TITLES,
+                    EXPECTED_TITLES - TARGET_OLD_UNREAD_TITLES,
+                )
+                confirm_request, confirm_result = confirm_preview(page, base_url, preview)
+                require(
+                    isinstance(confirm_request, dict)
+                    and confirm_request.get("feed_id") == selected_feed_id
+                    and confirm_request.get("cutoff_date") == cutoff_date,
+                    f"确认请求使用了错误的来源或截止日期：{confirm_request}",
+                )
+                confirm_ids = confirm_request.get("article_ids")
+                require(
+                    isinstance(confirm_ids, list)
+                    and len(confirm_ids) == len(expected_ids)
+                    and set(confirm_ids) == expected_ids,
+                    f"确认请求文章 ID 与预览目标不一致：{confirm_ids}",
+                )
+                require(
+                    confirm_result.get("updated_count") == len(expected_ids),
+                    f"确认响应更新数量错误：{confirm_result}",
+                )
                 deadline = time.monotonic() + 10
-                expected_read_titles = OLD_UNREAD_TITLES | {OLD_READ}
                 while time.monotonic() < deadline:
                     confirmed = browser_snapshot(base_url)
-                    if all(confirmed[title]["read_at"] for title in expected_read_titles):
+                    if all(confirmed[title]["read_at"] for title in TARGET_OLD_UNREAD_TITLES):
                         break
                     time.sleep(0.1)
 
@@ -488,14 +615,29 @@ def run_smoke(artifacts: Path) -> None:
                     set(confirmed) == EXPECTED_TITLES,
                     f"确认后文章集合发生变化：{sorted(confirmed)}",
                 )
-                for title in OLD_UNREAD_TITLES:
+                for title in TARGET_OLD_UNREAD_TITLES:
                     require(confirmed[title]["read_at"], f"旧未读文章未被标记为已读：{title}")
+                for title in EXPECTED_TITLES - TARGET_OLD_UNREAD_TITLES:
+                    require(
+                        confirmed[title]["read_at"] == initial[title]["read_at"],
+                        f"清理操作改变了非目标文章的已读状态：{title}",
+                    )
+                selected_feed_unread = {
+                    title
+                    for title, state in confirmed.items()
+                    if state["feed_id"] == selected_feed_id and not state["read_at"]
+                }
+                expected_selected_feed_unread = {
+                    AFTER_CUTOFF_A,
+                    UNDATED_A,
+                    RECENT_A,
+                    RECENT_LAST,
+                }
                 require(
-                    confirmed[OLD_READ]["read_at"] == initial[OLD_READ]["read_at"],
-                    "清理操作改写了原已读文章状态",
+                    selected_feed_unread == expected_selected_feed_unread
+                    and len(selected_feed_unread) == 4,
+                    f"确认后来源 A 未读文章集合或数量错误：{selected_feed_unread}",
                 )
-                for title in {RECENT_A, RECENT_B, RECENT_LAST}:
-                    require(not confirmed[title]["read_at"], f"较新未读文章被错误标记为已读：{title}")
                 require(
                     {title for title, state in confirmed.items() if state["is_favorite"]}
                     == FAVORITE_TITLES,
@@ -506,15 +648,27 @@ def run_smoke(artifacts: Path) -> None:
                         confirmed[title]["feed_id"] == initial[title]["feed_id"],
                         f"清理操作改变了文章来源：{title}",
                     )
+                queue_after_confirm = queue_snapshot(base_url)
+                require(
+                    queue_after_confirm == queue_before,
+                    "确认清理改变了另一订阅源的阅读队列状态",
+                )
                 write_json(artifacts / "states-after-confirm.json", confirmed)
+                write_json(artifacts / "queue-after-confirm.json", queue_after_confirm)
                 page.wait_for_timeout(300)
-                page.screenshot(path=str(artifacts / "clear-old-unread-confirmed.png"), full_page=True)
+                capture_screenshot(page, artifacts / "clear-old-unread-confirmed.png")
 
                 stop_web(web_process)
                 web_process = start_web(database, port, log)
                 wait_for_web(web_process, base_url, log_path)
                 restored = browser_snapshot(base_url)
                 require(restored == confirmed, "网页服务重启后阅读或收藏状态没有持久化")
+                queue_after_restart = queue_snapshot(base_url)
+                require(
+                    queue_after_restart == queue_after_confirm,
+                    "网页服务重启后阅读队列状态没有持久化",
+                )
+                write_json(artifacts / "queue-after-restart.json", queue_after_restart)
 
                 page.goto(base_url + "/", wait_until="networkidle")
                 page.locator("#articlesTab").click()
@@ -540,7 +694,7 @@ def run_smoke(artifacts: Path) -> None:
                     not browser_snapshot(base_url)[RECENT_B]["read_at"],
                     "继续阅读时下一篇较新的未读文章不应提前标记为已读",
                 )
-                page.screenshot(path=str(artifacts / "clear-old-unread-continue-reading.png"), full_page=True)
+                capture_screenshot(page, artifacts / "clear-old-unread-continue-reading.png")
                 final = browser_snapshot(base_url)
                 require(final[RECENT_A]["read_at"], "继续阅读操作没有标记当前文章为已读")
                 require(final[RECENT_B]["read_at"] == confirmed[RECENT_B]["read_at"], "继续阅读误改了下一篇状态")
