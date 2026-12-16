@@ -52,6 +52,12 @@ python3 -m feedloom queue remove <文章ID>
 
 `queue list` 会显示非空阅读笔记；可用 `queue note <文章ID> ""` 清除笔记。再次加入已有队列文章时，省略 `--note` 会保留原笔记。
 
+## 清理旧未读文章
+
+网页首页导航提供唯一的「清理旧未读」入口。选择订阅源和截止日期后，先预览符合条件的未读文章，再显式确认是否将其标记为已读。截止日期包含当天；筛选日期优先使用文章发布日期，发布日期缺失时回退到抓取日期。两种日期都缺失的文章会排除，预览会显示排除数量。仅预览或取消操作不会改变文章状态。
+
+清理不会移除文章的收藏状态或稍后阅读队列条目；若文章已在队列中，其阅读状态会随文章更新。
+
 ## 安排阅读日期
 
 除了「稍后阅读」队列，也可以将文章安排到具体日期。省略 `--date` 时使用当天日期；再次安排同一篇文章会更新其计划日期：
@@ -142,8 +148,11 @@ python3 -m feedloom smoke
 python3 scripts/smoke_reading_queue.py
 python3 scripts/smoke_next_unread.py
 python3 scripts/smoke_reading_list_markdown.py
+python3 scripts/smoke_clear_old_unread.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
+
+`python3 scripts/smoke_clear_old_unread.py` 会启动本地 RSS 服务和网页应用，并使用 Chromium 端到端验证清理流程：取消不改变状态，确认只将旧未读标记为已读，较新文章和收藏保持不变。运行该脚本需要 Playwright Python 包和可用的 Chromium。
 
 下一篇未读阅读页的冒烟脚本验证从筛选后的文章列表进入阅读、按列表排序继续阅读、末篇提示，以及返回原文章列表。
 
