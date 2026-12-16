@@ -213,69 +213,36 @@ def article_card(page, title: str):
     return page.locator("#articles .article").filter(has_text=title)
 
 
-def clear_old_button(page):
-    button = page.get_by_role(
-        "button",
-        name=re.compile(r"(?:旧.*未读|未读.*旧|天.*未读|未读.*天|清除未读)", re.IGNORECASE),
+def clear_old_button(page, feed_title: str):
+    feed_row = page.locator("#feeds .feed").filter(has_text=feed_title)
+    require(feed_row.count() == 1, f"找不到唯一的订阅源行：{feed_title}")
+    button = feed_row.get_by_role(
+        "button", name=f"清理旧未读：{feed_title}", exact=True
     )
-    require(button.count() == 1, "网页应有且仅有一个清理旧未读操作入口")
+    require(button.count() == 1, f"订阅源缺少唯一的清理旧未读入口：{feed_title}")
     return button
 
 
 def old_unread_container(page):
-    for selector in (
-        "#oldUnreadPanel",
-        "#clearOldUnreadPanel",
-        "#oldUnreadDialog",
-        "#clearOldUnreadDialog",
-        "[data-testid='old-unread-panel']",
-    ):
-        candidate = page.locator(selector)
-        if candidate.count() == 1 and candidate.is_visible():
-            return candidate
-    dialog = page.get_by_role("dialog")
-    if dialog.count() == 1 and dialog.is_visible():
-        return dialog
-    return None
-
-
-def preview_scope(page, fallback):
-    dialog = page.get_by_role("dialog")
-    if dialog.count() == 1 and dialog.is_visible():
-        confirm = dialog.get_by_role("button", name=re.compile(r"确认|标记为已读|清除"))
-        if confirm.count() == 1:
-            return dialog
-    for selector in (
-        "#oldUnreadPreview",
-        "#oldUnreadPreviewResults",
-        "[data-testid='old-unread-preview']",
-    ):
-        candidate = page.locator(selector)
-        if candidate.count() == 1 and candidate.is_visible():
-            return candidate
-    return fallback
+    dialog = page.locator("#oldUnreadDialog")
+    return dialog if dialog.count() == 1 and dialog.is_visible() else None
 
 
 def preview_old_unread(page, base_url: str, feed_title: str, cutoff_date: str):
     container = old_unread_container(page)
     if container is None:
-        clear_old_button(page).click()
+        clear_old_button(page, feed_title).click()
         container = old_unread_container(page)
     require(container is not None, "清理旧未读入口没有打开可访问的操作面板")
 
-    feeds = container.locator("select")
     cutoff = container.locator('input[type="date"]')
-    if feeds.count() == 0 or cutoff.count() == 0:
-        clear_old_button(page).click()
-        container = old_unread_container(page)
-        require(container is not None, "清理旧未读操作面板未打开")
-        feeds = container.locator("select")
-        cutoff = container.locator('input[type="date"]')
-    require(feeds.count() == 1, "清理旧未读面板应有唯一的订阅源选择器")
     require(cutoff.count() == 1, "清理旧未读面板应有唯一的截止日期输入框")
-    feeds.select_option(label=feed_title)
+    require(
+        container.locator("#oldUnreadTitle").inner_text().endswith(feed_title),
+        f"清理旧未读对话框未绑定目标来源：{feed_title}",
+    )
     cutoff.fill(cutoff_date)
-    preview = container.get_by_role("button", name=re.compile(r"预览", re.IGNORECASE))
+    preview = container.locator("#oldUnreadPreview")
     require(preview.count() == 1, "清理旧未读面板应有唯一的预览按钮")
     with page.expect_response(
         lambda response: response.url == base_url + "/api/old-unread/preview"
@@ -293,24 +260,36 @@ def preview_old_unread(page, base_url: str, feed_title: str, cutoff_date: str):
         f"网页预览发送了错误的 API 参数：{payload}",
     )
 
-    result = preview_scope(page, container)
+    page.wait_for_function(
+        "() => { const summary = document.querySelector('#oldUnreadSummary'); "
+        "return summary && !summary.hidden && summary.textContent.includes('因缺少有效日期跳过'); }"
+    )
+    result = container
     require(result.is_visible(), "预览后未显示结果")
-    confirm = result.get_by_role("button", name=re.compile(r"确认|标记为已读|清除"))
-    cancel = result.get_by_role("button", name=re.compile(r"取消|返回"))
+    confirm = result.locator("#oldUnreadConfirm")
+    cancel = result.locator("#oldUnreadClose")
     require(confirm.count() == 1, "预览结果应提供唯一的显式确认按钮")
-    require(cancel.count() == 1, "预览结果应提供唯一的取消按钮")
+    require(cancel.count() == 1, "预览结果应提供唯一的关闭按钮")
+    summary_text = result.locator("#oldUnreadSummary").inner_text()
+    require("当前未读 6 篇" in summary_text, f"预览未显示正确的未读数量：{summary_text}")
+    require("因缺少有效日期跳过 1 篇" in summary_text, f"预览未显示缺失日期提示：{summary_text}")
+    require(
+        result.locator("#oldUnreadList").get_by_text(UNDATED_A, exact=True).count() == 0,
+        "缺少有效日期的文章不应出现在预览列表中",
+    )
     return result, payload, result_payload
 
 
 def require_preview_articles(preview, included: set[str], excluded: set[str]) -> None:
+    articles = preview.locator("#oldUnreadList .old-unread-item")
     for title in included:
         require(
-            preview.get_by_text(title, exact=True).count() == 1,
+            articles.filter(has_text=title).count() == 1,
             f"预览结果应包含目标文章：{title}",
         )
     for title in excluded:
         require(
-            preview.get_by_text(title, exact=True).count() == 0,
+            articles.filter(has_text=title).count() == 0,
             f"预览结果不应包含非目标文章：{title}",
         )
 
@@ -338,8 +317,8 @@ def require_old_unread_preview(
         f"预览 API 未报告唯一一篇无有效日期文章：{result_payload}",
     )
     require(
-        isinstance(result_payload.get("unread_count"), int),
-        f"预览 API 未返回未读数量：{result_payload}",
+        result_payload.get("unread_count") == 6,
+        f"预览 API 未返回正确的未读数量：{result_payload}",
     )
     effective_dates = {
         article.get("title"): article.get("effective_date")
@@ -353,13 +332,13 @@ def require_old_unread_preview(
 
 
 def cancel_preview(preview) -> None:
-    cancel = preview.get_by_role("button", name=re.compile(r"取消|返回"))
-    require(cancel.count() == 1, "预览结果应提供唯一的取消按钮")
+    cancel = preview.locator("#oldUnreadClose")
+    require(cancel.count() == 1, "预览结果应提供唯一的关闭按钮")
     cancel.click()
 
 
 def confirm_preview(page, base_url: str, preview):
-    confirm = preview.get_by_role("button", name=re.compile(r"确认|标记为已读|清除"))
+    confirm = preview.locator("#oldUnreadConfirm")
     require(confirm.count() == 1, "预览结果应提供唯一的显式确认按钮")
     with page.expect_response(
         lambda response: response.url == base_url + "/api/old-unread/confirm"
@@ -563,6 +542,10 @@ def run_smoke(artifacts: Path) -> None:
                     TARGET_OLD_UNREAD_TITLES,
                     EXPECTED_TITLES - TARGET_OLD_UNREAD_TITLES,
                 )
+                preview_state = browser_snapshot(base_url)
+                require(preview_state == initial, "预览阶段改动了文章阅读或收藏状态")
+                preview_queue = queue_snapshot(base_url)
+                require(preview_queue == queue_before, "预览阶段改动了阅读清单")
                 cancel_preview(preview)
                 cancelled = browser_snapshot(base_url)
                 require(cancelled == initial, "取消清理后文章阅读或收藏状态发生变化")
@@ -603,6 +586,10 @@ def run_smoke(artifacts: Path) -> None:
                 require(
                     confirm_result.get("updated_count") == len(expected_ids),
                     f"确认响应更新数量错误：{confirm_result}",
+                )
+                require(
+                    confirm_result.get("unread_count") == 4,
+                    f"确认响应未返回正确的剩余未读数量：{confirm_result}",
                 )
                 deadline = time.monotonic() + 10
                 while time.monotonic() < deadline:

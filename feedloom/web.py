@@ -506,7 +506,7 @@ async function loadFeeds(){const data=await api('/api/feeds');
  digestFeed.replaceChildren(new Option('全部订阅源',''));
  for(const feed of data.feeds)digestFeed.add(new Option(feed.title||feed.url,feed.id));
  digestFeed.value=[...digestFeed.options].some(option=>option.value===digestSource)?digestSource:'';
-feedsNode.replaceChildren();const all=document.createElement('div');all.className='feed'+(!selectedFeed?' active':'');all.textContent='全部文章';all.onclick=()=>{selectedFeed='';loadFeeds();loadArticles()};feedsNode.append(all);const ruleFeed=document.querySelector('#ruleFeed'),selectedRuleFeed=ruleFeed.value;ruleFeed.replaceChildren(new Option('所有订阅来源',''));const muteRuleFeed=document.querySelector('#muteRuleFeed'),selectedMuteRuleFeed=muteRuleFeed.value;muteRuleFeed.replaceChildren(new Option('所有订阅来源',''));for(const feed of data.feeds){const failed=feed.status==='failure';const item=document.createElement('div');item.className='feed'+(selectedFeed===feed.id?' active':'')+(failed?' failed':'');item.textContent=feed.title||feed.url;const count=document.createElement('small');count.textContent=(feed.category?feed.category+' · ':'')+feed.url;const status=document.createElement('small');status.className='feed-status'+(failed?' failed':'');status.textContent=`${failed?'抓取失败 · ':''}最近成功：${displayTime(feed.last_success_at,'从未成功')} · 最近成功获取 ${feed.last_success_article_count||0} 篇 · 已收录 ${feed.article_count||0} 篇`;item.append(count,status);item.onclick=()=>{selectedFeed=feed.id;loadFeeds();loadArticles()};feedsNode.append(item);ruleFeed.add(new Option(feed.title||feed.url,feed.id));muteRuleFeed.add(new Option(feed.title||feed.url,feed.id))}if(selectedRuleFeed&&!data.feeds.some(feed=>feed.id===selectedRuleFeed))ruleFeed.add(new Option('订阅源已删除',selectedRuleFeed));ruleFeed.value=[...ruleFeed.options].some(option=>option.value===selectedRuleFeed)?selectedRuleFeed:'';if(selectedMuteRuleFeed&&!data.feeds.some(feed=>feed.id===selectedMuteRuleFeed))muteRuleFeed.add(new Option('订阅源已删除',selectedMuteRuleFeed));muteRuleFeed.value=[...muteRuleFeed.options].some(option=>option.value===selectedMuteRuleFeed)?selectedMuteRuleFeed:''}
+feedsNode.replaceChildren();const all=document.createElement('div');all.className='feed'+(!selectedFeed?' active':'');all.textContent='全部文章';all.onclick=()=>{selectedFeed='';loadFeeds();loadArticles()};feedsNode.append(all);const ruleFeed=document.querySelector('#ruleFeed'),selectedRuleFeed=ruleFeed.value;ruleFeed.replaceChildren(new Option('所有订阅来源',''));const muteRuleFeed=document.querySelector('#muteRuleFeed'),selectedMuteRuleFeed=muteRuleFeed.value;muteRuleFeed.replaceChildren(new Option('所有订阅来源',''));for(const feed of data.feeds){const failed=feed.status==='failure';const item=document.createElement('div');item.className='feed'+(selectedFeed===feed.id?' active':'')+(failed?' failed':'');item.textContent=feed.title||feed.url;const count=document.createElement('small');count.textContent=(feed.category?feed.category+' · ':'')+feed.url;const status=document.createElement('small');status.className='feed-status'+(failed?' failed':'');status.textContent=`${failed?'抓取失败 · ':''}最近成功：${displayTime(feed.last_success_at,'从未成功')} · 最近成功获取 ${feed.last_success_article_count||0} 篇 · 已收录 ${feed.article_count||0} 篇`;const clearOldUnread=document.createElement('button');clearOldUnread.type='button';clearOldUnread.className='secondary old-unread-button';clearOldUnread.textContent='清理旧未读';clearOldUnread.setAttribute('aria-label',`清理旧未读：${feed.title||feed.url}`);clearOldUnread.addEventListener('click',event=>{event.stopPropagation();openOldUnreadDialog(feed)});item.append(count,status,clearOldUnread);item.onclick=()=>{selectedFeed=feed.id;loadFeeds();loadArticles()};feedsNode.append(item);ruleFeed.add(new Option(feed.title||feed.url,feed.id));muteRuleFeed.add(new Option(feed.title||feed.url,feed.id))}if(selectedRuleFeed&&!data.feeds.some(feed=>feed.id===selectedRuleFeed))ruleFeed.add(new Option('订阅源已删除',selectedRuleFeed));ruleFeed.value=[...ruleFeed.options].some(option=>option.value===selectedRuleFeed)?selectedRuleFeed:'';if(selectedMuteRuleFeed&&!data.feeds.some(feed=>feed.id===selectedMuteRuleFeed))muteRuleFeed.add(new Option('订阅源已删除',selectedMuteRuleFeed));muteRuleFeed.value=[...muteRuleFeed.options].some(option=>option.value===selectedMuteRuleFeed)?selectedMuteRuleFeed:''}
 function displayTime(value,missingLabel='尚未抓取'){if(!value)return missingLabel;const parsed=new Date(value);return Number.isNaN(parsed.getTime())?value:parsed.toLocaleString('zh-CN')}
 function healthStatusBadges(feed){
  const badges=[];
@@ -1764,6 +1764,76 @@ def serve(
                     self._json(200, _with_digest_queue_state(store, digest))
                 except ValueError as exc:
                     self._json(400, {"error": str(exc)})
+                return
+            if path == "/api/old-unread/preview":
+                payload = self._json_body()
+                feed_id = payload.get("feed_id") if payload else None
+                cutoff_date = payload.get("cutoff_date") if payload else None
+                if (
+                    not isinstance(feed_id, str)
+                    or not feed_id.strip()
+                    or not isinstance(cutoff_date, str)
+                    or not cutoff_date.strip()
+                ):
+                    self._json(400, {"error": "请求内容无效"})
+                    return
+                try:
+                    preview = store.preview_old_unread_details(
+                        feed_id.strip(), cutoff_date.strip()
+                    )
+                    preview["unread_count"] = len(
+                        store.articles(
+                            feed_id=feed_id.strip(),
+                            limit=None,
+                            read_status="unread",
+                        )
+                    )
+                except ValueError as exc:
+                    self._json(400, {"error": str(exc)})
+                    return
+                self._json(200, preview)
+                return
+            if path == "/api/old-unread/confirm":
+                payload = self._json_body()
+                feed_id = payload.get("feed_id") if payload else None
+                cutoff_date = payload.get("cutoff_date") if payload else None
+                article_ids = payload.get("article_ids") if payload else None
+                if (
+                    not isinstance(feed_id, str)
+                    or not feed_id.strip()
+                    or not isinstance(cutoff_date, str)
+                    or not cutoff_date.strip()
+                    or not isinstance(article_ids, list)
+                    or not article_ids
+                    or any(
+                        not isinstance(article_id, str) or not article_id.strip()
+                        for article_id in article_ids
+                    )
+                    or len(set(article_ids)) != len(article_ids)
+                ):
+                    self._json(400, {"error": "请选择至少一篇不重复的有效文章"})
+                    return
+                try:
+                    updated_ids = store.mark_old_unread_read(
+                        feed_id.strip(), cutoff_date.strip(), article_ids
+                    )
+                    if not updated_ids:
+                        self._json(404, {"error": "没有找到仍符合条件的旧未读文章"})
+                        return
+                    unread_count = len(
+                        store.articles(
+                            feed_id=feed_id.strip(),
+                            limit=None,
+                            read_status="unread",
+                        )
+                    )
+                except ValueError as exc:
+                    self._json(400, {"error": str(exc)})
+                    return
+                self._json(
+                    200,
+                    {"updated_count": len(updated_ids), "unread_count": unread_count},
+                )
                 return
             if path == "/api/digest/read":
                 payload = self._json_body()
