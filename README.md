@@ -89,7 +89,7 @@ python3 -m feedloom favorite remove <文章ID>
 python3 -m feedloom articles --favorite --status unread --search "本地软件"
 ```
 
-`favorite list` 会列出已收藏文章的 ID、标题和来源，有原文链接时也会显示链接；可用其中的 ID 取消收藏。`articles --favorite` 只显示已收藏文章，还可与 `--feed`、`--search` 和 `--status` 组合筛选。在网页的「订阅文章」列表中，也可点击文章的「收藏」或「取消收藏」按钮；使用收藏状态筛选并选择「仅收藏」，可与来源、关键词、日期、阅读状态和标签筛选一起使用。
+`favorite list` 会列出已收藏文章的 ID、标题、来源、可用日期和原文链接；可用其中的 ID 取消收藏。收藏和取消收藏都不会更改文章的已读状态。`articles --favorite` 只显示已收藏文章，还可与 `--feed`、`--search` 和 `--status` 组合筛选。在网页「订阅文章」列表中，收藏筛选可与来源、关键词、日期、阅读状态和标签筛选组合使用；文章卡片显示来源和日期，优先显示发布时间，缺失时显示抓取时间。点击文章标题可在新标签页打开原文。
 
 ## 清理旧未读文章
 
@@ -235,6 +235,7 @@ python3 scripts/smoke_reading_queue.py
 python3 scripts/smoke_next_unread.py
 python3 scripts/smoke_reading_list_markdown.py
 python3 scripts/smoke_clear_old_unread.py
+python3 scripts/smoke_saved_reading_list.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
 
