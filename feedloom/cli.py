@@ -305,7 +305,9 @@ def _parser() -> argparse.ArgumentParser:
     watch = commands.add_parser("watch", help="查看关键词命中的关注文章")
     watch.add_argument("--limit", type=int, default=50, help="最多显示篇数（默认 50）")
 
-    mute = commands.add_parser("mute", help="按标题关键词屏蔽订阅文章")
+    mute = commands.add_parser(
+        "mute", help="按标题、摘要或本地正文关键词屏蔽订阅文章"
+    )
     mute_commands = mute.add_subparsers(dest="mute_command", required=True)
     mute_commands.add_parser("list", help="查看关键词屏蔽规则")
     mute_preview = mute_commands.add_parser("preview", help="预览关键词将命中的文章")
@@ -322,11 +324,19 @@ def _parser() -> argparse.ArgumentParser:
 
     mute_edit = mute_commands.add_parser("edit", help="预览并编辑关键词屏蔽规则")
     mute_edit.add_argument("rule_id", help="规则 ID，可用 mute list 查看")
-    mute_edit.add_argument("--keyword", help="新的标题关键词")
+    mute_edit.add_argument("--keyword", help="新的屏蔽关键词")
     mute_edit_scope = mute_edit.add_mutually_exclusive_group()
     mute_edit_scope.add_argument("--feed", help="限定到指定订阅源 ID")
     mute_edit_scope.add_argument("--all-feeds", action="store_true", help="将范围改为全部订阅源")
     mute_edit.add_argument("--yes", "-y", action="store_true", help="确认预览结果并保存规则")
+
+    mute_remove = mute_commands.add_parser(
+        "remove",
+        aliases=["delete"],
+        help="永久删除关键词屏蔽规则",
+        description="永久删除关键词屏蔽规则。",
+    )
+    mute_remove.add_argument("rule_id", help="规则 ID，可用 mute list 查看")
 
     for command, help_text in (("enable", "预览并启用屏蔽规则"), ("disable", "停用屏蔽规则")):
         mute_toggle = mute_commands.add_parser(command, help=help_text)
@@ -573,6 +583,28 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"无法编辑关键词屏蔽规则：{exc}", file=sys.stderr)
                 return 1
             print(f"已更新关键词屏蔽规则：{rule.get('keyword', '')}（ID：{args.rule_id}）。")
+            return 0
+
+        if args.mute_command in {"remove", "delete"}:
+            current = next(
+                (rule for rule in store.mute_rules() if rule.get("id") == args.rule_id),
+                None,
+            )
+            if current is None:
+                print(f"没有找到关键词屏蔽规则：{args.rule_id}", file=sys.stderr)
+                return 1
+            try:
+                removed = store.delete_mute_rule(args.rule_id)
+            except ValueError as exc:
+                print(f"无法删除关键词屏蔽规则：{exc}", file=sys.stderr)
+                return 1
+            if not removed:
+                print(f"没有找到关键词屏蔽规则：{args.rule_id}", file=sys.stderr)
+                return 1
+            print(
+                f"已删除关键词屏蔽规则：{current.get('keyword', '')}"
+                f"（ID：{args.rule_id}）。"
+            )
             return 0
 
         if args.mute_command in {"enable", "disable"}:
