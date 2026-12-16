@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Smoke-test importing and exporting OPML through the CLI only."""
+"""Exercise OPML export through Feedloom's real CLI and web UI entry points."""
 
 from __future__ import annotations
 
 from pathlib import Path
+import socket
 import subprocess
 import sys
 import tempfile
+import time
+from urllib.error import URLError
+from urllib.parse import urlencode
+from urllib.request import urlopen
 from xml.etree import ElementTree
 
 
@@ -87,11 +92,15 @@ def run_cli(database: Path, *arguments: str) -> str:
     return result.stdout
 
 
-def verify_export(path: Path, expected: dict[str, tuple[str, str, str, str]]) -> None:
-    root = ElementTree.parse(path).getroot()
+def verify_export(
+    document: str,
+    expected: dict[str, tuple[str, str, str, str]],
+    source: str,
+) -> None:
+    root = ElementTree.fromstring(document)
     require(
         root.tag == "opml" and root.get("version") == "2.0",
-        "CLI 导出内容不是 OPML 2.0",
+        f"{source} 导出内容不是 OPML 2.0",
     )
     records: list[tuple[str, str, str, str, str, str]] = []
 
@@ -121,8 +130,60 @@ def verify_export(path: Path, expected: dict[str, tuple[str, str, str, str]]) ->
     ]
     require(
         sorted(records) == sorted(expected_records),
-        f"CLI 导出的订阅数量、分组或元数据不正确：{path.name}",
+        f"{source} 导出的订阅标题、地址、分组或元数据不正确",
     )
+
+
+def free_port() -> int:
+    with socket.socket() as connection:
+        connection.bind(("127.0.0.1", 0))
+        return connection.getsockname()[1]
+
+
+def start_web(database: Path, port: int) -> subprocess.Popen:
+    return subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "feedloom",
+            "--db",
+            str(database),
+            "web",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+        ],
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def wait_for_web(process: subprocess.Popen, base_url: str) -> str:
+    deadline = time.monotonic() + 15
+    last_error: OSError | URLError | None = None
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"网页服务提前退出，状态码：{process.returncode}")
+        try:
+            with urlopen(f"{base_url}/", timeout=2) as response:
+                return response.read().decode("utf-8")
+        except (OSError, URLError) as error:
+            last_error = error
+            time.sleep(0.1)
+    raise RuntimeError(f"网页服务启动失败：{last_error}")
+
+
+def stop_web(process: subprocess.Popen | None) -> None:
+    if process is None or process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
 
 
 def run() -> None:
@@ -140,12 +201,14 @@ def run() -> None:
             "CLI 未按预期导入四条 OPML 订阅",
         )
 
-        full_status = run_cli(database, "export-opml", "--output", str(full_export))
+        full_status = run_cli(
+            database, "opml", "export", "--output", str(full_export)
+        )
         require(
             "成功 4 个，重复 0 个，无效 0 个" in full_status,
             "CLI 全量导出状态或数量不正确",
         )
-        verify_export(full_export, EXPECTED)
+        verify_export(full_export.read_text(encoding="utf-8"), EXPECTED, "CLI")
 
         grouped_status = run_cli(
             database,
@@ -161,16 +224,55 @@ def run() -> None:
             "CLI 分组导出状态或数量不正确",
         )
         verify_export(
-            grouped_export,
+            grouped_export.read_text(encoding="utf-8"),
             {
                 url: record
                 for url, record in EXPECTED.items()
                 if record[1] == "技术" or record[1].startswith("技术 / ")
             },
+            "CLI 分组",
         )
 
+        port = free_port()
+        base_url = f"http://127.0.0.1:{port}"
+        web_process = start_web(database, port)
+        try:
+            page = wait_for_web(web_process, base_url)
+            require(
+                'id="opmlExportGroup"' in page
+                and 'id="opmlExportLink"' in page
+                and 'href="/subscriptions.opml"' in page
+                and "导出 OPML" in page,
+                "网页订阅管理页未展示 OPML 导出入口",
+            )
+            with urlopen(f"{base_url}/subscriptions.opml", timeout=5) as response:
+                require(
+                    "feedloom-subscriptions.opml"
+                    in response.headers.get("Content-Disposition", ""),
+                    "网页全量导出未返回 OPML 下载响应",
+                )
+                web_full_export = response.read().decode("utf-8")
+            verify_export(web_full_export, EXPECTED, "网页全量")
+
+            group_query = urlencode({"group": "技术"})
+            with urlopen(
+                f"{base_url}/subscriptions.opml?{group_query}", timeout=5
+            ) as response:
+                web_group_export = response.read().decode("utf-8")
+            verify_export(
+                web_group_export,
+                {
+                    url: record
+                    for url, record in EXPECTED.items()
+                    if record[1] == "技术" or record[1].startswith("技术 / ")
+                },
+                "网页分组",
+            )
+        finally:
+            stop_web(web_process)
+
     print(
-        "OPML CLI 导出冒烟通过：本地导入、全量导出、嵌套分组导出及订阅元数据均已验证。"
+        "OPML 导出冒烟通过：真实 CLI 与网页入口的全量/分组导出及标题、地址均已验证。"
     )
 
 

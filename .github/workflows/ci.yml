@@ -27,7 +27,7 @@ jobs:
         run: python3 scripts/smoke_saved_articles.py
       - name: 运行 OPML 往返冒烟验证
         run: python3 scripts/smoke_opml_transfer.py
-      - name: 运行 CLI OPML 导出冒烟验证
+      - name: 运行 CLI 与网页 OPML 导出入口冒烟验证
         run: python3 scripts/smoke_opml_export.py
       - name: 运行已读与未读真实入口端到端冒烟验证
         run: python3 scripts/smoke_unread_articles.py
