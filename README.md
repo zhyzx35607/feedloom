@@ -113,9 +113,10 @@ python3 -m feedloom reading-summary <文章ID1> <文章ID2> --output 选读文�
 ```sh
 python3 -m feedloom opml export --output subscriptions.opml
 python3 -m feedloom opml export --group "新闻" --output news-subscriptions.opml
+python3 -m feedloom opml export --title "新闻订阅备份" --output news-subscriptions.opml
 ```
 
-`--group` 也接受 `新闻 / 国际` 这样的分组路径；省略 `--output` 时，OPML 输出到终端。旧命令 `export-opml` 和 `import-opml` 仍可使用。
+`--group` 也接受 `新闻 / 国际` 这样的分组路径；`--title` 设置 OPML 文档标题，默认是「Feedloom 订阅清单」；省略 `--output` 时，OPML 输出到终端。旧命令 `export-opml` 和 `import-opml` 仍可使用。
 
 网页首页订阅管理栏提供真实的「导出范围」和「导出 OPML」入口：默认导出全部订阅；选择某个分组后，点击按钮即可下载 `feedloom-subscriptions.opml`。下载按钮调用 `/subscriptions.opml`；分组导出使用 `/subscriptions.opml?group=新闻`，并包含该分组及其下级分组。CI 冒烟会启动本地网页服务，实际请求全量和分组下载路由，并核对导出的订阅标题与地址。
 

@@ -96,12 +96,15 @@ def verify_export(
     document: str,
     expected: dict[str, tuple[str, str, str, str]],
     source: str,
+    title: str = "Feedloom 订阅清单",
 ) -> None:
     root = ElementTree.fromstring(document)
     require(
         root.tag == "opml" and root.get("version") == "2.0",
         f"{source} 导出内容不是 OPML 2.0",
     )
+    document_title = root.findtext("head/title", default="")
+    require(document_title == title, f"{source} 导出的 OPML 文档标题不正确")
     records: list[tuple[str, str, str, str, str, str]] = []
 
     def collect(parent: ElementTree.Element, groups: tuple[str, ...]) -> None:
@@ -194,6 +197,7 @@ def run() -> None:
         full_export = work / "exported.opml"
         grouped_export = work / "technology.opml"
         source.write_text(SOURCE_OPML, encoding="utf-8")
+        document_title = '技术 & "快讯" · Feedloom 导出'
 
         imported = run_cli(database, "import-opml", str(source), "--yes")
         require(
@@ -202,13 +206,24 @@ def run() -> None:
         )
 
         full_status = run_cli(
-            database, "opml", "export", "--output", str(full_export)
+            database,
+            "opml",
+            "export",
+            "--title",
+            document_title,
+            "--output",
+            str(full_export),
         )
         require(
             "成功 4 个，重复 0 个，无效 0 个" in full_status,
             "CLI 全量导出状态或数量不正确",
         )
-        verify_export(full_export.read_text(encoding="utf-8"), EXPECTED, "CLI")
+        verify_export(
+            full_export.read_text(encoding="utf-8"),
+            EXPECTED,
+            "CLI",
+            title=document_title,
+        )
 
         grouped_status = run_cli(
             database,
@@ -216,6 +231,8 @@ def run() -> None:
             "export",
             "--group",
             "技术",
+            "--title",
+            document_title,
             "--output",
             str(grouped_export),
         )
@@ -231,6 +248,7 @@ def run() -> None:
                 if record[1] == "技术" or record[1].startswith("技术 / ")
             },
             "CLI 分组",
+            title=document_title,
         )
 
         port = free_port()
