@@ -1241,10 +1241,14 @@ def main(argv: list[str] | None = None) -> int:
         for index, article in enumerate(articles, start=1):
             title = article.get("title") or "（无标题）"
             source = article.get("feed_title") or article.get("feed_id") or "未知来源"
+            published = article.get("published")
+            date_label = "发布时间" if published else "抓取时间"
+            available_date = published or article.get("fetched_at")
             print(f"{index}. [{article.get('id', '')}] {title}")
             print(f"  来源：{source}")
-            if article.get("link"):
-                print(f"  {article['link']}")
+            if available_date:
+                print(f"  {date_label}：{available_date}")
+            print(f"  原文链接：{article.get('link') or '（无链接）'}")
         return 0
     if args.command == "brief":
         markdown = generate_briefing(store)

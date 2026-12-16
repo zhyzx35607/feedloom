@@ -52,6 +52,17 @@ class SavedArticlesCliTest(unittest.TestCase):
                 ],
                 [article_id],
             )
+            self.assertEqual(
+                [
+                    article["id"]
+                    for article in Store(database).articles(
+                        favorites_only=True,
+                        read_status="unread",
+                        limit=None,
+                    )
+                ],
+                [article_id],
+            )
 
             output = StringIO()
             with redirect_stdout(output):
@@ -80,6 +91,66 @@ class SavedArticlesCliTest(unittest.TestCase):
             self.assertEqual(
                 Store(database).articles(favorites_only=True, limit=None), []
             )
+            self.assertIn(
+                article_id,
+                {
+                    article["id"]
+                    for article in Store(database).articles(
+                        read_status="unread",
+                        limit=None,
+                    )
+                },
+            )
+
+    def test_favorite_list_shows_published_and_fetch_dates(self) -> None:
+        with TemporaryDirectory() as directory:
+            database = Path(directory) / "feedloom.json"
+            store = Store(database)
+            feed = store.add_feed("https://example.com/feed.xml", "示例订阅")
+            published = "2026-12-14T10:11:12+00:00"
+            store.save_feed(
+                feed["id"],
+                "示例订阅",
+                "https://example.com/",
+                [
+                    {
+                        "title": "有发布时间的收藏文章",
+                        "link": "https://example.com/published",
+                        "published": published,
+                    },
+                    {
+                        "title": "使用抓取时间的收藏文章",
+                        "link": "https://example.com/fetched",
+                    },
+                ],
+            )
+            articles = {
+                article["title"]: article for article in store.articles(limit=None)
+            }
+            fetched_at = articles["使用抓取时间的收藏文章"]["fetched_at"]
+
+            for article in articles.values():
+                with redirect_stdout(StringIO()):
+                    self.assertEqual(
+                        main(
+                            [
+                                "--db",
+                                str(database),
+                                "favorite",
+                                "add",
+                                article["id"],
+                            ]
+                        ),
+                        0,
+                    )
+
+            output = StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(main(["--db", str(database), "favorite", "list"]), 0)
+
+            favorite_list = output.getvalue()
+            self.assertIn(f"发布时间：{published}", favorite_list)
+            self.assertIn(f"抓取时间：{fetched_at}", favorite_list)
 
     def test_favorite_help_is_complete_and_in_chinese(self) -> None:
         output = StringIO()

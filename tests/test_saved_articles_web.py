@@ -28,8 +28,15 @@ class SavedArticlesWebTest(unittest.TestCase):
                 "示例订阅",
                 "https://example.com/",
                 [
-                    {"title": "待收藏文章", "link": "https://example.com/saved"},
-                    {"title": "普通文章", "link": "https://example.com/regular"},
+                    {
+                        "title": "待收藏文章",
+                        "link": "https://example.com/saved",
+                    },
+                    {
+                        "title": "普通文章",
+                        "link": "https://example.com/regular",
+                        "published": "2026-12-14T09:00:00+00:00",
+                    },
                 ],
             )
             articles_by_title = {
@@ -48,12 +55,27 @@ class SavedArticlesWebTest(unittest.TestCase):
                 self.assertIn("article.is_favorite", page)
                 self.assertIn("取消收藏", page)
 
-                all_articles = json.loads(_request(base_url + "/api/articles"))["articles"]
+                all_result = json.loads(_request(base_url + "/api/articles"))
+                all_articles = all_result["articles"]
+                unread_articles = json.loads(
+                    _request(base_url + "/api/articles?read=unread")
+                )["articles"]
                 self.assertEqual(
                     {article["title"] for article in all_articles},
                     {"待收藏文章", "普通文章"},
                 )
                 self.assertTrue(all(not article["is_favorite"] for article in all_articles))
+                self.assertEqual(
+                    {article["id"] for article in unread_articles},
+                    {article["id"] for article in all_articles},
+                )
+                favorite_article = next(
+                    article for article in all_articles if article["id"] == favorite_id
+                )
+                self.assertEqual(favorite_article["read_at"], "")
+                favorite_date = favorite_article["fetched_at"][:10]
+                self.assertIn(favorite_date, all_result["available_dates"])
+                self.assertIn("2026-12-14", all_result["available_dates"])
                 self.assertEqual(
                     json.loads(_request(base_url + "/api/articles?favorite=1"))["articles"],
                     [],
@@ -64,12 +86,42 @@ class SavedArticlesWebTest(unittest.TestCase):
                 self.assertTrue(added["is_favorite"])
                 favorites = json.loads(
                     _request(base_url + "/api/articles?favorite=1")
-                )["articles"]
+                )
+                self.assertEqual(favorites["available_dates"], [favorite_date])
+                favorites = favorites["articles"]
                 self.assertEqual([article["id"] for article in favorites], [favorite_id])
                 self.assertTrue(favorites[0]["is_favorite"])
+                self.assertEqual(favorites[0]["read_at"], "")
+                self.assertEqual(favorites[0]["title"], "待收藏文章")
+                self.assertEqual(favorites[0]["feed_title"], "示例订阅")
+                self.assertFalse(favorites[0].get("published"))
+                self.assertEqual(favorites[0]["fetched_at"][:10], favorite_date)
+                self.assertEqual(favorites[0]["link"], "https://example.com/saved")
+                favorite_unread_articles = json.loads(
+                    _request(base_url + "/api/articles?favorite=1&read=unread")
+                )["articles"]
+                self.assertEqual(
+                    [article["id"] for article in favorite_unread_articles],
+                    [favorite_id],
+                )
 
                 removed = json.loads(_request(base_url + favorite_path, "POST", {}))
                 self.assertFalse(removed["is_favorite"])
+                remaining_unread_articles = json.loads(
+                    _request(base_url + "/api/articles?read=unread")
+                )["articles"]
+                self.assertEqual(
+                    {article["id"] for article in remaining_unread_articles},
+                    {article["id"] for article in all_articles},
+                )
+                favorite_after_remove = next(
+                    article
+                    for article in json.loads(_request(base_url + "/api/articles"))[
+                        "articles"
+                    ]
+                    if article["id"] == favorite_id
+                )
+                self.assertEqual(favorite_after_remove["read_at"], "")
                 self.assertEqual(
                     json.loads(_request(base_url + "/api/articles?favorite=1"))["articles"],
                     [],
@@ -85,10 +137,34 @@ class SavedArticlesWebTest(unittest.TestCase):
                     try:
                         page = browser.new_page()
                         page.set_default_timeout(5000)
+                        page.set_default_navigation_timeout(15000)
                         page.goto(base_url, wait_until="domcontentloaded")
                         page.get_by_role("button", name="订阅文章").click()
                         card = page.locator("#articles .article").filter(has_text="待收藏文章")
                         card.wait_for()
+                        self.assertEqual(
+                            card.locator("h2 a").get_attribute("href"),
+                            "https://example.com/saved",
+                        )
+                        self.assertEqual(card.locator("h2 a").get_attribute("target"), "_blank")
+                        self.assertIn(
+                            "noopener noreferrer",
+                            card.locator("h2 a").get_attribute("rel") or "",
+                        )
+                        self.assertIn("示例订阅", card.locator(".meta").inner_text())
+                        self.assertIn(favorite_date, card.locator(".meta").inner_text())
+                        published_article = next(
+                            article
+                            for article in all_articles
+                            if article["title"] == "普通文章"
+                        )
+                        published_card = page.locator("#articles .article").filter(
+                            has_text="普通文章"
+                        )
+                        self.assertIn(
+                            published_article["published"],
+                            published_card.locator(".meta").inner_text(),
+                        )
                         card.locator("details").evaluate_all(
                             "details => details.forEach(item => { item.open = true; })"
                         )
