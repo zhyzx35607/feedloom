@@ -28,7 +28,7 @@ def _request(url: str, method: str = "GET", payload: dict | None = None) -> byte
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
     headers = {"Content-Type": "application/json"} if data is not None else {}
     request = Request(url, data=data, headers=headers, method=method)
-    with urlopen(request, timeout=2) as response:
+    with urlopen(request, timeout=5) as response:
         return response.read()
 
 

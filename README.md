@@ -19,8 +19,11 @@ python3 -m http.server --bind 127.0.0.1 --directory examples 8766
 ```sh
 feedloom_demo_dir=$(mktemp -d)
 export FEEDLOOM_DB="$feedloom_demo_dir/feedloom.json"
-python3 -m feedloom add http://127.0.0.1:8766/sample-feed.xml
+feed_url=http://127.0.0.1:8766/sample-feed.xml
+python3 -m feedloom add "$feed_url"
 python3 -m feedloom update
+python3 -m feedloom health list
+python3 -m feedloom health retry "$feed_url"
 python3 -m feedloom web
 ```
 
@@ -200,20 +203,34 @@ OPML 保留订阅标题、RSS/Atom 订阅地址、站点链接、订阅类型和
 
 ## 订阅源状态与重试
 
-用 `health list` 查看每个订阅源的抓取状态、最近成功时间、最近尝试时间、连续失败次数、文章数和最近错误原因。`待抓取` 表示尚无成功抓取记录；`失败` 表示最近一次抓取未成功；`长期未更新` 表示最近一次成功抓取已超过 7 天。可用 `--abnormal` 仅查看待处理的异常订阅源：
+用 `health list` 查看每个订阅源的状态、最近成功时间、最近尝试时间、连续失败次数、已收录文章总数，以及最近错误摘要；检测到重定向时还会显示候选新地址。订阅概览另外区分「最近成功获取」的篇数和「累计文章」数。状态含义如下：`成功` 表示最近一次尝试未失败且距最近成功抓取不足 7 天；`待抓取` 表示还没有成功抓取记录且最近尝试未失败；`失败` 表示最近一次尝试未成功；`长期未更新` 表示距最近一次成功抓取已有 7 天或更久。失败会显示「待重试」；若上次成功也已久远，仍会同时提示长期未更新。`--abnormal` 会筛出待抓取、失败、长期未更新的来源，以及等待确认新地址的来源：
 
 ```sh
 python3 -m feedloom health list
 python3 -m feedloom health list --abnormal
 ```
 
-可按订阅源网址或 ID 单独重试。网页的「订阅源状态」页也支持筛选异常来源并逐个重试；如果来源跳转到新地址，确认后才会更新订阅地址：
+可按订阅源网址或 ID 立即抓取单个来源，无须刷新其他来源。成功后会更新最近成功时间并清除失败计数和错误；失败会保留已有文章、已读状态、收藏及稍后阅读队列，只记录最近尝试、错误原因和连续失败次数。网页的「订阅源状态」页支持筛选异常来源并逐个重试；若来源跳转到新地址，CLI 会提示确认，输入 `y` 后才更新订阅地址；网页则可点「确认并更新地址」。
 
 ```sh
 python3 -m feedloom health retry <订阅源网址或ID>
 ```
 
-抓取失败会保留该来源已有的文章和阅读状态，修复来源后重试即可继续更新。
+前文的本地样例可用于手动验证。保持终端一中的本地 RSS 服务运行，在终端二中沿用 `$feed_url` 和 `$FEEDLOOM_DB`：初次抓取后，`health list` 应显示成功；停止终端一的服务，再执行以下命令，预期会报告连接失败并以状态码 1 退出，同时异常列表显示该来源待重试：
+
+```sh
+python3 -m feedloom health retry "$feed_url"
+python3 -m feedloom health list --abnormal
+```
+
+在终端一重新启动本地 RSS 服务后，在终端二再次重试并检查状态：
+
+```sh
+python3 -m feedloom health retry "$feed_url"
+python3 -m feedloom health list
+```
+
+自动回放可运行 `python3 scripts/smoke_feed_health_retry.py`，无需 Playwright 或浏览器，覆盖范围见「数据与验证」。CLI/网页路由测试可运行 `python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'`。
 
 查看完整命令选项：
 
@@ -257,7 +274,13 @@ python3 scripts/smoke_ci_recovery.py
 
 Markdown 清单脚本通过真实 CLI 和网页入口验证本地 RSS、队列重排、默认及发布日期范围导出、文件回读、导出前后状态和数据库内容不变，以及日期无匹配和空清单。
 
-要验证订阅源状态和单源重试，可运行完整的真实入口冒烟脚本。脚本会启动本地 RSS 服务，依次返回成功、503 和恢复响应，并同时检查网页与 CLI 的逐源状态、失败原因、异常筛选、按 ID/URL 单独重试，以及失败期间文章、已读时间和稍后阅读队列保持不变：
+要验证订阅源状态和单源重试，可运行以下冒烟脚本。它使用临时数据库和本地 HTTP RSS 服务，通过真实 CLI 与运行中的网页 HTTP API 回放成功 → HTTP 503 失败 → 恢复；检查状态、错误原因、异常筛选、单源重试不影响其他来源、恢复后新增文章和列表更新，以及失败、恢复和再次刷新后已有文章的 ID、已读时间与收藏保持不变。无需 Playwright 或浏览器：
+
+```sh
+python3 scripts/smoke_feed_health_retry.py
+```
+
+若要额外验证浏览器中的单源重试交互及稍后阅读队列保留，可运行下面的脚本；此脚本需要 Playwright Python 包和可用的 Chromium：
 
 ```sh
 python3 scripts/smoke_source_retry.py
