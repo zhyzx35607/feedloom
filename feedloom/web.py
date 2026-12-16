@@ -550,7 +550,9 @@ async function retryFeed(button){
   healthResultNode.hidden=false;await loadFeedHealth();say(errors.length?'该订阅源抓取失败，错误原因已显示。':`重试完成，新增 ${result.new_articles||0} 篇文章。`);
  }catch(error){say('重试失败：'+error.message)}finally{button.disabled=false}
 }
-function makeFulltextReader(article,queueItems=[],onQueueNavigate=null,finished=false){
+function makeFulltextReader(article,options=[],onQueueNavigate=null,finished=false){
+ const context=Array.isArray(options)?{queueItems:options,onQueueNavigate,finished}:options||{};
+ const queueItems=context.queueItems||[];onQueueNavigate=context.onQueueNavigate||onQueueNavigate;finished=Array.isArray(options)?finished:Boolean(context.finished);
  const wrapper=document.createElement('section');
  wrapper.className='fulltext-reader';
  const summaryCard=makeArticleSummaryCard(article);
@@ -704,6 +706,27 @@ function makeFulltextReader(article,queueItems=[],onQueueNavigate=null,finished=
  if(!article.fulltext_fetched_at)fulltextButton.disabled=true;
  controls.append(originalButton,fulltextButton,fetchButton);
  bilingualControls.append(bilingualHeading,bilingualHint,generateBilingualButton,openBilingualButton);
+ const contextArticles=Array.isArray(context.articles)?context.articles:[];
+ if(contextArticles.length&&typeof context.onNavigate==='function'){
+  const returnToList=document.createElement('button');returnToList.type='button';returnToList.className='secondary';returnToList.textContent='返回文章列表';
+  returnToList.onclick=()=>{const detail=wrapper.closest('details.article-detail');if(detail)detail.open=false};
+  const markAndNext=document.createElement('button');markAndNext.type='button';markAndNext.textContent='标为已读并读下一篇';
+  markAndNext.onclick=async()=>{
+   markAndNext.disabled=true;status.textContent='正在保存阅读状态…';
+   try{
+    await api('/api/digest/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:article.id})});
+    article.read_at=article.read_at||new Date().toISOString();
+    const currentArticle=contextArticles.find(item=>item.id===article.id);if(currentArticle)currentArticle.read_at=article.read_at;
+    const card=[...document.querySelectorAll('#articles .article')].find(item=>item.dataset.articleId===article.id);
+    if(card){const readStatus=card.querySelector('.article-read-status'),readButton=card.querySelector('button[data-action="read-status"]');if(readStatus)readStatus.textContent='已读';if(readButton){readButton.dataset.readAction='unread';readButton.textContent='标记未读'}}
+    const currentIndex=contextArticles.findIndex(item=>item.id===article.id);
+    const nextArticle=contextArticles.slice(currentIndex+1).find(item=>!item.read_at);
+    if(nextArticle)await context.onNavigate(nextArticle.id);
+    else status.textContent='文章已标记为已读；当前筛选结果中没有下一篇未读文章。';
+   }catch(error){status.textContent='更新阅读状态失败：'+error.message;markAndNext.disabled=false}
+  };
+  controls.append(returnToList,markAndNext);
+ }
  if(queueItems.length&&onQueueNavigate){const index=queueItems.findIndex(item=>item.id===article.id),previous=document.createElement('button'),next=document.createElement('button'),done=document.createElement('button');previous.type=next.type=done.type='button';previous.className=next.className='secondary';previous.textContent='上一篇';next.textContent='下一篇';done.textContent='读完并继续';previous.disabled=index<=0;next.disabled=index<0||index>=queueItems.length-1;done.disabled=finished;previous.onclick=()=>{if(index>0)onQueueNavigate(queueItems[index-1].id)};next.onclick=()=>{if(index>=0&&index<queueItems.length-1)onQueueNavigate(queueItems[index+1].id)};done.onclick=async()=>{done.disabled=true;status.textContent='正在保存阅读状态…';try{const result=await api('/api/queue/read',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:article.id})});if(result.next_article_id)await onQueueNavigate(result.next_article_id);else{status.textContent='已完成，队列中没有下一篇未读文章。';await onQueueNavigate(article.id,true)}}catch(error){status.textContent=error.message;done.disabled=false}};controls.append(previous,next,done)}
  wrapper.append(summaryCard,controls,originalPane,fulltextPane,highlightPanel,bilingualControls,bilingualPane,status);return wrapper;
 }
@@ -834,7 +857,7 @@ async function loadArticles(){
  try{
   const params=new URLSearchParams();if(selectedFeed)params.set('feed',selectedFeed);if(searchNode.value.trim())params.set('q',searchNode.value.trim());if(articleFavoriteFilter.value)params.set('favorite','1');const readFilter=document.querySelector('#articleReadFilter').value,readWeek=document.querySelector('#articleReadWeek').value;if(readFilter)params.set('read',readFilter);if(readFilter==='read'&&readWeek)params.set('week_start',readWeek);const selectedTag=document.querySelector('#tagFilter').value;if(selectedTag)params.set('tag',selectedTag);const dateFilter=document.querySelector('#articleDateFilter'),selectedDate=dateFilter.value;if(selectedDate)params.set('date',selectedDate);params.set('sort',document.querySelector('#articleSort').value);for(const id of selectedArticleIds)params.append('id',id);
   const [data,queueData]=await Promise.all([api('/api/articles?'+params),api('/api/queue')]);queueOrder=queueData.articles||[];window.currentArticles=data.articles||[];dateFilter.replaceChildren(new Option('全部日期',''));for(const day of data.available_dates||[])dateFilter.add(new Option(day,day));dateFilter.value=[...dateFilter.options].some(option=>option.value===selectedDate)?selectedDate:'';articlesNode.replaceChildren();
-  if(!data.articles.length){selectedArticleIds=[];const empty=document.createElement('div');empty.className='panel empty';empty.textContent='没有找到文章。可以更新订阅源，或调整搜索词。';articlesNode.append(empty);updateTopicSelection();renderEpubSelection();updateNewsletterSelection();return}
+  if(!data.articles.length){selectedArticleIds=[];const empty=document.createElement('div');empty.className='panel empty';empty.textContent=readFilter==='unread'?'当前筛选结果中没有未读文章。可以调整日期、订阅源或搜索条件。':'没有找到文章。可以更新订阅源，或调整搜索词。';articlesNode.append(empty);updateTopicSelection();renderEpubSelection();updateNewsletterSelection();return}
   for(const article of data.articles){
    const card=document.createElement('article');card.className='panel article';card.dataset.articleId=article.id;const title=document.createElement('h2');const href=safeOriginalUrl(article.link);
    if(href){const link=document.createElement('a');link.href=href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=article.title||'（无标题）';title.append(link)}else title.textContent=article.title||'（无标题）';

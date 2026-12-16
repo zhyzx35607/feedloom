@@ -64,6 +64,13 @@ class ArticleReadStatusWebTest(unittest.TestCase):
                     )["articles"]],
                     [read_id],
                 )
+                _request(base_url)
+                self.assertEqual(
+                    [article["id"] for article in json.loads(
+                        _request(base_url + "/api/articles?read=read")
+                    )["articles"]],
+                    [read_id],
+                )
                 self.assertEqual(
                     [article["id"] for article in json.loads(
                         _request(base_url + "/api/articles?read=unread")
