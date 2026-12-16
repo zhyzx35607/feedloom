@@ -19,6 +19,7 @@ from .daily_digest import export_digest_markdown, generate_digest
 from .newsletter_export import generate_newsletter
 from .reading_summary import generate_reading_summary
 from .store import Store
+from .unread_digest import export_unread_digest_markdown, generate_unread_digest
 
 
 class _ChineseHelpFormatter(argparse.HelpFormatter):
@@ -144,6 +145,12 @@ def _parser() -> argparse.ArgumentParser:
     digest.add_argument("--feed", help="按订阅源 ID 筛选")
     digest.add_argument("--tag", help="按文章标签筛选")
     digest.add_argument("--output", "-o", help="Markdown 输出文件；省略时打印到终端")
+
+    unread = commands.add_parser(
+        "unread", aliases=["unread-digest"], help="按来源查看未读文章并导出 Markdown"
+    )
+    unread.add_argument("--feed", help="只查看指定订阅源 ID")
+    unread.add_argument("--output", "-o", help="Markdown 输出文件；省略时打印到终端")
 
     newsletter = commands.add_parser(
         "newsletter", aliases=["export-newsletter"],
@@ -1244,6 +1251,17 @@ def main(argv: list[str] | None = None) -> int:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(markdown, encoding="utf-8")
             print(f"每日摘要已导出：{target}")
+        else:
+            sys.stdout.write(markdown)
+        return 0
+    if args.command in {"unread", "unread-digest"}:
+        unread_data = generate_unread_digest(store, feed_id=args.feed)
+        markdown = export_unread_digest_markdown(unread_data)
+        if args.output:
+            target = Path(args.output).expanduser()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(markdown, encoding="utf-8")
+            print(f"未读文章已导出：{target}")
         else:
             sys.stdout.write(markdown)
         return 0

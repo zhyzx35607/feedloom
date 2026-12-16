@@ -13,6 +13,7 @@ from .feeds import refresh
 from .opml_portability import preview_opml_report, valid_feed_url
 from .opml_transfer import export_opml, import_selected, preview_opml
 from .daily_digest import generate_digest
+from .unread_digest import export_unread_digest_markdown, generate_unread_digest
 from .epub_reading_pack import article_reading_status, export_from_store
 from .offline_reading import export_from_store as export_reading_html_from_store
 from .reading_highlights.markdown import export_highlights_markdown
@@ -1076,8 +1077,48 @@ async function loadKeywordWatch(){try{const result=await api('/api/keyword-watch
 async function saveKeywordRule(event){event.preventDefault();const button=document.querySelector('#keywordRuleSave'),rule=keywordRulePayload();button.disabled=true;try{const url=editingKeywordRuleId?'/api/keyword-rules/'+encodeURIComponent(editingKeywordRuleId):'/api/keyword-rules';await api(url,{method:editingKeywordRuleId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(rule)});resetKeywordRuleForm();await loadKeywordRules();say('关键词关注规则已保存。')}catch(error){say('保存关键词规则失败：'+error.message);updateKeywordRuleForm()}}
 async function handleKeywordRuleAction(button){const rule=keywordRules.find(item=>item.id===button.dataset.ruleId);if(!rule)return;button.disabled=true;try{if(button.dataset.keywordRuleAction==='edit'){editingKeywordRuleId=rule.id;document.querySelector('#keywordRuleName').value=rule.name||'';document.querySelector('#keywordRuleKeyword').value=rule.keyword||'';for(const [field,id] of [['title','keywordRuleTitle'],['summary','keywordRuleSummary'],['content','keywordRuleContent'],['author','keywordRuleAuthor']])document.querySelector('#'+id).checked=(rule.fields||[]).includes(field);document.querySelector('#keywordRuleActive').checked=Boolean(rule.active);updateKeywordRuleForm();document.querySelector('#keywordRuleName').focus()}else{await api('/api/keyword-rules/'+encodeURIComponent(rule.id),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...rule,active:!rule.active})});await loadKeywordRules();await loadKeywordWatch();say(rule.active?'关键词关注规则已停用，已有命中保留。':'关键词关注规则已启用。')}}catch(error){say('更新关键词规则失败：'+error.message)}finally{button.disabled=false}}
 document.querySelector('#keywordRuleForm').addEventListener('submit',saveKeywordRule);document.querySelector('#keywordRuleReset').onclick=resetKeywordRuleForm;for(const input of document.querySelectorAll('#keywordRuleForm input'))input.addEventListener('input',updateKeywordRuleForm);document.querySelector('#keywordRules').addEventListener('click',event=>{const button=event.target.closest('button[data-keyword-rule-action]');if(button)handleKeywordRuleAction(button)});
+function makeUnreadDigestView(){
+ const tab=document.createElement('button');tab.type='button';tab.id='unreadDigestTab';tab.className='secondary';tab.textContent='未读清单';
+ document.querySelector('#digestTab').after(tab);
+ const view=document.createElement('section');view.id='unreadDigestView';view.hidden=true;
+ const heading=document.createElement('h2');heading.textContent='未读文章清单';
+ const tools=document.createElement('div');tools.className='tools';
+ const download=document.createElement('a');download.className='download';download.href='/unread-digest.md';download.download='feedloom-unread-digest.md';download.textContent='下载 Markdown';
+ const reload=document.createElement('button');reload.type='button';reload.className='secondary';reload.textContent='刷新未读清单';reload.addEventListener('click',loadUnreadDigest);
+ tools.append(download,reload);
+ const status=document.createElement('p');status.id='unreadDigestStatus';status.className='notice';status.setAttribute('aria-live','polite');
+ const groups=document.createElement('div');groups.id='unreadDigestGroups';
+ view.append(heading,tools,status,groups);
+ document.querySelector('#articleView').before(view);
+ tab.addEventListener('click',()=>showView('unreadDigest'));
+}
+makeUnreadDigestView();
+async function loadUnreadDigest(){
+ const status=document.querySelector('#unreadDigestStatus'),groupsNode=document.querySelector('#unreadDigestGroups');
+ status.textContent='正在整理未读文章…';groupsNode.replaceChildren();
+ try{
+  const digest=await api('/api/unread-digest');
+  status.textContent=`共 ${digest.count||0} 篇未读文章 · ${digest.source_count||0} 个来源`;
+  if(!digest.groups?.length){const empty=document.createElement('p');empty.className='panel empty';empty.textContent='当前没有未读文章。';groupsNode.append(empty);return}
+  for(const group of digest.groups){
+   const section=document.createElement('section');section.className='panel article';
+   const heading=document.createElement('h2');heading.textContent=group.source||'未知订阅源';section.append(heading);
+   const articles=document.createElement('div');articles.className='articles';
+   for(const article of group.articles||[]){
+    const card=document.createElement('article');card.className='panel article';
+    const title=document.createElement('h3');title.textContent=article.title||'（无标题）';
+    const meta=document.createElement('div');meta.className='meta';
+    if(article.published)meta.textContent=`发布时间：${article.published}`;
+    else if(article.fetched_at)meta.textContent=`抓取时间：${article.fetched_at}`;
+    const actions=document.createElement('div');actions.className='queue-actions';addOriginalLink(actions,article);
+    card.append(title);if(meta.textContent)card.append(meta);if(actions.childNodes.length)card.append(actions);articles.append(card);
+   }
+   section.append(articles);groupsNode.append(section);
+  }
+ }catch(error){status.textContent='未读清单加载失败：'+error.message}
+}
 function showView(view,load=true){
- const views=[['digest','digestView','digestTab'],['articles','articleView','articlesTab'],['readingStats','readingStatsView','readingStatsTab'],['queue','queueView','queueTab'],['highlights','highlightsView','highlightsTab'],['topics','topicView','topicsTab'],['rules','rulesView','rulesTab'],['keywordWatch','keywordWatchView','keywordWatchTab'],['keywordRules','keywordRulesView','keywordRulesTab'],['health','healthView','healthTab']];
+ const views=[['digest','digestView','digestTab'],['unreadDigest','unreadDigestView','unreadDigestTab'],['articles','articleView','articlesTab'],['readingStats','readingStatsView','readingStatsTab'],['queue','queueView','queueTab'],['highlights','highlightsView','highlightsTab'],['topics','topicView','topicsTab'],['rules','rulesView','rulesTab'],['keywordWatch','keywordWatchView','keywordWatchTab'],['keywordRules','keywordRulesView','keywordRulesTab'],['health','healthView','healthTab']];
  for(const [name,section,tab] of views){
   const active=view===name;document.querySelector('#'+section).hidden=!(active||(name==='articles'&&view==='newsletter'));
   const button=document.querySelector('#'+tab);button.classList.toggle('active',active);button.classList.toggle('secondary',!active);
@@ -1085,10 +1126,11 @@ function showView(view,load=true){
  const savedSearchesTab=document.querySelector('#savedSearchesTab');savedSearchesTab.classList.remove('active');savedSearchesTab.classList.add('secondary');
  const newsletterTab=document.querySelector('#newsletterTab');newsletterTab.classList.toggle('active',view==='newsletter');newsletterTab.classList.toggle('secondary',view!=='newsletter');
  const main=document.querySelector('main');main.classList.toggle('newsletter-mode',view==='newsletter');
- for(const name of ['digest','queue','topic','rules','keywordWatch','keywordRules','health','highlights'])main.classList.toggle(name+'-mode',view===(name==='topic'?'topics':name));
+ for(const name of ['digest','unreadDigest','queue','topic','rules','keywordWatch','keywordRules','health','highlights'])main.classList.toggle(name+'-mode',view===(name==='topic'?'topics':name));
  document.querySelector('.sidebar').hidden=!['articles','newsletter'].includes(view);
  if(!load)return;
  if(view==='digest')loadDigest();
+ if(view==='unreadDigest')loadUnreadDigest();
  if(view==='articles'||view==='newsletter')loadArticles();
  if(view==='readingStats')loadReadingStats();
  if(view==='queue')loadQueue();
@@ -1216,6 +1258,24 @@ def serve(
                     self._json(400, {"error": str(exc)})
                     return
                 self._json(200, {"date": selected_date, "articles": articles})
+                return
+            if parsed.path == "/api/unread-digest":
+                params = parse_qs(parsed.query, keep_blank_values=True)
+                feed_id = (params.get("feed") or [None])[0] or None
+                self._json(200, generate_unread_digest(store, feed_id=feed_id))
+                return
+            if parsed.path == "/unread-digest.md":
+                params = parse_qs(parsed.query, keep_blank_values=True)
+                feed_id = (params.get("feed") or [None])[0] or None
+                markdown = export_unread_digest_markdown(
+                    generate_unread_digest(store, feed_id=feed_id)
+                )
+                self._send(
+                    200,
+                    markdown.encode("utf-8"),
+                    "text/markdown; charset=utf-8",
+                    filename="feedloom-unread-digest.md",
+                )
                 return
             if parsed.path == "/api/feeds":
                 health_by_id = {feed["id"]: feed for feed in store.feed_health()}

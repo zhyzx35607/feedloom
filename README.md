@@ -72,6 +72,20 @@ python3 -m feedloom articles --favorite --status unread --search "本地软件"
 
 清理不会移除文章的收藏状态或稍后阅读队列条目；若文章已在队列中，其阅读状态会随文章更新。
 
+## 查看未读文章清单
+
+`unread-digest` 按订阅源分组列出当前所有未读文章，显示标题、可用的发布时间和原文链接；没有发布时间时显示抓取时间。默认将 Markdown 输出到终端，也可用 `--output` 保存为文件，并可用 `--feed` 限定订阅源 ID：
+
+```sh
+# 查看全部未读文章
+python3 -m feedloom unread-digest
+
+# 只查看指定订阅源，并保存 Markdown
+python3 -m feedloom unread-digest --feed <订阅源ID> --output 未读文章.md
+```
+
+此清单直接使用本地文章数据，不调用外部摘要服务，也不会更改文章的已读状态。
+
 ## 安排阅读日期
 
 除了「稍后阅读」队列，也可以将文章安排到具体日期。省略 `--date` 时使用当天日期；再次安排同一篇文章会更新其计划日期：
