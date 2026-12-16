@@ -52,6 +52,31 @@ python3 -m feedloom queue remove <文章ID>
 
 `queue list` 会显示非空阅读笔记；可用 `queue note <文章ID> ""` 清除笔记。再次加入已有队列文章时，省略 `--note` 会保留原笔记。
 
+### 屏蔽关键词
+
+在网页的「关键词屏蔽」中可创建规则、设置适用订阅源，并在保存前预览受影响文章。关键词会匹配标题、摘要及本地已有的正文或已抓取全文；屏蔽规则不会为了匹配而额外抓取原文。当前规则不提供字段选择。规则命中后，文章会从普通文章列表和每日摘要中隐藏，但不会删除文章或改变已读状态；可在「已隐藏文章」中查看命中的规则并恢复显示。
+
+也可用 `mute` 子命令在终端预览和管理规则。省略 `--feed` 时规则适用于所有订阅源；创建、编辑和启用前会显示匹配预览，并要求确认，`--yes` 可用于直接确认：
+
+```sh
+# 预览关键词在所有来源中的影响，再确认创建
+python3 -m feedloom mute preview "限时优惠"
+python3 -m feedloom mute create "限时优惠" --yes
+
+# 仅作用于指定订阅源；用规则 ID 查看、编辑或切换规则
+python3 -m feedloom mute create "招聘" --feed <订阅源ID> --yes
+python3 -m feedloom mute list
+python3 -m feedloom mute edit <规则ID> --keyword "实习" --yes
+python3 -m feedloom mute disable <规则ID>
+python3 -m feedloom mute enable <规则ID> --yes
+
+# 查看被屏蔽文章，并按文章 ID 恢复其中一篇
+python3 -m feedloom mute hidden
+python3 -m feedloom mute restore <文章ID>
+```
+
+规则也会作用于已有文章。普通文章列表默认排除命中启用规则的文章；调整来源、搜索、日期、阅读状态、标签或收藏筛选不会显示被屏蔽文章。网页列表中的搜索是临时检索，可查找标题及本地可用摘要、正文；它与持久的关键词屏蔽规则相互独立。CLI 的 `articles` 列表同样默认排除被屏蔽文章；用 `mute hidden` 查看隐藏项。恢复显示只对该文章当前命中的规则添加例外，文章仍保留在本地。
+
 ## 收藏文章
 
 先用 `articles` 查看文章 ID，再通过 `favorite` 子命令收藏、取消收藏或查看全部收藏文章：

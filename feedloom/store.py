@@ -624,7 +624,7 @@ class Store:
             ]
 
     def mute_rules(self) -> list[dict]:
-        """列出标题关键词屏蔽规则。"""
+        """列出关键词屏蔽规则。"""
         with self._synchronized():
             return sorted(
                 (dict(rule) for rule in self._mute_rules.values()),
@@ -639,8 +639,8 @@ class Store:
         data = {**(existing or {}), **values}
         keyword = str(data.get("keyword") or "").strip()
         if not keyword:
-            raise ValueError("请填写标题关键词")
-        name = str(data.get("name") or "").strip() or f"标题含「{keyword}」"
+            raise ValueError("请填写屏蔽关键词")
+        name = str(data.get("name") or "").strip() or f"包含「{keyword}」"
         feed_value = data.get("feed_id")
         feed_id = str(feed_value or "").strip()
         if feed_id and feed_id not in self._feeds:
@@ -690,7 +690,7 @@ class Store:
             return found
 
     def create_mute_rule(self, values: dict) -> dict:
-        """保存一条标题关键词屏蔽规则。"""
+        """保存一条关键词屏蔽规则。"""
         with self._synchronized():
             if not isinstance(values, dict):
                 raise ValueError("规则内容格式无效")
@@ -703,7 +703,7 @@ class Store:
             return dict(rule)
 
     def update_mute_rule(self, rule_id: str, values: dict) -> dict:
-        """更新标题关键词屏蔽规则。"""
+        """更新关键词屏蔽规则。"""
         with self._synchronized():
             current = self._mute_rules.get(rule_id)
             if current is None:
@@ -716,10 +716,31 @@ class Store:
             return dict(rule)
 
     def set_mute_rule_enabled(self, rule_id: str, enabled: bool) -> dict:
-        """启用或停用标题关键词屏蔽规则。"""
+        """启用或停用关键词屏蔽规则。"""
         if not isinstance(enabled, bool):
             raise ValueError("规则启用状态必须是布尔值")
         return self.update_mute_rule(rule_id, {"enabled": enabled})
+
+    def delete_mute_rule(self, rule_id: str) -> bool:
+        """删除关键词屏蔽规则及其文章例外。"""
+        with self._synchronized():
+            if rule_id not in self._mute_rules:
+                return False
+            del self._mute_rules[rule_id]
+            for article_id, exceptions in list(self._mute_exceptions.items()):
+                if not isinstance(exceptions, list):
+                    continue
+                remaining = [
+                    exception_id
+                    for exception_id in exceptions
+                    if exception_id != rule_id
+                ]
+                if remaining:
+                    self._mute_exceptions[article_id] = remaining
+                else:
+                    del self._mute_exceptions[article_id]
+            self._save()
+            return True
 
     def restore_article(self, article_id: str) -> bool:
         """为文章当前命中的屏蔽规则添加例外，让文章恢复显示。"""

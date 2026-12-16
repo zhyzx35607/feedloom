@@ -1,6 +1,8 @@
-"""标题关键词屏蔽规则。"""
+"""标题和正文关键词屏蔽规则。"""
 
 from __future__ import annotations
+
+ARTICLE_TEXT_FIELDS = ("title", "summary", "content", "fulltext_text")
 
 
 def source_feed_ids(article: dict) -> set[str]:
@@ -22,9 +24,12 @@ def source_feed_ids(article: dict) -> set[str]:
 
 
 def matches(rule: dict, article: dict) -> bool:
-    """Return whether a title keyword rule matches the article and its source."""
+    """Return whether a title or available body keyword matches article and source."""
     keyword = str(rule.get("keyword", "")).strip().casefold()
-    if not keyword or keyword not in str(article.get("title", "")).casefold():
+    if not keyword or not any(
+        keyword in str(article.get(field) or "").casefold()
+        for field in ARTICLE_TEXT_FIELDS
+    ):
         return False
     feed_id = str(rule.get("feed_id", "")).strip()
     return not feed_id or feed_id in source_feed_ids(article)
