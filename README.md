@@ -152,13 +152,17 @@ python3 scripts/smoke_clear_old_unread.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
 
-要回放订阅抓取与文章阅读入口，可运行专用脚本。它会依次执行真实 CLI 添加和抓取本地 RSS、网页已读/未读筛选与状态持久化，以及网页阅读页跳过已读文章并继续阅读；临时数据库、RSS 服务和浏览器产物均放在 `$TMPDIR` 下：
+要回放订阅抓取与文章阅读入口，可运行专用脚本。它会依次执行真实 CLI 添加和抓取本地 RSS、网页已读/未读筛选与状态持久化、旧未读预览和确认，以及阅读页跳过已读文章并继续阅读；临时数据库、RSS 服务和浏览器产物均放在 `$TMPDIR` 下：
 
 ```sh
 python3 scripts/smoke_ci_recovery.py
 ```
 
 该回放复用下面的独立冒烟脚本，不替代或跳过功能测试。网页阅读部分需要已安装的 Playwright Python 包和可用的 Chromium；可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指向已有浏览器。
+
+### CI 恢复记录
+
+提交 `6142388` 的公开 CI 运行在“运行功能测试”步骤失败；在该提交上重放 `python3 -m unittest discover -s tests -p 'test_old_unread_web.py' -v`，网页旧未读预览和确认请求返回 HTTP 404。原因是网页已调用 `POST /api/old-unread/preview` 与 `POST /api/old-unread/confirm`，但服务端尚未注册对应路由。主线提交 `0278def` 补齐处理器后，同一组 3 项测试通过；当前 `scripts/smoke_ci_recovery.py` 还会通过真实 CLI、RSS 和网页回放订阅、旧未读处理与下一篇未读阅读流程。
 
 `python3 scripts/smoke_clear_old_unread.py` 会启动本地 RSS 服务和网页应用，并使用 Chromium 端到端验证清理流程：取消不改变状态，确认只将旧未读标记为已读，较新文章和收藏保持不变。运行该脚本需要 Playwright Python 包和可用的 Chromium。
 

@@ -11,6 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 SMOKES = (
     ("CLI 订阅、抓取及网页已读状态", "scripts/smoke_unread_articles.py"),
+    ("网页旧未读预览、确认及状态持久化", "scripts/smoke_clear_old_unread.py"),
     ("网页筛选及下一篇未读阅读", "scripts/smoke_next_unread.py"),
 )
 
