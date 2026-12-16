@@ -35,6 +35,8 @@ jobs:
         run: python3 scripts/smoke_opml_export.py
       - name: 运行已读与未读真实入口端到端冒烟验证
         run: python3 scripts/smoke_unread_articles.py
+      - name: 运行订阅源健康状态与手动重试端到端冒烟验证
+        run: python3 scripts/smoke_feed_health_retry.py
       - name: 运行功能测试
         run: python3 -m unittest discover -s tests -v
       - name: 检查 Python 语法
