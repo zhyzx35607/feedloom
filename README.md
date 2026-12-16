@@ -39,6 +39,8 @@ python3 -m feedloom queue list --topic "本周待读"
 
 在网页中，可通过文章列表的关键词搜索、来源和已读状态筛选文章，再从列表或文章详情加入稍后阅读。打开「稍后阅读」即可调整顺序、按主题查看，并从队列连续打开文章。
 
+也可以从「订阅文章」列表打开文章阅读页。阅读页的范围取自打开前文章列表的当前筛选结果，包括订阅源、关键词、日期、阅读状态、已读统计周、标签和收藏筛选；阅读顺序沿用列表的「最新优先」「最早优先」或「标题排序」。点击「标为已读并读下一篇」会将当前文章标为已读，并按该顺序前往范围内下一篇未读文章，跳过已读文章。当前范围内没有下一篇未读文章时，阅读页会提示已读完；使用返回列表操作可回到打开阅读页前的文章列表。
+
 调整队列顺序时，位置从 1 开始计数；完成阅读后可标记文章已读，或将其移出队列：
 
 ```sh
@@ -138,9 +140,12 @@ python3 -m feedloom queue --help
 ```sh
 python3 -m feedloom smoke
 python3 scripts/smoke_reading_queue.py
+python3 scripts/smoke_next_unread.py
 python3 scripts/smoke_reading_list_markdown.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
+
+下一篇未读阅读页的冒烟脚本验证从筛选后的文章列表进入阅读、按列表排序继续阅读、末篇提示，以及返回原文章列表。
 
 Markdown 清单脚本通过真实 CLI 和网页入口验证本地 RSS、队列重排、默认及发布日期范围导出、文件回读、导出前后状态和数据库内容不变，以及日期无匹配和空清单。
 
