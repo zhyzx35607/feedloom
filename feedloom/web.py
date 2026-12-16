@@ -570,6 +570,23 @@ function makeFulltextReader(article,options=[],onQueueNavigate=null,finished=fal
  wrapper.className='fulltext-reader';
  const summaryCard=makeArticleSummaryCard(article);
  const controls=document.createElement('div');controls.className='fulltext-controls';
+ const favoriteButton=document.createElement('button');favoriteButton.type='button';favoriteButton.className='secondary favorite-toggle reader-favorite-toggle';favoriteButton.dataset.articleId=article.id;favoriteButton.textContent=article.is_favorite?'取消收藏':'收藏';favoriteButton.setAttribute('aria-pressed',String(Boolean(article.is_favorite)));
+ favoriteButton.onclick=async()=>{
+  favoriteButton.disabled=true;
+  try{
+   const result=await api('/api/articles/'+encodeURIComponent(article.id)+'/favorite',{method:'POST'});
+   article.is_favorite=Boolean(result.is_favorite);
+   const currentArticles=[...(window.currentArticles||[]),...queueOrder,...(Array.isArray(context.articles)?context.articles:[])];
+   for(const currentArticle of currentArticles)if(currentArticle.id===article.id)currentArticle.is_favorite=article.is_favorite;
+   for(const button of document.querySelectorAll('button.favorite-toggle[data-article-id]')){
+    if(button.dataset.articleId!==article.id)continue;
+    button.textContent=article.is_favorite?'取消收藏':'收藏';button.setAttribute('aria-pressed',String(article.is_favorite));
+   }
+   say(article.is_favorite?'文章已收藏。':'已取消收藏。');
+   if(!article.is_favorite&&articleFavoriteFilter.value==='favorite=1')await loadArticles();
+  }catch(error){say('收藏操作失败：'+error.message)}
+  finally{if(favoriteButton.isConnected)favoriteButton.disabled=false}
+ };
  const originalButton=document.createElement('button');originalButton.type='button';originalButton.className='secondary';originalButton.textContent='阅读订阅内容';
  const fulltextButton=document.createElement('button');fulltextButton.type='button';fulltextButton.className='secondary';fulltextButton.textContent='阅读提取全文';
  const fetchButton=document.createElement('button');fetchButton.type='button';fetchButton.textContent=article.fulltext_fetched_at?'重新获取全文':'获取全文';
@@ -717,7 +734,7 @@ function makeFulltextReader(article,options=[],onQueueNavigate=null,finished=fal
   finally{fetchButton.disabled=false}
  };
  if(!article.fulltext_fetched_at)fulltextButton.disabled=true;
- controls.append(originalButton,fulltextButton,fetchButton);
+ controls.append(favoriteButton,originalButton,fulltextButton,fetchButton);
  bilingualControls.append(bilingualHeading,bilingualHint,generateBilingualButton,openBilingualButton);
  const contextArticles=Array.isArray(context.articles)?context.articles:[];
  if(contextArticles.length&&typeof context.onNavigate==='function'){

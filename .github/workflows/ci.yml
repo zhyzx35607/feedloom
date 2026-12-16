@@ -23,6 +23,8 @@ jobs:
         run: python3 scripts/smoke_reading_queue.py
       - name: 运行阅读清单 Markdown 真实入口冒烟验证
         run: python3 scripts/smoke_reading_list_markdown.py
+      - name: 运行阅读清单真实入口端到端冒烟验证
+        run: python3 scripts/smoke_reading_list.py
       - name: 运行收藏文章真实入口端到端冒烟验证
         run: python3 scripts/smoke_saved_articles.py
       - name: 运行 OPML 往返冒烟验证

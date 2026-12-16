@@ -123,6 +123,9 @@ def _parser() -> argparse.ArgumentParser:
         "--status", choices=["all", "unread", "read"], default="all",
         help="阅读状态：all 全部、unread 未读、read 已读（默认 all）",
     )
+    articles.add_argument(
+        "--favorite", action="store_true", help="只显示已收藏文章"
+    )
     articles.add_argument("--limit", type=int, default=50, help="最多显示篇数（默认 50）")
 
     article = commands.add_parser("article", help="更新文章阅读状态")
@@ -977,6 +980,7 @@ def main(argv: list[str] | None = None) -> int:
             feed_id=args.feed,
             query=args.search,
             limit=max(0, args.limit),
+            favorites_only=args.favorite,
             read_status=args.status,
         )
         for article in found:
@@ -985,7 +989,10 @@ def main(argv: list[str] | None = None) -> int:
             duplicate_count = int(article.get("duplicate_count", 0) or 0)
             marker = f"（重复，{duplicate_count} 个订阅来源）" if duplicate_count > 1 else ""
             status = "已读" if article.get("read_at") else "未读"
-            print(f"[{article.get('id', '')}] {title}{marker}（{status}）\n{link}")
+            source = article.get("feed_title") or article.get("feed_id") or "未知来源"
+            print(f"[{article.get('id', '')}] {title}{marker}（{status}）")
+            print(f"来源：{source}")
+            print(f"原文链接：{link or '（无链接）'}")
             if duplicate_count > 1:
                 for source in article.get("duplicate_sources", []):
                     source_title = source.get("feed_title") or source.get("feed_id") or "未知来源"

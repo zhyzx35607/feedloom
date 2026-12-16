@@ -25,10 +25,17 @@ class SavedArticlesCliTest(unittest.TestCase):
                         "title": "本地收藏文章",
                         "summary": "收藏命令的测试文章。",
                         "link": "https://example.com/favorite",
-                    }
+                    },
+                    {
+                        "title": "未收藏文章",
+                        "link": "https://example.com/not-favorite",
+                    },
                 ],
             )
-            article_id = store.articles(limit=None)[0]["id"]
+            articles_by_title = {
+                article["title"]: article for article in store.articles(limit=None)
+            }
+            article_id = articles_by_title["本地收藏文章"]["id"]
 
             output = StringIO()
             with redirect_stdout(output):
@@ -45,6 +52,17 @@ class SavedArticlesCliTest(unittest.TestCase):
                 ],
                 [article_id],
             )
+
+            output = StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(
+                    main(["--db", str(database), "articles", "--favorite"]), 0
+                )
+            article_output = output.getvalue()
+            self.assertIn("本地收藏文章", article_output)
+            self.assertIn("来源：示例订阅", article_output)
+            self.assertIn("原文链接：https://example.com/favorite", article_output)
+            self.assertNotIn("未收藏文章", article_output)
 
             output = StringIO()
             with redirect_stdout(output):
