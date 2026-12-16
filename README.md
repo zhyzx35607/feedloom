@@ -1,6 +1,6 @@
 # Feedloom
 
-Feedloom 是一个本地运行的 RSS/Atom 阅读器：抓取订阅文章，按来源、关键词和阅读状态筛选，再把想读的文章放进「稍后阅读」队列。队列可排序、连续阅读，并导出为 Markdown 阅读清单。
+Feedloom 是一个本地运行的 RSS/Atom 阅读器：抓取订阅文章，按来源、关键词和阅读状态筛选，再把想读的文章放进「稍后阅读」队列。队列可排序、连续阅读，并支持将全部文章或指定发布日期范围内的文章导出为带原文链接的 Markdown 阅读清单。
 
 ## 开始使用
 
@@ -64,10 +64,28 @@ python3 -m feedloom calendar remove <文章ID>
 
 ## 导出 Markdown
 
-导出队列时会按队列顺序写入文章，可按主题或未读状态筛选。默认输出到终端，也可用 `--output` 保存到文件：
+`queue export` 默认导出队列中的全部文章（已读和未读），并保留队列顺序；可按主题、阅读状态和发布日期筛选。不提供日期参数时不限制发布日期；提供日期参数时使用 `YYYY-MM-DD` 格式，范围包含起始和结束日期，依据文章的发布日期筛选。默认输出到终端，也可用 `--output` 保存到文件：
 
 ```sh
-python3 -m feedloom queue export --topic "本周待读" --unread-only --output 本周待读.md
+# 导出全部队列文章
+python3 -m feedloom queue export --output 全部阅读清单.md
+
+# 导出包含 2026-12-01 和 2026-12-31 的日期范围
+python3 -m feedloom queue export --date-from 2026-12-01 --date-to 2026-12-31 --output 12月阅读清单.md
+
+# 组合主题、未读状态和日期范围筛选
+python3 -m feedloom queue export --topic "本周待读" --unread-only --date-from 2026-12-01 --date-to 2026-12-31 --output 本周待读.md
+```
+
+Markdown 按队列顺序列出文章，并在主题变化处添加主题标题；每篇文章依次列出来源、发布日期、摘要、原文链接、阅读笔记和阅读状态。缺少来源或发布日期时显示“未知”，无阅读笔记时省略笔记字段；摘要优先使用已保存摘要，没有摘要时使用正文，并将内容缩短至最多 360 个字符。摘要和正文均为空、原文链接缺失或格式无效时，会显示可读提示；已识别的重复文章也会给出提示，导出本身不会合并或删除文章。缺少主题时归入“未分类”，缺少标题时显示“（无标题）”。指定日期范围时，缺少或无法解析发布日期的文章不匹配该范围；若无文章符合条件，会输出“目前没有符合条件的文章。”。
+
+导出仅使用本地保存的数据，不抓取原文，也不联网检查链接是否失效；格式有效的链接不代表原网页仍可访问，文档中会提示可按标题和来源查找失效链接对应的文章。阅读状态按文章当前状态显示为“已读”或“未读”；导出和筛选不会更改阅读状态、队列顺序或阅读笔记。
+
+网页应用的「稍后阅读」和独立清单页均可下载同一份 Markdown 清单；日期导出表单会沿用当前已应用的主题和未读筛选。也可直接请求 `/queue.md` 下载 Markdown 附件：`topic` 指定主题，`unread=1` 只导出未读文章，`date_from` 和 `date_to` 设置含首尾日期的发布日期范围。
+
+```text
+http://127.0.0.1:8000/queue.md
+http://127.0.0.1:8000/queue.md?topic=本周待读&unread=1&date_from=2026-12-01&date_to=2026-12-31
 ```
 
 如果要从文章列表中自行挑选文章，可按 `articles` 输出中的 ID 指定顺序导出：
@@ -120,8 +138,11 @@ python3 -m feedloom queue --help
 ```sh
 python3 -m feedloom smoke
 python3 scripts/smoke_reading_queue.py
+python3 scripts/smoke_reading_list_markdown.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
+
+Markdown 清单脚本通过真实 CLI 和网页入口验证本地 RSS、队列重排、默认及发布日期范围导出、文件回读、导出前后状态和数据库内容不变，以及日期无匹配和空清单。
 
 要验证订阅源状态和单源重试，可运行完整的真实入口冒烟脚本。脚本会启动本地 RSS 服务，依次返回成功、503 和恢复响应，并同时检查网页与 CLI 的逐源状态、失败原因、异常筛选、按 ID/URL 单独重试，以及失败期间文章、已读时间和稍后阅读队列保持不变：
 

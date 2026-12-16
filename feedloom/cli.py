@@ -222,6 +222,12 @@ def _parser() -> argparse.ArgumentParser:
         "--unread-only", action="store_true", help="只导出未读文章"
     )
     queue_export.add_argument(
+        "--date-from", help="发布日期起始日期（含当天，格式：YYYY-MM-DD）"
+    )
+    queue_export.add_argument(
+        "--date-to", help="发布日期结束日期（含当天，格式：YYYY-MM-DD）"
+    )
+    queue_export.add_argument(
         "--output", "-o", help="写入指定文件；省略时输出到终端"
     )
 
@@ -1100,11 +1106,21 @@ def main(argv: list[str] | None = None) -> int:
             print(f"阅读清单中没有文章：{args.article_id}", file=sys.stderr)
             return 1
         if args.queue_command == "export":
-            markdown = store.export_markdown(topic=args.topic, unread_only=args.unread_only)
+            try:
+                markdown = store.export_markdown(
+                    topic=args.topic,
+                    unread_only=args.unread_only,
+                    date_from=args.date_from,
+                    date_to=args.date_to,
+                )
+                if args.output:
+                    target = Path(args.output).expanduser()
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(markdown, encoding="utf-8")
+            except (OSError, ValueError) as exc:
+                print(f"无法导出阅读清单：{exc}", file=sys.stderr)
+                return 1
             if args.output:
-                target = Path(args.output).expanduser()
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(markdown, encoding="utf-8")
                 print(f"阅读清单已导出：{target}")
             else:
                 sys.stdout.write(markdown)

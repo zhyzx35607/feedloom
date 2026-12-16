@@ -7,11 +7,11 @@ import json
 import os
 import tempfile
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from fcntl import LOCK_EX, LOCK_UN, flock
 from pathlib import Path
 from threading import RLock, local
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from uuid import uuid4
 
 from .auto_tag_rules import RULE_FIELDS, add_tag, matches
@@ -1052,39 +1052,82 @@ class Store:
             return True
 
     def export_markdown(
-        self, topic: str | None = None, unread_only: bool = False
+        self,
+        topic: str | None = None,
+        unread_only: bool = False,
+        date_from: str | None = None,
+        date_to: str | None = None,
     ) -> str:
         with self._synchronized():
+            first_date = _markdown_date_bound(date_from, "开始日期")
+            last_date = _markdown_date_bound(date_to, "结束日期")
+            if first_date is not None and last_date is not None and first_date > last_date:
+                raise ValueError("开始日期不能晚于结束日期")
             items = self.list_queue(topic=topic, unread_only=unread_only)
-            lines = ["# 阅读清单", ""]
+            if first_date is not None or last_date is not None:
+                selected_items = []
+                for article in items:
+                    published_date = _markdown_publication_date(article.get("published"))
+                    if published_date is None:
+                        continue
+                    if first_date is not None and published_date < first_date:
+                        continue
+                    if last_date is not None and published_date > last_date:
+                        continue
+                    selected_items.append(article)
+                items = selected_items
+            lines = [
+                "# 阅读清单",
+                "",
+                "本清单仅使用本地已保存内容；原文链接未联网验证，如已失效，可按标题和来源查找。",
+                "",
+            ]
             if not items:
                 lines.extend(["目前没有符合条件的文章。", ""])
                 return "\n".join(lines)
 
             last_topic = None
             for article in items:
-                item_topic = article.get("topic") or "未分类"
+                item_topic = str(article.get("topic") or "").strip() or "未分类"
                 if item_topic != last_topic:
                     lines.extend([f"## {_markdown_text(item_topic)}", ""])
                     last_topic = item_topic
-                title = article.get("title") or "（无标题）"
+                title = str(article.get("title") or "").strip() or "（无标题）"
                 lines.extend([f"### {_markdown_text(title)}", ""])
-                source = article.get("feed_title", "").strip()
-                if source:
-                    lines.append(f"- 来源：{_markdown_text(source)}")
-                published = article.get("published", "").strip()
-                if published:
-                    lines.append(f"- 发布日期：{_markdown_text(published)}")
-                summary = (article.get("summary") or article.get("content") or "").strip()
-                if summary:
-                    excerpt = " ".join(summary.split())
-                    if len(excerpt) > 360:
-                        excerpt = excerpt[:357].rstrip() + "…"
-                    lines.append(f"- 摘要：{_markdown_text(excerpt)}")
-                link = article.get("link", "")
-                if link:
+                source = str(article.get("feed_title") or "").strip() or "未知"
+                lines.append(f"- 来源：{_markdown_text(source)}")
+                published = str(article.get("published") or "").strip() or "未知"
+                lines.append(f"- 发布日期：{_markdown_text(published)}")
+                summary = str(article.get("summary") or "").strip()
+                if not summary:
+                    summary = str(article.get("content") or "").strip()
+                excerpt = " ".join(summary.split()) or "暂无已保存摘要。"
+                if len(excerpt) > 360:
+                    excerpt = excerpt[:357].rstrip() + "…"
+                lines.append(f"- 摘要：{_markdown_text(excerpt)}")
+                link = str(article.get("link") or "").strip()
+                if link and _markdown_link_usable(link):
                     lines.append(f"- 原文链接：<{_markdown_url(link)}>")
-                note = article.get("note", "").strip()
+                elif link:
+                    lines.append(f"- 原文链接：{_markdown_text(link)}（链接格式无效，无法直接打开）。")
+                else:
+                    lines.append("- 原文链接：不可用（源数据未提供链接）。")
+                sources = article.get("duplicate_sources", [])
+                source_count = len(sources) if isinstance(sources, list) else 0
+                duplicate_count = article.get("duplicate_count", 0)
+                if not isinstance(duplicate_count, int):
+                    duplicate_count = 0
+                duplicate_count = max(duplicate_count, source_count)
+                if (
+                    article.get("duplicate_group_id")
+                    or article.get("duplicate_merged")
+                    or duplicate_count > 1
+                ):
+                    notice = "已归并重复文章" if article.get("duplicate_merged") else "检测到重复文章"
+                    if duplicate_count > 1:
+                        notice += f"（{duplicate_count} 个订阅来源）"
+                    lines.append(f"- 重复提示：{notice}。")
+                note = str(article.get("note") or "").strip()
                 if note:
                     lines.append(f"- 笔记：{_markdown_text(note)}")
                 lines.append(f"- 状态：{'已读' if article.get('read_at') else '未读'}")
@@ -1902,8 +1945,45 @@ class Store:
             return dict(reading)
 
 
+def _markdown_date_bound(value: str | None, label: str) -> date | None:
+    if value is None:
+        return None
+    try:
+        parsed = date.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError as exc:
+        raise ValueError(f"{label}必须使用 YYYY-MM-DD 格式且为有效日期") from exc
+    if parsed is None or parsed.isoformat() != value:
+        raise ValueError(f"{label}必须使用 YYYY-MM-DD 格式且为有效日期")
+    return parsed
+
+
+def _markdown_publication_date(value: object) -> date | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value.strip()).date()
+    except ValueError:
+        return None
+
+
+def _markdown_link_usable(value: str) -> bool:
+    if any(ord(character) < 32 or ord(character) == 127 for character in value):
+        return False
+    try:
+        parts = urlsplit(value)
+        hostname = parts.hostname
+        parts.port
+    except ValueError:
+        return False
+    return (
+        parts.scheme.casefold() in {"http", "https"}
+        and bool(hostname)
+        and not any(character.isspace() or character in "\\<>\"'`" for character in parts.netloc)
+    )
+
+
 def _markdown_text(value: str) -> str:
-    special = r"\`*_{}[]()#+-.!|>"
+    special = r"\`*_{}[]()#+-.!|<>"
     value = " ".join(value.split())
     return "".join(
         f"\\{character}" if character in special else character for character in value
