@@ -161,6 +161,7 @@ def _reading_queue_page(
     article_html = "".join(cards) or '<p class="empty">当前没有符合条件的文章。</p>'
     topic_value = escape(selected_topic, quote=True)
     unread_checked = " checked" if unread_only else ""
+    export_unread = '<input type="hidden" name="unread" value="1">' if unread_only else ""
     return f'''<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>稍后阅读清单 · Feedloom</title><style>
@@ -169,6 +170,7 @@ def _reading_queue_page(
 header{{background:#fff;border-bottom:1px solid var(--line);padding:18px max(20px,calc((100vw - 900px)/2));display:flex;align-items:center;justify-content:space-between;gap:16px}}h1{{font-size:22px;margin:0}}header a,a{{color:var(--green)}}main{{max-width:900px;margin:26px auto;padding:0 20px}}.panel{{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}}.filters{{display:flex;align-items:end;gap:10px;flex-wrap:wrap}}.filters label{{display:grid;gap:4px;color:var(--muted);font-size:13px}}.filters input{{min-width:190px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:10px;color:var(--ink);font:inherit}}.filters button,.remove,.save-note{{border:0;border-radius:8px;background:var(--green);color:#fff;padding:10px 14px;font:inherit;cursor:pointer}}.filters label.checkbox{{display:flex;align-items:center;gap:6px;padding:10px 0}}.filters input[type=checkbox]{{min-width:0}}button:disabled{{opacity:.6;cursor:wait}}.queue-list{{display:grid;gap:10px}}.queue-item{{border:1px solid var(--line);border-radius:9px;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,300px) auto;align-items:center;gap:14px}}.queue-item h2{{font-size:17px;margin:0 0 4px;overflow-wrap:anywhere}}.meta,.links,.note{{font-size:13px;color:var(--muted);margin:0 0 6px;overflow-wrap:anywhere}}.links,.note{{margin:0 0 6px}}.note-form{{display:grid;gap:5px;color:var(--muted);font-size:13px}}.note-form textarea{{width:100%;min-height:70px;border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;resize:vertical}}.remove{{background:var(--pale);color:var(--green);white-space:nowrap}}.empty{{color:var(--muted);padding:18px;text-align:center}}@media(max-width:700px){{header{{align-items:flex-start;flex-direction:column}}main{{margin:16px auto;padding:0 12px}}.panel{{padding:15px}}.queue-item{{grid-template-columns:1fr;align-items:flex-start}}.filters input{{min-width:0;width:100%}}.filters label:first-child{{flex:1 1 100%}}}}
 </style></head><body><header><h1>稍后阅读清单</h1><a href="/">返回 Feedloom 阅读简报</a></header>
 <main><section class="panel"><h2>筛选清单</h2><form class="filters" method="get" action="/queue"><label for="topic">主题<input id="topic" name="topic" value="{topic_value}" placeholder="全部主题"></label><label class="checkbox"><input type="checkbox" name="unread" value="1"{unread_checked}>仅看未读</label><button type="submit">应用筛选</button></form></section>
+<section class="panel"><h2>导出 Markdown</h2><p class="meta">按文章发布日期筛选，包含首尾日期；日期留空时导出当前主题和阅读状态筛选下的全部文章，不改变阅读状态。</p><form class="filters" method="get" action="/queue.md"><input type="hidden" name="topic" value="{topic_value}">{export_unread}<label for="date_from">开始日期<input id="date_from" name="date_from" type="date"></label><label for="date_to">结束日期<input id="date_to" name="date_to" type="date"></label><button type="submit">导出 Markdown</button></form></section>
 <section class="panel"><h2>共 {len(items)} 篇</h2><div class="queue-list">{article_html}</div></section></main>
 <script>for(const form of document.querySelectorAll('.note-form'))form.addEventListener('submit',async event=>{{event.preventDefault();const button=form.querySelector('button');button.disabled=true;try{{const response=await fetch('/api/queue',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{article_id:form.dataset.articleId,note:form.elements.note.value}})}});if(!response.ok)throw new Error('保存笔记失败');location.reload()}}catch(error){{button.disabled=false;alert(error.message)}}}});for(const button of document.querySelectorAll('.remove'))button.addEventListener('click',async()=>{{button.disabled=true;try{{const response=await fetch('/api/queue?article_id='+encodeURIComponent(button.dataset.articleId),{{method:'DELETE'}});if(!response.ok)throw new Error('移出失败');location.reload()}}catch(error){{button.disabled=false;alert(error.message)}}}});</script>
 </body></html>'''
@@ -915,8 +917,11 @@ articleFavoriteFilter.addEventListener('change',loadArticles);document.querySele
 for(const [from,to] of [['topicTitle','topicTitleInView'],['topicTitleInView','topicTitle']])document.querySelector('#'+from).addEventListener('input',event=>{document.querySelector('#'+to).value=event.target.value});
 document.querySelector('#topicBriefings').addEventListener('click',async event=>{const button=event.target.closest('button[data-topic-action]');if(!button)return;const id=button.dataset.briefingId,action=button.dataset.topicAction;button.disabled=true;try{if(action==='preview')await openTopicPreview(id);else if(action==='edit')await editTopic(id);else if(action==='delete'){await api('/api/topic-briefings/'+encodeURIComponent(id),{method:'DELETE'});await loadTopicBriefings();document.querySelector('#topicPreview').hidden=true;say('专题简报已删除。')}}catch(error){say(error.message)}finally{button.disabled=false}});
 document.querySelector('#opmlExportGroup').addEventListener('change',updateOpmlExportLink);
+function addQueueExportDateFilter(id,labelText){const label=document.createElement('label');label.className='queue-export-date';label.textContent=labelText;label.title='按文章发布日期筛选（含当天）；日期留空时导出全部匹配文章，不改变阅读状态';label.style.cssText='display:grid;gap:3px;color:var(--muted);font-size:12px';const input=document.createElement('input');input.id=id;input.type='date';input.setAttribute('aria-label',labelText);input.style.cssText='min-width:135px;flex:0 1 auto';label.append(input);document.querySelector('#queueExport').before(label);input.addEventListener('change',updateExportLink);return input}
+const queueDateFrom=addQueueExportDateFilter('queueDateFrom','开始日期');
+const queueDateTo=addQueueExportDateFilter('queueDateTo','结束日期');
 function queueParams(){const params=new URLSearchParams();if(document.querySelector('#queueTopic').value)params.set('topic',document.querySelector('#queueTopic').value);if(document.querySelector('#unreadOnly').checked)params.set('unread','1');return params}
-function updateExportLink(){const query=queueParams().toString();document.querySelector('#queueExport').href='/queue.md'+(query?'?'+query:'')}
+function updateExportLink(){const params=queueParams();if(queueDateFrom.value)params.set('date_from',queueDateFrom.value);if(queueDateTo.value)params.set('date_to',queueDateTo.value);const query=params.toString();document.querySelector('#queueExport').href='/queue.md'+(query?'?'+query:'')}
 async function loadQueueTopics(data=null){data=data||await api('/api/queue');const select=document.querySelector('#queueTopic'),current=select.value;select.replaceChildren(new Option('全部主题',''));for(const item of data.articles){if(![...select.options].some(option=>option.value===item.topic))select.add(new Option(item.topic,item.topic))}select.value=[...select.options].some(option=>option.value===current)?current:''}
 function renderQueueReader(){const article=queueOrder.find(item=>item.id===activeQueueArticleId);if(!article){queueReaderNode.hidden=true;queueReaderContent.replaceChildren();return}const index=queueOrder.indexOf(article);queueReaderNode.hidden=false;queueReaderTitle.textContent=article.title||'（无标题）';queueReaderStatus.textContent=`第 ${index+1} / ${queueOrder.length} 篇 · ${article.read_at?'已读':'未读'}${queueFinished?' · 队列已读完':''}`;queueReaderContent.replaceChildren(makeFulltextReader(article,queueOrder,async(id,finished=false)=>{activeQueueArticleId=id;queueFinished=finished;await loadQueue()},queueFinished))}
 async function loadQueue(){
@@ -1436,7 +1441,24 @@ def serve(
                 params = parse_qs(parsed.query)
                 topic = (params.get("topic") or [None])[0]
                 unread_only = (params.get("unread") or [""])[0].casefold() in {"1", "true", "yes"}
-                self._send(200, store.export_markdown(topic=topic, unread_only=unread_only).encode("utf-8"), "text/markdown; charset=utf-8")
+                date_from = (params.get("date_from") or [None])[0]
+                date_to = (params.get("date_to") or [None])[0]
+                try:
+                    body = store.export_markdown(
+                        topic=topic,
+                        unread_only=unread_only,
+                        date_from=date_from,
+                        date_to=date_to,
+                    ).encode("utf-8")
+                except ValueError as exc:
+                    self._send(400, str(exc).encode("utf-8"), "text/plain; charset=utf-8")
+                    return
+                self._send(
+                    200,
+                    body,
+                    "text/markdown; charset=utf-8",
+                    filename="feedloom-reading-queue.md",
+                )
                 return
             if parsed.path == "/brief.md":
                 body = generate_briefing(store).encode("utf-8")
