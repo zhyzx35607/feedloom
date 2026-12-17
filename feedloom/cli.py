@@ -1313,9 +1313,16 @@ def main(argv: list[str] | None = None) -> int:
         articles = digest_data["articles"]
         markdown = digest_data["markdown"]
         if args.output:
-            target = Path(args.output).expanduser()
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(markdown, encoding="utf-8")
+            try:
+                target = Path(args.output).expanduser()
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(markdown, encoding="utf-8")
+            except OSError as exc:
+                print(
+                    f"无法导出专题简报，请检查目标路径和写入权限：{args.output}（{exc}）",
+                    file=sys.stderr,
+                )
+                return 1
             print(f"专题简报已导出：{target}（{len(articles)} 篇）")
         else:
             sys.stdout.write(markdown)
