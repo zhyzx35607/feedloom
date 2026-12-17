@@ -140,6 +140,21 @@ def run() -> None:
                 require(article is not None, f"网页文章接口缺少队列文章{number}")
                 ids.append(article["id"])
 
+            cli_added = run_cli(
+                database, "queue", "add", ids[0], "--topic", "命令行验证"
+            )
+            require("已加入稍后阅读" in cli_added, "CLI 没有确认加入稍后阅读")
+            cli_queue = run_cli(database, "queue", "list", "--topic", "命令行验证")
+            require("队列文章1" in cli_queue, "CLI 阅读清单缺少刚加入的文章")
+            require(
+                f"{feed_url.rsplit('/', 1)[0]}/article/1" in cli_queue,
+                "CLI 阅读清单没有显示原文链接",
+            )
+            cli_removed = run_cli(database, "queue", "remove", ids[0])
+            require("已从阅读清单移除文章" in cli_removed, "CLI 没有确认移除文章")
+            cli_queue = run_cli(database, "queue", "list")
+            require("阅读清单为空" in cli_queue, "CLI 移除后清单仍包含文章")
+
             for article_id in ids:
                 response = request_json(
                     base_url,
@@ -163,9 +178,31 @@ def run() -> None:
                 'name="unread" value="1" checked' in filtered_page,
                 "网页未读筛选没有保持勾选状态",
             )
+            require(
+                ">移出稍后阅读</button>" in filtered_page,
+                "网页清单没有显示移除按钮",
+            )
             for number in (1, 2, 3):
-                require(f"队列文章{number}" in filtered_page,
-                        f"网页筛选结果缺少队列文章{number}")
+                require(
+                    f"队列文章{number}" in filtered_page,
+                    f"网页筛选结果缺少队列文章{number}",
+                )
+                article_id = ids[number - 1]
+                original_link = (
+                    f"http://127.0.0.1:{feed_server.server_port}/article/{number}"
+                )
+                require(
+                    "来源：稍后阅读验证订阅" in filtered_page,
+                    f"网页清单没有显示队列文章{number}的来源",
+                )
+                require(
+                    f'href="{original_link}"' in filtered_page,
+                    f"网页清单没有显示队列文章{number}的原文链接",
+                )
+                require(
+                    f'class="remove" data-article-id="{article_id}"' in filtered_page,
+                    f"网页清单缺少队列文章{number}的移除入口",
+                )
             empty_page = _request(
                 base_url + f"/queue?topic={quote('不存在主题', safe='')}"
             ).decode("utf-8")
