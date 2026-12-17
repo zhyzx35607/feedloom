@@ -100,6 +100,27 @@ python3 -m feedloom articles --favorite --status unread --search "本地软件"
 
 清理不会移除文章的收藏状态或稍后阅读队列条目；若文章已在队列中，其阅读状态会随文章更新。
 
+## 生成每日阅读简报
+
+使用 `digest --all` 将指定日期的本地文章整理为「每日阅读简报」，包含已读和未读文章。通过 `--group-by source` 按订阅来源分组；也可选择 `topic`（默认，按主题分组）或 `tag`（按标签分组）：
+
+```sh
+python3 -m feedloom digest --date 2026-12-17 --all --group-by source
+```
+
+省略 `--output` 时，Markdown 简报打印到终端；添加 `--output` 可保存为文件。`--feed` 按订阅源 ID 筛选，`--tag` 按文章标签筛选，并可与日期和分组方式组合：
+
+```sh
+python3 -m feedloom digest --date 2026-12-17 --all --group-by source --output 每日阅读简报.md
+python3 -m feedloom digest --date 2026-12-17 --all --group-by tag --feed <订阅源ID> --tag "本地软件" --output 本地软件简报.md
+```
+
+`--date` 使用 `YYYY-MM-DD` 格式，按文章发布日期筛选；没有可用发布日期时回退到抓取日期，两种日期都不可用的文章不匹配指定日期。这是文章的日期，与「阅读日历」中安排的计划阅读日期不同。所选日期没有符合筛选条件的文章时，简报会显示明确提示，例如「2026-12-17 没有符合条件的文章。」。
+
+简报直接读取本地已有文章，不会自动刷新订阅或抓取原文，也不会改变文章的已读状态。摘要默认从本地已有摘要或正文提取；若配置了 `FEEDLOOM_SUMMARY_MODEL`，会尝试调用模型接口生成摘要，未成功生成的部分回退到本地摘录。
+
+不带 `--all` 时，`digest` 仍保留原有的未读摘要行为，只整理所选日期的未读文章，而不是包含已读文章的每日阅读简报。它与下方 `unread-digest` 的全部未读文章清单、`topic-digest` 的关键词近期简报用途不同。
+
 ## 查看未读文章清单
 
 `unread-digest` 按订阅源分组列出当前所有未读文章，显示标题、可用的发布时间和原文链接；没有发布时间时显示抓取时间。默认将 Markdown 输出到终端，也可用 `--output` 保存为文件，并可用 `--feed` 限定订阅源 ID：
@@ -264,6 +285,7 @@ python3 scripts/smoke_next_unread.py
 python3 scripts/smoke_reading_list_markdown.py
 python3 scripts/smoke_clear_old_unread.py
 python3 scripts/smoke_saved_reading_list.py
+python3 scripts/smoke_daily_reading_digest.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
 
