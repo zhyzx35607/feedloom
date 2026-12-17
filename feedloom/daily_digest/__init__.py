@@ -1,4 +1,4 @@
-"""按日期整理未读订阅文章。"""
+"""按日期生成可包含已读订阅文章的阅读简报。"""
 
 from __future__ import annotations
 
@@ -139,8 +139,9 @@ def generate_digest(
     feed_id: str | None = None,
     tag: str | None = None,
     group_by: str = "topic",
+    include_read: bool = False,
 ) -> dict:
-    """生成按日期、订阅源和标签筛选，并可切换分组方式的未读摘要数据。"""
+    """生成按日期、订阅源和标签筛选，并可选择包含已读文章的摘要数据。"""
     if group_by not in {"topic", "source", "tag"}:
         raise ValueError("分组方式必须是 topic、source 或 tag")
     selected_date = _parse_target_date(target_date)
@@ -148,16 +149,16 @@ def generate_digest(
     dated_articles = [(article, _article_date(article)) for article in articles]
     dated_articles = [(article, day) for article, day in dated_articles if day]
     available_dates = sorted({day for _, day in dated_articles}, reverse=True)
-    unread = [
+    included_articles = [
         (article, day)
         for article, day in dated_articles
-        if not article.get("read_at")
+        if include_read or not article.get("read_at")
     ]
     if selected_date is None:
         selected_date = date.today().isoformat()
     selected = [
         dict(article, digest_date=day, topic=_topic(article), digest_summary=_local_summary(article))
-        for article, day in unread
+        for article, day in included_articles
         if day == selected_date
     ]
 
@@ -195,6 +196,7 @@ def generate_digest(
         "feed_id": feed_id or "",
         "tag": tag or "",
         "group_by": group_by,
+        "include_read": include_read,
         "available_dates": available_dates,
         "articles": selected,
         "groups": groups,
@@ -207,9 +209,15 @@ def generate_digest(
 def export_digest_markdown(digest: dict) -> str:
     """将每日摘要导出为 Markdown。"""
     methods = {"local": "本地摘录", "model": "模型生成", "mixed": "模型生成与本地摘录"}
-    lines = [f"# 每日阅读摘要 · {digest.get('date', '')}", "", f"> 共 {digest.get('count', 0)} 篇 · {methods.get(digest.get('method'), '本地摘录')}", ""]
+    heading = "每日阅读简报" if digest.get("include_read") else "每日阅读摘要"
+    lines = [f"# {heading} · {digest.get('date', '')}", "", f"> 共 {digest.get('count', 0)} 篇 · {methods.get(digest.get('method'), '本地摘录')}", ""]
     if not digest.get("articles"):
-        lines.extend(["今天没有符合条件的未读文章。", ""])
+        message = (
+            f"{digest.get('date', '')} 没有符合条件的文章。"
+            if digest.get("include_read")
+            else "今天没有符合条件的未读文章。"
+        )
+        lines.extend([message, ""])
         return "\n".join(lines)
     for group in digest.get("groups", []):
         topic = str(group.get("topic") or "其他").replace("\n", " ")

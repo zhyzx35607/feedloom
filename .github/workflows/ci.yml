@@ -39,6 +39,8 @@ jobs:
         run: python3 scripts/smoke_feed_health_retry.py
       - name: 运行关键词专题简报端到端冒烟验证
         run: python3 scripts/smoke_topic_digest.py
+      - name: 运行每日阅读简报端到端冒烟验证
+        run: python3 scripts/smoke_daily_reading_digest.py
       - name: 运行功能测试
         run: python3 -m unittest discover -s tests -v
       - name: 检查 Python 语法

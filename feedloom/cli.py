@@ -141,10 +141,18 @@ def _parser() -> argparse.ArgumentParser:
     brief.add_argument("--output", "-o", help="Markdown 输出文件；省略时打印到终端")
     brief.add_argument("--audio", help="可选：将简报合成为本机音频文件")
 
-    digest = commands.add_parser("digest", help="生成按主题归类的未读订阅摘要")
+    digest = commands.add_parser("digest", help="按日期生成阅读简报，可按主题、来源或标签分组")
     digest.add_argument("--date", help="按发布日期筛选（格式：YYYY-MM-DD）")
     digest.add_argument("--feed", help="按订阅源 ID 筛选")
     digest.add_argument("--tag", help="按文章标签筛选")
+    digest.add_argument(
+        "--all", action="store_true", dest="include_read",
+        help="包含已读文章，用于回顾指定日期全部文章",
+    )
+    digest.add_argument(
+        "--group-by", choices=["topic", "source", "tag"], default="topic",
+        help="分组方式：topic（主题）、source（来源）、tag（标签），默认 topic",
+    )
     digest.add_argument("--output", "-o", help="Markdown 输出文件；省略时打印到终端")
 
     topic_digest = commands.add_parser(
@@ -1280,7 +1288,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "digest":
         try:
             digest_data = generate_digest(
-                store, target_date=args.date, feed_id=args.feed, tag=args.tag
+                store, target_date=args.date, feed_id=args.feed, tag=args.tag,
+                include_read=args.include_read, group_by=args.group_by,
             )
         except ValueError as exc:
             print(f"无法生成摘要：{exc}", file=sys.stderr)
