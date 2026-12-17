@@ -19,6 +19,7 @@ from .daily_digest import export_digest_markdown, generate_digest
 from .newsletter_export import generate_newsletter
 from .reading_summary import generate_reading_summary
 from .store import Store
+from .topic_digest import generate_topic_digest
 from .unread_digest import export_unread_digest_markdown, generate_unread_digest
 
 
@@ -145,6 +146,17 @@ def _parser() -> argparse.ArgumentParser:
     digest.add_argument("--feed", help="按订阅源 ID 筛选")
     digest.add_argument("--tag", help="按文章标签筛选")
     digest.add_argument("--output", "-o", help="Markdown 输出文件；省略时打印到终端")
+
+    topic_digest = commands.add_parser(
+        "topic-digest", help="按关键词生成近期专题简报"
+    )
+    topic_digest.add_argument("keyword", help="专题关键词")
+    topic_digest.add_argument(
+        "--days", type=int, default=7, help="回看天数（默认 7）"
+    )
+    topic_digest.add_argument(
+        "--output", "-o", help="Markdown 输出文件；省略时打印到终端"
+    )
 
     unread = commands.add_parser(
         "unread", aliases=["unread-digest"], help="按来源查看未读文章并导出 Markdown"
@@ -1287,6 +1299,24 @@ def main(argv: list[str] | None = None) -> int:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(markdown, encoding="utf-8")
             print(f"每日摘要已导出：{target}")
+        else:
+            sys.stdout.write(markdown)
+        return 0
+    if args.command == "topic-digest":
+        try:
+            digest_data = generate_topic_digest(
+                store, args.keyword, days=args.days
+            )
+        except ValueError as exc:
+            print(f"无法生成专题简报：{exc}", file=sys.stderr)
+            return 1
+        articles = digest_data["articles"]
+        markdown = digest_data["markdown"]
+        if args.output:
+            target = Path(args.output).expanduser()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(markdown, encoding="utf-8")
+            print(f"专题简报已导出：{target}（{len(articles)} 篇）")
         else:
             sys.stdout.write(markdown)
         return 0

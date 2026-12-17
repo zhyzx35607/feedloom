@@ -22,6 +22,7 @@ from .reading_summary import generate_reading_summary
 from .selected_reading_digest import render_markdown as render_selected_reading_digest
 from .newsletter_export import generate_newsletter
 from .reading_calendar import validate_scheduled_date
+from .topic_digest import generate_topic_digest
 from .store import Store
 
 
@@ -322,6 +323,12 @@ let selectedReadingDigestResult=null;
 let selectedReadingDigestRequest=0;
 let editingBriefingId='';
 async function api(url,options){const response=await fetch(url,options);const data=response.status===204?{}:await response.json();if(!response.ok){const error=new Error(data.error||'请求失败');Object.assign(error,data);throw error}return data}
+const topicDigestTab=document.createElement('button');topicDigestTab.id='topicDigestTab';topicDigestTab.type='button';topicDigestTab.className='secondary';topicDigestTab.textContent='近期关键词简报';document.querySelector('#topicsTab').after(topicDigestTab);
+const topicDigestView=document.createElement('section');topicDigestView.id='topicDigestView';topicDigestView.hidden=true;topicDigestView.innerHTML='<section class="panel"><h2>近期关键词简报</h2><p>按关键词查找本地已保存文章，回看天数默认 7 天。</p><form class="tools" id="topicDigestForm"><label class="digest-filter" for="topicDigestKeyword">关键词<input id="topicDigestKeyword" name="keyword" type="search" placeholder="例如：人工智能" required></label><label class="digest-filter" for="topicDigestDays">回看天数<input id="topicDigestDays" name="days" type="number" min="1" step="1" value="7" required></label><button id="topicDigestSubmit" type="submit">生成简报</button></form><p class="digest-status" id="topicDigestStatus" aria-live="polite">输入关键词和回看天数，生成近期文章简报。</p><div class="health-result-articles" id="topicDigestArticles"></div></section>';
+document.querySelector('#digestView').before(topicDigestView);
+const topicDigestForm=document.querySelector('#topicDigestForm'),topicDigestKeyword=document.querySelector('#topicDigestKeyword'),topicDigestDays=document.querySelector('#topicDigestDays'),topicDigestStatus=document.querySelector('#topicDigestStatus'),topicDigestArticles=document.querySelector('#topicDigestArticles'),topicDigestSubmit=document.querySelector('#topicDigestSubmit');
+topicDigestForm.addEventListener('submit',async event=>{event.preventDefault();const keyword=topicDigestKeyword.value.trim(),days=Number(topicDigestDays.value);if(!keyword||!Number.isInteger(days)||days<1){topicDigestStatus.textContent='请输入关键词和正整数回看天数。';return}topicDigestSubmit.disabled=true;topicDigestStatus.textContent='正在查找匹配文章…';topicDigestArticles.replaceChildren();try{const params=new URLSearchParams({keyword,days:String(days)}),digest=await api('/api/topic-digest?'+params),articles=Array.isArray(digest.articles)?digest.articles:[];topicDigestStatus.textContent=articles.length?`最近 ${digest.days} 天找到 ${articles.length} 篇包含“${digest.keyword}”的文章。`:`最近 ${digest.days} 天没有找到包含“${digest.keyword}”的文章。`;for(const article of articles){const card=document.createElement('article');card.className='health-result-article';const title=document.createElement('h2'),href=safeArticleUrl(article.link);if(href){const link=document.createElement('a');link.href=href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=article.title||'（无标题）';title.append(link)}else title.textContent=article.title||'（无标题）';const meta=document.createElement('p');meta.className='health-meta';meta.textContent=[article.feed_title,article.published||article.fetched_at].filter(Boolean).join(' · ')||'来源或日期未知';card.append(title,meta);const excerpt=String(article.summary||article.content||article.fulltext_text||'').trim();if(excerpt){const summary=document.createElement('p');summary.textContent=excerpt.length>500?excerpt.slice(0,500).trimEnd()+'…':excerpt;card.append(summary)}topicDigestArticles.append(card)}}catch(error){topicDigestStatus.textContent='生成简报失败：'+error.message}finally{topicDigestSubmit.disabled=false}});
+topicDigestTab.addEventListener('click',()=>showView('topicDigest'));
 function say(text){noticeNode.textContent=text}
 const digestDate=document.querySelector('#digestDate');
 const digestFeed=document.querySelector('#digestFeed');
@@ -1120,7 +1127,7 @@ async function loadUnreadDigest(){
  }catch(error){status.textContent='未读清单加载失败：'+error.message}
 }
 function showView(view,load=true){
- const views=[['digest','digestView','digestTab'],['unreadDigest','unreadDigestView','unreadDigestTab'],['articles','articleView','articlesTab'],['readingStats','readingStatsView','readingStatsTab'],['queue','queueView','queueTab'],['highlights','highlightsView','highlightsTab'],['topics','topicView','topicsTab'],['rules','rulesView','rulesTab'],['keywordWatch','keywordWatchView','keywordWatchTab'],['keywordRules','keywordRulesView','keywordRulesTab'],['health','healthView','healthTab']];
+ const views=[['digest','digestView','digestTab'],['unreadDigest','unreadDigestView','unreadDigestTab'],['articles','articleView','articlesTab'],['readingStats','readingStatsView','readingStatsTab'],['queue','queueView','queueTab'],['highlights','highlightsView','highlightsTab'],['topics','topicView','topicsTab'],['topicDigest','topicDigestView','topicDigestTab'],['rules','rulesView','rulesTab'],['keywordWatch','keywordWatchView','keywordWatchTab'],['keywordRules','keywordRulesView','keywordRulesTab'],['health','healthView','healthTab']];
  for(const [name,section,tab] of views){
   const active=view===name;document.querySelector('#'+section).hidden=!(active||(name==='articles'&&view==='newsletter'));
   const button=document.querySelector('#'+tab);button.classList.toggle('active',active);button.classList.toggle('secondary',!active);
@@ -1265,6 +1272,18 @@ def serve(
                 params = parse_qs(parsed.query, keep_blank_values=True)
                 feed_id = (params.get("feed") or [None])[0] or None
                 self._json(200, generate_unread_digest(store, feed_id=feed_id))
+                return
+            if parsed.path == "/api/topic-digest":
+                params = parse_qs(parsed.query, keep_blank_values=True)
+                keyword = (params.get("keyword") or [""])[0]
+                days_value = (params.get("days") or ["7"])[0]
+                try:
+                    days = int(days_value)
+                    digest = generate_topic_digest(store, keyword, days=days)
+                except (ValueError, OverflowError) as exc:
+                    self._json(400, {"error": str(exc) or "days 必须是正整数"})
+                    return
+                self._json(200, digest)
                 return
             if parsed.path == "/unread-digest.md":
                 params = parse_qs(parsed.query, keep_blank_values=True)
