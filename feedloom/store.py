@@ -73,6 +73,7 @@ class Store:
             data = {}
         self._feeds = data.get("feeds", {})
         self._articles = data.get("articles", {})
+        self._feed_read_batches = data.get("feed_read_batches", {})
         self._reading_queue = data.get("reading_queue", {})
         self._reading_calendar = data.get("reading_calendar", {})
         self._topic_briefings = data.get("topic_briefings", {})
@@ -87,6 +88,7 @@ class Store:
         if (
             not isinstance(self._feeds, dict)
             or not isinstance(self._articles, dict)
+            or not isinstance(self._feed_read_batches, dict)
             or not isinstance(self._reading_queue, dict)
             or not isinstance(self._reading_calendar, dict)
             or not isinstance(self._topic_briefings, dict)
@@ -163,6 +165,7 @@ class Store:
         data = {
             "feeds": self._feeds,
             "articles": self._articles,
+            "feed_read_batches": self._feed_read_batches,
             "reading_queue": self._reading_queue,
             "reading_calendar": self._reading_calendar,
             "topic_briefings": self._topic_briefings,
@@ -528,92 +531,165 @@ class Store:
             self._save()
             return marked_ids
 
-    def mark_feed_unread_read(self, feed_id: str) -> dict:
-        """Mark unread articles from one feed read and return an undo snapshot."""
+    def _feed_unread_article_ids(self, feed_id: str) -> list[str]:
+        selected_ids = []
+        for article_id, article in self._articles.items():
+            if not isinstance(article, dict) or article.get("duplicate_absorbed"):
+                continue
+            source_feed_ids = {
+                str(source.get("feed_id") or "")
+                for source in article_sources(article)
+                if source.get("feed_id")
+            }
+            if feed_id not in source_feed_ids or len(source_feed_ids) > 1:
+                continue
+            queue_item = self._reading_queue.get(article_id, {})
+            queued_read_at = (
+                queue_item.get("read_at", "") if isinstance(queue_item, dict) else ""
+            )
+            if article.get("read_at") or queued_read_at:
+                continue
+            selected_ids.append(article_id)
+        return selected_ids
+
+    def _undoable_feed_read_article_ids(self, feed_id: str) -> list[str]:
+        batch = self._feed_read_batches.get(feed_id)
+        if not isinstance(batch, dict):
+            return []
+        read_at = batch.get("read_at")
+        article_ids = batch.get("article_ids")
+        if (
+            not isinstance(read_at, str)
+            or not read_at
+            or not isinstance(article_ids, list)
+        ):
+            return []
+
+        undoable_ids = []
+        for article_id in dict.fromkeys(article_ids):
+            if not isinstance(article_id, str) or not article_id:
+                continue
+            article = self._articles.get(article_id)
+            if not isinstance(article, dict) or article.get("duplicate_absorbed"):
+                continue
+            source_feed_ids = {
+                str(source.get("feed_id") or "")
+                for source in article_sources(article)
+                if source.get("feed_id")
+            }
+            if (
+                source_feed_ids != {feed_id}
+                or article.get("read_at") != read_at
+            ):
+                continue
+            queue_item = self._reading_queue.get(article_id)
+            if isinstance(queue_item, dict) and queue_item.get("read_at") != read_at:
+                continue
+            undoable_ids.append(article_id)
+        return undoable_ids
+
+    def feed_read_status(self, feed_id: str) -> dict:
+        """Return the current source-only unread count and available undo count."""
         with self._synchronized():
             feed = self.get_feed(feed_id)
             if feed is None:
                 raise ValueError("找不到该订阅源")
             selected_feed_id = str(feed["id"])
-            selected_ids = []
-            for article_id, article in self._articles.items():
-                if not isinstance(article, dict) or article.get("duplicate_absorbed"):
-                    continue
-                source_feed_ids = {
-                    str(source.get("feed_id") or "")
-                    for source in article_sources(article)
-                    if source.get("feed_id")
-                }
-                if selected_feed_id not in source_feed_ids or len(source_feed_ids) > 1:
-                    continue
-                queue_item = self._reading_queue.get(article_id, {})
-                queued_read_at = (
-                    queue_item.get("read_at", "")
-                    if isinstance(queue_item, dict)
-                    else ""
-                )
-                if article.get("read_at") or queued_read_at:
-                    continue
-                selected_ids.append(article_id)
+            undoable_ids = self._undoable_feed_read_article_ids(selected_feed_id)
+            batch = self._feed_read_batches.get(selected_feed_id)
+            return {
+                "feed_id": selected_feed_id,
+                "unread_count": len(self._feed_unread_article_ids(selected_feed_id)),
+                "undo_available": bool(undoable_ids),
+                "undo_count": len(undoable_ids),
+                "batch_id": batch.get("batch_id", "") if isinstance(batch, dict) else "",
+            }
+
+    def mark_feed_unread_read(self, feed_id: str) -> dict:
+        """Mark source-only unread articles read and persist the undo receipt."""
+        with self._synchronized():
+            feed = self.get_feed(feed_id)
+            if feed is None:
+                raise ValueError("找不到该订阅源")
+            selected_feed_id = str(feed["id"])
+            selected_ids = self._feed_unread_article_ids(selected_feed_id)
             if not selected_ids:
-                return {"feed_id": selected_feed_id, "read_at": "", "article_ids": []}
+                self._feed_read_batches.pop(selected_feed_id, None)
+                self._save()
+                return {
+                    "feed_id": selected_feed_id,
+                    "batch_id": "",
+                    "read_at": "",
+                    "article_ids": [],
+                    "updated_count": 0,
+                }
 
             read_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+            batch_id = uuid4().hex
             for article_id in selected_ids:
                 self._articles[article_id]["read_at"] = read_at
                 queue_item = self._reading_queue.get(article_id)
                 if isinstance(queue_item, dict):
                     queue_item["read_at"] = read_at
-            self._save()
-            return {
-                "feed_id": selected_feed_id,
+            self._feed_read_batches[selected_feed_id] = {
+                "batch_id": batch_id,
                 "read_at": read_at,
                 "article_ids": selected_ids,
             }
+            self._save()
+            return {
+                "feed_id": selected_feed_id,
+                "batch_id": batch_id,
+                "read_at": read_at,
+                "article_ids": selected_ids,
+                "updated_count": len(selected_ids),
+            }
 
-    def undo_feed_mark_read(
-        self, feed_id: str, read_at: str, article_ids: list[str]
-    ) -> list[str]:
-        """Undo a feed read batch only where its read timestamp is unchanged."""
+    def undo_feed_mark_read(self, feed_id: str) -> dict:
+        """Consume the saved source read receipt, reverting only unchanged rows."""
         with self._synchronized():
             feed = self.get_feed(feed_id)
             if feed is None:
                 raise ValueError("找不到该订阅源")
-            if not isinstance(read_at, str) or not read_at:
-                raise ValueError("已读批次无效")
-            if not isinstance(article_ids, (list, tuple)) or any(
-                not isinstance(article_id, str) or not article_id
-                for article_id in article_ids
-            ):
-                raise ValueError("文章 ID 列表无效")
-
             selected_feed_id = str(feed["id"])
-            reverted_ids = []
-            for article_id in dict.fromkeys(article_ids):
-                article = self._articles.get(article_id)
-                if not isinstance(article, dict) or article.get("duplicate_absorbed"):
-                    continue
-                source_feed_ids = {
-                    str(source.get("feed_id") or "")
-                    for source in article_sources(article)
-                    if source.get("feed_id")
+            batch = self._feed_read_batches.pop(selected_feed_id, None)
+            if not isinstance(batch, dict):
+                return {
+                    "feed_id": selected_feed_id,
+                    "batch_id": "",
+                    "article_ids": [],
+                    "updated_count": 0,
                 }
-                if (
-                    selected_feed_id not in source_feed_ids
-                    or len(source_feed_ids) > 1
-                    or article.get("read_at") != read_at
-                ):
-                    continue
+            reverted_ids = self._undoable_feed_read_article_ids_for_batch(
+                selected_feed_id, batch
+            )
+            read_at = batch.get("read_at")
+            for article_id in reverted_ids:
+                self._articles[article_id]["read_at"] = ""
                 queue_item = self._reading_queue.get(article_id)
-                if isinstance(queue_item, dict) and queue_item.get("read_at") != read_at:
-                    continue
-                article["read_at"] = ""
                 if isinstance(queue_item, dict):
                     queue_item["read_at"] = ""
-                reverted_ids.append(article_id)
-            if reverted_ids:
-                self._save()
-            return reverted_ids
+            self._save()
+            return {
+                "feed_id": selected_feed_id,
+                "batch_id": batch.get("batch_id", ""),
+                "article_ids": reverted_ids,
+                "updated_count": len(reverted_ids),
+                "read_at": read_at if isinstance(read_at, str) else "",
+            }
+
+    def _undoable_feed_read_article_ids_for_batch(
+        self, feed_id: str, batch: dict
+    ) -> list[str]:
+        current_batch = self._feed_read_batches.get(feed_id)
+        self._feed_read_batches[feed_id] = batch
+        try:
+            return self._undoable_feed_read_article_ids(feed_id)
+        finally:
+            if current_batch is None:
+                self._feed_read_batches.pop(feed_id, None)
+            else:
+                self._feed_read_batches[feed_id] = current_batch
 
     def list_saved_searches(self) -> list[dict]:
         """List saved article filters, most recently edited first."""
