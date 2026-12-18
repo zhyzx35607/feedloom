@@ -17,6 +17,7 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from .briefing import generate_briefing
+from .reading_summary import generate_reading_summary
 from .store import Store
 from .subscription_opml import parse_opml
 
@@ -296,15 +297,8 @@ def run_smoke() -> None:
                 str(reading_summary_path),
             )
             reading_summary = reading_summary_path.read_text(encoding="utf-8")
-            for selected_article in selected_articles:
-                for value in (
-                    selected_article.get("title", ""),
-                    selected_article.get("feed_title", ""),
-                    selected_article.get("published", ""),
-                    selected_article.get("link", ""),
-                ):
-                    if value and value not in reading_summary:
-                        raise RuntimeError(f"Markdown 阅读摘要缺少文章信息：{value}")
+            if reading_summary != generate_reading_summary(selected_articles):
+                raise RuntimeError("CLI 导出的 Markdown 阅读摘要与选中文章不一致")
 
             article = articles[0]
             run_cli(db_path, "add", feed_url)

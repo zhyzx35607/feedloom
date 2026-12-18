@@ -26,8 +26,17 @@ def _safe_link(value: object) -> str:
         parsed = urlsplit(link)
         if parsed.scheme.casefold() not in {"http", "https"} or not parsed.hostname:
             return ""
-        _ = parsed.port
+        port = parsed.port
     except ValueError:
+        return ""
+    if (
+        parsed.username is not None
+        or parsed.password is not None
+        or "@" in parsed.netloc
+        or (parsed.netloc.endswith(":") and port is None)
+        or any(character.isspace() for character in parsed.netloc)
+        or "\\" in parsed.netloc
+    ):
         return ""
     return quote(link, safe=":/?#[]@!$&'()*+,;=%-._~")
 
@@ -45,6 +54,8 @@ def render_markdown(title: str, articles: list[dict]) -> str:
 
         lines.extend((f"## {_escape_markdown(article_title)}", ""))
         lines.append(f"- 来源：{_escape_markdown(source)}")
+        published = _text(article.get("published"), "（无）")
+        lines.append(f"- 日期：{_escape_markdown(published)}")
         if link:
             lines.append(f"- 原文链接：[打开原文](<{link}>)")
         else:
