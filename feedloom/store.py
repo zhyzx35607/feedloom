@@ -528,6 +528,93 @@ class Store:
             self._save()
             return marked_ids
 
+    def mark_feed_unread_read(self, feed_id: str) -> dict:
+        """Mark unread articles from one feed read and return an undo snapshot."""
+        with self._synchronized():
+            feed = self.get_feed(feed_id)
+            if feed is None:
+                raise ValueError("找不到该订阅源")
+            selected_feed_id = str(feed["id"])
+            selected_ids = []
+            for article_id, article in self._articles.items():
+                if not isinstance(article, dict) or article.get("duplicate_absorbed"):
+                    continue
+                source_feed_ids = {
+                    str(source.get("feed_id") or "")
+                    for source in article_sources(article)
+                    if source.get("feed_id")
+                }
+                if selected_feed_id not in source_feed_ids or len(source_feed_ids) > 1:
+                    continue
+                queue_item = self._reading_queue.get(article_id, {})
+                queued_read_at = (
+                    queue_item.get("read_at", "")
+                    if isinstance(queue_item, dict)
+                    else ""
+                )
+                if article.get("read_at") or queued_read_at:
+                    continue
+                selected_ids.append(article_id)
+            if not selected_ids:
+                return {"feed_id": selected_feed_id, "read_at": "", "article_ids": []}
+
+            read_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+            for article_id in selected_ids:
+                self._articles[article_id]["read_at"] = read_at
+                queue_item = self._reading_queue.get(article_id)
+                if isinstance(queue_item, dict):
+                    queue_item["read_at"] = read_at
+            self._save()
+            return {
+                "feed_id": selected_feed_id,
+                "read_at": read_at,
+                "article_ids": selected_ids,
+            }
+
+    def undo_feed_mark_read(
+        self, feed_id: str, read_at: str, article_ids: list[str]
+    ) -> list[str]:
+        """Undo a feed read batch only where its read timestamp is unchanged."""
+        with self._synchronized():
+            feed = self.get_feed(feed_id)
+            if feed is None:
+                raise ValueError("找不到该订阅源")
+            if not isinstance(read_at, str) or not read_at:
+                raise ValueError("已读批次无效")
+            if not isinstance(article_ids, (list, tuple)) or any(
+                not isinstance(article_id, str) or not article_id
+                for article_id in article_ids
+            ):
+                raise ValueError("文章 ID 列表无效")
+
+            selected_feed_id = str(feed["id"])
+            reverted_ids = []
+            for article_id in dict.fromkeys(article_ids):
+                article = self._articles.get(article_id)
+                if not isinstance(article, dict) or article.get("duplicate_absorbed"):
+                    continue
+                source_feed_ids = {
+                    str(source.get("feed_id") or "")
+                    for source in article_sources(article)
+                    if source.get("feed_id")
+                }
+                if (
+                    selected_feed_id not in source_feed_ids
+                    or len(source_feed_ids) > 1
+                    or article.get("read_at") != read_at
+                ):
+                    continue
+                queue_item = self._reading_queue.get(article_id)
+                if isinstance(queue_item, dict) and queue_item.get("read_at") != read_at:
+                    continue
+                article["read_at"] = ""
+                if isinstance(queue_item, dict):
+                    queue_item["read_at"] = ""
+                reverted_ids.append(article_id)
+            if reverted_ids:
+                self._save()
+            return reverted_ids
+
     def list_saved_searches(self) -> list[dict]:
         """List saved article filters, most recently edited first."""
         with self._synchronized():

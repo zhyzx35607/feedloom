@@ -50,6 +50,8 @@ python3 -m feedloom queue list --topic "本周待读"
 
 在网页中，可通过文章列表的关键词搜索、来源和已读状态筛选文章，再从列表或文章详情加入稍后阅读。打开「稍后阅读」即可调整顺序、按主题查看，并从队列连续打开文章。
 
+在「订阅文章」的来源列表中，可将所选订阅源下的未读文章批量标记为已读，并立即撤销刚才这次批量操作。原本已读的文章不会被改动；撤销只恢复本次标记且之后状态未再变化的文章。跨来源合并的共享文章不会纳入来源批量操作；单篇标记时，其已读状态仍属于共享文章，其他来源也会看到状态变化。启动网页应用可运行 `python3 -m feedloom web`。
+
 也可以从「订阅文章」列表打开文章阅读页。阅读页的范围取自打开前文章列表的当前筛选结果，包括订阅源、关键词、日期、阅读状态、已读统计周、标签和收藏筛选；阅读顺序沿用列表的「最新优先」「最早优先」或「标题排序」。点击「标为已读并读下一篇」会将当前文章标为已读，并按该顺序前往范围内下一篇未读文章，跳过已读文章。当前范围内没有下一篇未读文章时，阅读页会提示已读完；使用返回列表操作可回到打开阅读页前的文章列表。
 
 调整队列顺序时，位置从 1 开始计数；完成阅读后可标记文章已读，或将其移出队列：
@@ -310,6 +312,7 @@ python3 scripts/smoke_reading_queue.py
 python3 scripts/smoke_next_unread.py
 python3 scripts/smoke_reading_list_markdown.py
 python3 scripts/smoke_clear_old_unread.py
+python3 scripts/smoke_source_read_undo.py
 python3 scripts/smoke_saved_reading_list.py
 python3 scripts/smoke_daily_reading_digest.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
@@ -350,6 +353,8 @@ python3 scripts/smoke_ci_recovery.py
 Markdown 选读导出及安全测试来自独立提交线：失败运行的 `1a54f7a` 引入这部分逻辑/测试；实际修复提交是 `origin/pr-77` 上的 `180a410e0c049038299edfc191a68ebfc495a3eb`，它拒绝带 userinfo 的链接、输出经 Markdown 转义的发布日期，并同步修正真实入口冒烟校验及安全测试预期。此修复提交不在本分支祖先链中，本分支 `HEAD` `679864accf0a7977f6be4bc1a2935139bc487300` 不包含它，且本分支没有改动选读导出实现或安全测试；本分支提交仅补订阅导入与文章列表 CI 覆盖。此前对 `origin/pr-77` 的定向安全测试也通过 2 项、退出 `0`，记录在 `/data/factory-tmp/auto-20261218-feedloom-functional-ci-recovery/pr77-security-tests.log` 与 `pr77-security-tests.exit`。该 PR 将“纯文本摘要不得导出”的旧预期改为确认纯文本摘要按产品行为导出，并增加转义后的正向断言；仍断言正文、全文、HTML、生成摘要对象、笔记和阅读状态不泄漏，并保留脚本注入与 `javascript:` 链接拦截检查。此项是明确的导出策略/测试数据调整，不是删除上述私有字段及危险链接安全断言。
 
 `python3 scripts/smoke_clear_old_unread.py` 会启动本地 RSS 服务和网页应用，并使用 Chromium 端到端验证清理流程：取消不改变状态，确认只将旧未读标记为已读，较新文章和收藏保持不变。运行该脚本需要 Playwright Python 包和可用的 Chromium。
+
+`python3 scripts/smoke_source_read_undo.py` 会使用临时数据库启动网页应用，并通过 Chromium 验证来源批量标记已读、立即撤销及刷新后的状态持久性；同时确认原已读文章和其他来源的文章不受影响。运行该脚本需要 Playwright Python 包和可用的 Chromium；如需指定已有浏览器，可设置 `PLAYWRIGHT_CHROMIUM_EXECUTABLE`。
 
 下一篇未读阅读页的冒烟脚本验证从筛选后的文章列表进入阅读、按列表排序继续阅读、末篇提示，以及返回原文章列表。
 
