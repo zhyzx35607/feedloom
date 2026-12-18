@@ -6,6 +6,24 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器：抓取订阅文章，按�
 
 需要 Python 3.11 或更高版本。项目没有第三方 Python 运行依赖；在仓库根目录可直接运行 `python3 -m feedloom`，无需先安装。若已安装项目，也可以使用 `feedloom` 命令。`uv` 为可选工具。
 
+### 启动网页应用
+
+在仓库根目录运行：
+
+```sh
+python3 -m feedloom web
+```
+
+应用默认监听 `127.0.0.1:8000`，浏览器打开 <http://127.0.0.1:8000>。默认数据文件位于 `${XDG_DATA_HOME:-~/.local/share}/feedloom/feedloom.json`。需要使用其他数据库时，可设置 `FEEDLOOM_DB`，或在子命令前添加全局 `--db`：
+
+```sh
+export FEEDLOOM_DB=/path/to/feedloom.json
+python3 -m feedloom web
+
+# 也可以直接为本次命令指定数据库
+python3 -m feedloom --db /path/to/feedloom.json web
+```
+
 本地开发如需安装命令行入口，在仓库根目录创建并激活虚拟环境，再以可编辑模式安装：
 
 ```sh
@@ -50,7 +68,11 @@ python3 -m feedloom queue list --topic "本周待读"
 
 在网页中，可通过文章列表的关键词搜索、来源和已读状态筛选文章，再从列表或文章详情加入稍后阅读。打开「稍后阅读」即可调整顺序、按主题查看，并从队列连续打开文章。
 
-在「订阅文章」的来源列表中，可将所选订阅源下的未读文章批量标记为已读，并立即撤销刚才这次批量操作。原本已读的文章不会被改动；撤销只恢复本次标记且之后状态未再变化的文章。跨来源合并的共享文章不会纳入来源批量操作；单篇标记时，其已读状态仍属于共享文章，其他来源也会看到状态变化。启动网页应用可运行 `python3 -m feedloom web`。
+### 按订阅源批量标记已读与撤销
+
+在「订阅文章」的来源列表中，选择订阅源并执行批量标记已读。操作只处理文章集合仅属于该来源、当前仍未读的文章；队列中对应项目的已读状态也会同步更新。原本已读、跨来源共享或已被合并吸收的文章会跳过。
+
+批量完成后可在来源列表中点击「撤销」，恢复这次批量设置的文章。撤销会核对本次批量的已读时间，只恢复此后状态没有变化且仍属于该来源的文章；用户随后单独更改状态，或文章变成共享来源时，该文章会保留当前状态。
 
 也可以从「订阅文章」列表打开文章阅读页。阅读页的范围取自打开前文章列表的当前筛选结果，包括订阅源、关键词、日期、阅读状态、已读统计周、标签和收藏筛选；阅读顺序沿用列表的「最新优先」「最早优先」或「标题排序」。点击「标为已读并读下一篇」会将当前文章标为已读，并按该顺序前往范围内下一篇未读文章，跳过已读文章。当前范围内没有下一篇未读文章时，阅读页会提示已读完；使用返回列表操作可回到打开阅读页前的文章列表。
 
@@ -303,16 +325,24 @@ python3 -m feedloom queue --help
 
 订阅、文章和阅读队列保存在本机 JSON 文件中。默认路径为 `${XDG_DATA_HOME:-~/.local/share}/feedloom/feedloom.json`；设置 `FEEDLOOM_DB`，或在子命令前添加全局 `--db <路径>`，可改用其他数据库文件。刷新订阅时，Feedloom 会访问对应的 RSS/Atom 地址。
 
-运行内置冒烟检查验证本地样例；稍后阅读队列还有独立的端到端检查，会使用临时 RSS 服务、网页应用和数据库：
+先运行内置检查、来源批量已读与撤销验证，以及存储层定向测试：
 
 ```sh
 python3 -m feedloom smoke
+python3 scripts/smoke_source_read_undo.py
+python3 -m unittest discover -s tests -p 'test_article_read_status_store.py'
+```
+
+`smoke_source_read_undo.py` 使用临时数据库、网页应用和 Chromium 验证批量操作、撤销及刷新后的状态持久性。运行它需要 Playwright Python 包和可用的 Chromium；如需指定已有浏览器，可设置 `PLAYWRIGHT_CHROMIUM_EXECUTABLE`。
+
+其他功能的冒烟检查包括稍后阅读队列、网页阅读、导出和来源状态：
+
+```sh
 python3 scripts/smoke_opml_export.py
 python3 scripts/smoke_reading_queue.py
 python3 scripts/smoke_next_unread.py
 python3 scripts/smoke_reading_list_markdown.py
 python3 scripts/smoke_clear_old_unread.py
-python3 scripts/smoke_source_read_undo.py
 python3 scripts/smoke_saved_reading_list.py
 python3 scripts/smoke_daily_reading_digest.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
@@ -353,8 +383,6 @@ python3 scripts/smoke_ci_recovery.py
 Markdown 选读导出及安全测试来自独立提交线：失败运行的 `1a54f7a` 引入这部分逻辑/测试；实际修复提交是 `origin/pr-77` 上的 `180a410e0c049038299edfc191a68ebfc495a3eb`，它拒绝带 userinfo 的链接、输出经 Markdown 转义的发布日期，并同步修正真实入口冒烟校验及安全测试预期。此修复提交不在本分支祖先链中，本分支 `HEAD` `679864accf0a7977f6be4bc1a2935139bc487300` 不包含它，且本分支没有改动选读导出实现或安全测试；本分支提交仅补订阅导入与文章列表 CI 覆盖。此前对 `origin/pr-77` 的定向安全测试也通过 2 项、退出 `0`，记录在 `/data/factory-tmp/auto-20261218-feedloom-functional-ci-recovery/pr77-security-tests.log` 与 `pr77-security-tests.exit`。该 PR 将“纯文本摘要不得导出”的旧预期改为确认纯文本摘要按产品行为导出，并增加转义后的正向断言；仍断言正文、全文、HTML、生成摘要对象、笔记和阅读状态不泄漏，并保留脚本注入与 `javascript:` 链接拦截检查。此项是明确的导出策略/测试数据调整，不是删除上述私有字段及危险链接安全断言。
 
 `python3 scripts/smoke_clear_old_unread.py` 会启动本地 RSS 服务和网页应用，并使用 Chromium 端到端验证清理流程：取消不改变状态，确认只将旧未读标记为已读，较新文章和收藏保持不变。运行该脚本需要 Playwright Python 包和可用的 Chromium。
-
-`python3 scripts/smoke_source_read_undo.py` 会使用临时数据库启动网页应用，并通过 Chromium 验证来源批量标记已读、立即撤销及刷新后的状态持久性；同时确认原已读文章和其他来源的文章不受影响。运行该脚本需要 Playwright Python 包和可用的 Chromium；如需指定已有浏览器，可设置 `PLAYWRIGHT_CHROMIUM_EXECUTABLE`。
 
 下一篇未读阅读页的冒烟脚本验证从筛选后的文章列表进入阅读、按列表排序继续阅读、末篇提示，以及返回原文章列表。
 
