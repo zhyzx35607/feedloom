@@ -4,17 +4,24 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器：抓取订阅文章，按�
 
 ## 开始使用
 
-需要 Python 3.11 或更高版本。项目没有第三方 Python 运行依赖；在仓库根目录可直接运行 `python3 -m feedloom`，无需先安装。若已安装项目，也可以使用 `feedloom` 命令。`uv` 为可选工具。
+需要 Python 3.11 或更高版本。项目没有第三方 Python 运行依赖。在仓库根目录可直接运行 `python3 -m feedloom`，无需安装。若希望使用 `feedloom` 命令，可在虚拟环境中安装项目：
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -e .
+feedloom --help
+```
 
 ### 用本地样例启动
 
-在仓库根目录打开两个终端。终端一启动样例 RSS 服务并保持运行：
+在仓库根目录打开两个终端。终端一启动本地样例订阅源，并保持运行：
 
 ```sh
 python3 -m http.server --bind 127.0.0.1 --directory examples 8766
 ```
 
-终端二创建独立的演示数据库，添加样例订阅、抓取文章并启动网页应用：
+终端二创建临时数据库，添加样例订阅、抓取文章并启动网页应用：
 
 ```sh
 feedloom_demo_dir=$(mktemp -d)
@@ -27,7 +34,9 @@ python3 -m feedloom health retry "$feed_url"
 python3 -m feedloom web
 ```
 
-在浏览器打开 <http://127.0.0.1:8000>，即可按来源或阅读状态浏览两篇样例文章。终端二按 `Ctrl+C` 可停止网页应用；终端一按 `Ctrl+C` 可停止 RSS 服务。演示后运行 `unset FEEDLOOM_DB` 可恢复默认数据位置。
+在浏览器打开 <http://127.0.0.1:8000>，即可按来源或阅读状态浏览两篇样例文章。终端二按 `Ctrl+C` 停止网页应用，终端一按 `Ctrl+C` 停止样例订阅源。演示使用的数据库位于临时目录；关闭终端后运行 `unset FEEDLOOM_DB` 可恢复默认数据位置。
+
+要下载选读文章的 Markdown，在导航中打开「订阅文章」，勾选文章卡片上的「加入邮件简报 / Markdown 阅读清单」，再打开「邮件简报」，点击「下载 Markdown 阅读清单」即可直接下载 `feedloom-reading-list.md`，无需先生成邮件简报。另一条路径是点击「预览选中文章摘要 Markdown」，检查摘要预览后点击「下载 Markdown」，下载包含文章摘要的 `feedloom-selected-reading-digest.md`。
 
 ## 筛选文章并加入队列
 
@@ -192,7 +201,7 @@ python3 -m feedloom reading-summary <文章ID1> <文章ID2> --output 选读文�
 
 两种 Markdown 导出用途不同：`queue export` 按队列顺序导出稍后阅读文章，包含标题、来源、发布日期、摘要、原文链接和非空阅读笔记；`reading-summary` 按命令中给定的文章 ID 顺序导出标题、来源、日期和原文链接，不要求文章已加入队列。
 
-网页的「稍后阅读」页也提供 Markdown 导出。邮件简报页可筛选并勾选文章，生成包含已保存摘要的邮件简报或选读 Markdown；这与命令行 `reading-summary` 的元数据清单不同。
+网页的「稍后阅读」页也提供 Markdown 导出。邮件简报页可筛选并勾选文章，生成包含已保存摘要的邮件简报或选读 Markdown。这与命令行 `reading-summary` 的元数据清单不同。
 
 ## OPML 备份与迁移
 
