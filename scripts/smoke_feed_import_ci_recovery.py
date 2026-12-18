@@ -115,14 +115,40 @@ def main() -> int:
             require(articles[0].get("title") == ARTICLE_TITLE, "导入文章标题与预期不符")
             require(articles[0].get("link") == ARTICLE_LINK, "导入文章链接与预期不符")
             with request_lock:
-                require(fixture_requests > 0, "本地 RSS 测试源未收到刷新请求")
+                request_count = fixture_requests
+            require(request_count > 0, "本地 RSS 测试源未收到刷新请求")
 
     finally:
         feed_server.shutdown()
         feed_server.server_close()
         feed_thread.join(timeout=5)
 
-    print("网页 OPML 导入、本地订阅刷新及文章列表验证通过。", flush=True)
+    print(
+        json.dumps(
+            {
+                "result": "passed",
+                "isolated_temporary_database": True,
+                "feed_fixture": "loopback_http_rss",
+                "web_import_controls": "present",
+                "formal_import_endpoint": "/api/opml/import",
+                "imported_subscriptions": imported["added"],
+                "refresh": {
+                    "updated_subscriptions": refreshed["updated"],
+                    "new_articles": refreshed["new_articles"],
+                },
+                "rss_fixture_requests": request_count,
+                "article_list": {
+                    "endpoint": "/api/articles",
+                    "count": len(articles),
+                    "titles": [article["title"] for article in articles],
+                    "links": [article["link"] for article in articles],
+                },
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        ),
+        flush=True,
+    )
     return 0
 
 
