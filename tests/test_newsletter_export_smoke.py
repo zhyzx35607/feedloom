@@ -181,10 +181,34 @@ class NewsletterExportSmokeTest(unittest.TestCase):
                 selected_titles = [article["title"] for article in selected_oldest_first]
                 self.assertEqual(selected_titles, ["上午简报精选", "晚间简报精选"])
                 selected_ids = [article["id"] for article in selected_oldest_first]
+                _json_request(base_url + "/api/digest/read", "POST", {
+                    "article_id": selected_ids[0],
+                })
+                _json_request(
+                    base_url + f"/api/articles/{selected_ids[1]}/favorite", "POST"
+                )
+                selected_state_url = base_url + "/api/articles?" + urlencode(
+                    [("id", article_id) for article_id in selected_ids]
+                )
+
+                def selected_reading_states() -> dict[str, tuple[str, bool]]:
+                    articles = _json_request(selected_state_url)["articles"]
+                    return {
+                        article["id"]: (
+                            article.get("read_at") or "",
+                            bool(article.get("is_favorite")),
+                        )
+                        for article in articles
+                    }
+
+                states_before_summary = selected_reading_states()
+                self.assertTrue(states_before_summary[selected_ids[0]][0])
+                self.assertTrue(states_before_summary[selected_ids[1]][1])
+                requested_ids = list(reversed(selected_ids))
                 reading_summary = _json_request(
                     base_url + "/api/reading-summary",
                     "POST",
-                    {"article_ids": selected_ids},
+                    {"article_ids": requested_ids, "sort": "oldest"},
                 )
                 self.assertEqual(reading_summary["article_count"], 2)
                 self.assertEqual(reading_summary["article_ids"], selected_ids)
@@ -193,10 +217,15 @@ class NewsletterExportSmokeTest(unittest.TestCase):
                     reading_summary["markdown"].index("上午简报精选"),
                     reading_summary["markdown"].index("晚间简报精选"),
                 )
+                self.assertNotIn("更早文章", reading_summary["markdown"])
+                self.assertNotIn("已读文章", reading_summary["markdown"])
+                self.assertNotIn("其他来源文章", reading_summary["markdown"])
+                self.assertEqual(selected_reading_states(), states_before_summary)
                 for payload, expected_status in (
                     ({"article_ids": []}, 400),
                     ({"article_ids": [selected_ids[0], selected_ids[0]]}, 400),
                     ({"article_ids": ["missing-article"]}, 404),
+                    ({"article_ids": selected_ids, "sort": "unsupported"}, 400),
                 ):
                     with self.subTest(reading_summary_payload=payload):
                         status, error = _json_error_request(

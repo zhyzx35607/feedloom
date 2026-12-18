@@ -75,13 +75,41 @@ def request_json(
         raise RuntimeError(f"{method} {path} 返回 HTTP {error.code}：{body}") from error
 
 
-def request_text(url: str) -> str:
+def request_markdown(url: str, context: str) -> str:
     try:
         with urlopen(url, timeout=5) as response:
+            require(
+                response.headers.get_content_type() == "text/markdown",
+                f"{context} Content-Type 不正确：{response.headers.get('Content-Type')}",
+            )
+            require(
+                response.headers.get_content_charset() == "utf-8",
+                f"{context} 未声明 UTF-8 编码",
+            )
+            require(
+                response.headers.get("Content-Disposition")
+                == 'attachment; filename="feedloom-reading-queue.md"',
+                f"{context}下载文件名响应头不正确：{response.headers.get('Content-Disposition')}",
+            )
             return response.read().decode("utf-8")
     except HTTPError as error:
         body = error.read().decode("utf-8", errors="replace")
         raise RuntimeError(f"GET {url} 返回 HTTP {error.code}：{body}") from error
+
+
+def configure_browser_tmpdir() -> None:
+    if sys.platform not in {"linux", "darwin"}:
+        return
+    current_tmpdir = Path(os.environ.get("TMPDIR") or tempfile.gettempdir()).expanduser().resolve()
+    if len(os.fsencode(current_tmpdir)) <= 48:
+        return
+    short_tmpdir = Path("/tmp")
+    if not short_tmpdir.is_dir() or not os.access(short_tmpdir, os.W_OK):
+        raise RuntimeError(
+            f"Chromium 需要比 {current_tmpdir} 更短的临时路径；请设置 TMPDIR 为可写的短路径。"
+        )
+    os.environ["TMPDIR"] = str(short_tmpdir)
+    tempfile.tempdir = None
 
 
 def run_cli(database: Path, *arguments: str) -> str:
@@ -164,6 +192,12 @@ def assert_empty_markdown(markdown: str, context: str) -> None:
 
 
 def run() -> None:
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError as error:
+        raise RuntimeError("运行此烟测需要安装 Playwright Python 包及 Chromium。") from error
+    configure_browser_tmpdir()
+
     web_process: subprocess.Popen | None = None
     feed_server: ThreadingHTTPServer | None = None
     feed_thread: threading.Thread | None = None
@@ -284,12 +318,70 @@ def run() -> None:
             web_query = urlencode(
                 {"topic": TOPIC, "date_from": DATE_FROM, "date_to": DATE_TO}
             )
-            web_markdown = request_text(f"{base_url}/queue.md?{web_query}")
+            web_markdown = request_markdown(f"{base_url}/queue.md?{web_query}", "网页导出")
             assert_markdown(web_markdown, origin, "网页导出")
             require(web_markdown == cli_markdown, "CLI 与网页日期范围导出结果不一致")
             require(
                 queue_snapshot(base_url, database) == state_before_export,
                 "网页 Markdown 导出改变了队列顺序、文章已读状态或数据库内容",
+            )
+
+            browser_markdown_path = Path(directory) / "browser-reading-list.md"
+            with sync_playwright() as playwright:
+                executable = Path(
+                    os.environ.get(
+                        "PLAYWRIGHT_CHROMIUM_EXECUTABLE",
+                        playwright.chromium.executable_path,
+                    )
+                )
+                require(executable.is_file(), f"找不到 Chromium 可执行文件：{executable}")
+                browser = playwright.chromium.launch(
+                    headless=True,
+                    executable_path=str(executable),
+                )
+                try:
+                    context = browser.new_context(accept_downloads=True)
+                    page = context.new_page()
+                    page.route(
+                        base_url + "/favicon.ico",
+                        lambda route: route.fulfill(status=204, body=""),
+                    )
+                    page.goto(base_url + "/", wait_until="networkidle")
+                    page.locator("#queueTab").click()
+                    page.wait_for_function(
+                        "topic => Array.from(document.querySelector('#queueTopic').options)"
+                        ".some(option => option.value === topic)",
+                        arg=TOPIC,
+                    )
+                    page.locator("#queueTopic").select_option(TOPIC)
+                    page.locator("#queueDateFrom").fill(DATE_FROM)
+                    page.locator("#queueDateTo").fill(DATE_TO)
+                    expected_browser_href = f"/queue.md?{web_query}"
+                    page.wait_for_function(
+                        "expected => document.querySelector('#queueExport').getAttribute('href') === expected",
+                        arg=expected_browser_href,
+                    )
+                    with page.expect_download() as download_info:
+                        page.locator("#queueExport").click()
+                    download = download_info.value
+                    require(
+                        download.suggested_filename == "feedloom-reading-queue.md",
+                        f"浏览器 Markdown 下载文件名错误：{download.suggested_filename}",
+                    )
+                    download.save_as(browser_markdown_path)
+                    require(download.failure() is None, "浏览器 Markdown 下载失败")
+                    browser_markdown = browser_markdown_path.read_text(encoding="utf-8")
+                    assert_markdown(browser_markdown, origin, "浏览器导出")
+                    require(
+                        browser_markdown == cli_markdown,
+                        "浏览器下载的 Markdown 与 CLI 日期范围导出结果不一致",
+                    )
+                    context.close()
+                finally:
+                    browser.close()
+            require(
+                queue_snapshot(base_url, database) == state_before_export,
+                "浏览器 Markdown 下载改变了队列顺序、文章已读状态或数据库内容",
             )
 
             full_markdown_path = Path(directory) / "full-reading-list.md"
@@ -300,7 +392,7 @@ def run() -> None:
                 queue_snapshot(base_url, database) == state_before_export,
                 "CLI 默认导出改变了队列顺序、文章已读状态或数据库内容",
             )
-            default_web_markdown = request_text(f"{base_url}/queue.md")
+            default_web_markdown = request_markdown(f"{base_url}/queue.md", "网页默认导出")
             assert_markdown(default_web_markdown, origin, "网页默认导出", FULL_QUEUE_ORDER)
             require(default_web_markdown == full_markdown, "CLI 与网页默认导出结果不一致")
             require(
@@ -339,7 +431,7 @@ def run() -> None:
                 queue_snapshot(base_url, database) == empty_state,
                 "CLI 空阅读清单导出改变了数据库内容",
             )
-            empty_web_markdown = request_text(f"{base_url}/queue.md")
+            empty_web_markdown = request_markdown(f"{base_url}/queue.md", "网页空阅读清单导出")
             assert_empty_markdown(empty_web_markdown, "网页空阅读清单导出")
             require(
                 empty_web_markdown == empty_queue_markdown,
@@ -360,7 +452,8 @@ def run() -> None:
 
     print(
         "Markdown 阅读清单冒烟验证通过：本地 RSS、队列重排、CLI/网页默认与日期范围导出、"
-        "文件回读、文章元数据与状态、数据库字节不变、日期无匹配及真正空清单均已核对。"
+        "真实浏览器下载、HTTP 响应头、文件回读、文章元数据与状态、数据库字节不变、"
+        "日期无匹配及真正空清单均已核对。"
     )
 
 

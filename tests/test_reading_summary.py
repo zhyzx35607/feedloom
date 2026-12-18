@@ -30,10 +30,10 @@ class ReadingSummaryTest(unittest.TestCase):
         self.assertTrue(markdown.startswith("# 阅读摘要\n"))
         self.assertIn("## 阅读队列设计", markdown)
         self.assertIn("- 来源：工程观察", markdown)
-        self.assertIn("- 日期：2026-12-12", markdown)
+        self.assertIn("- 日期：2026\\-12\\-12", markdown)
         self.assertIn("https://example.com/reading-queue", markdown)
 
-    def test_uses_source_alias_and_fetched_date_fallback(self) -> None:
+    def test_uses_source_alias_without_substituting_fetch_time_for_date(self) -> None:
         markdown = generate_reading_summary(
             [
                 {
@@ -49,7 +49,15 @@ class ReadingSummaryTest(unittest.TestCase):
 
         self.assertTrue(markdown.startswith("# 本周待读\n"))
         self.assertIn("- 来源：运维笔记", markdown)
-        self.assertIn("- 日期：2026-12-10T09:30:00Z", markdown)
+        self.assertIn("- 日期：（无）", markdown)
+        self.assertNotIn("2026-12-10T09:30:00Z", markdown)
+
+    def test_escapes_markdown_in_published_date(self) -> None:
+        markdown = generate_reading_summary(
+            [{"title": "文章", "published": "2026-12-12 *特别版*"}]
+        )
+
+        self.assertIn("- 日期：2026\\-12\\-12 \\*特别版\\*", markdown)
 
     def test_marks_missing_fields_and_escapes_markdown_text(self) -> None:
         markdown = generate_reading_summary([{"title": "A *title*"}])
@@ -62,6 +70,28 @@ class ReadingSummaryTest(unittest.TestCase):
     def test_rejects_empty_list_with_chinese_error(self) -> None:
         with self.assertRaisesRegex(ValueError, "文章列表不能为空"):
             generate_reading_summary([])
+
+    def test_accepts_http_and_https_links(self) -> None:
+        for link in ("http://example.com/article", "https://example.com/article"):
+            with self.subTest(link=link):
+                markdown = generate_reading_summary([{"link": link}])
+
+                self.assertIn(f"[打开原文](<{link}>)", markdown)
+
+    def test_omits_unsafe_original_links(self) -> None:
+        invalid_links = (
+            "https://user:password@example.com/article",
+            "https://example.com:abc/article",
+            "https://example.com:99999/article",
+            "ftp://example.com/article",
+            "https:///article",
+        )
+        for link in invalid_links:
+            with self.subTest(link=link):
+                markdown = generate_reading_summary([{"link": link}])
+
+                self.assertIn("- 原文链接：（无）", markdown)
+                self.assertNotIn("[打开原文]", markdown)
 
 
 class ReadingSummaryCliTest(unittest.TestCase):

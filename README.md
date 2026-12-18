@@ -36,7 +36,7 @@ python3 -m feedloom web
 
 在浏览器打开 <http://127.0.0.1:8000>，即可按来源或阅读状态浏览两篇样例文章。终端二按 `Ctrl+C` 停止网页应用，终端一按 `Ctrl+C` 停止样例订阅源。演示使用的数据库位于临时目录；关闭终端后运行 `unset FEEDLOOM_DB` 可恢复默认数据位置。
 
-要下载选读文章的 Markdown，在导航中打开「订阅文章」，勾选文章卡片上的「加入邮件简报 / Markdown 阅读清单」，再打开「邮件简报」，点击「下载 Markdown 阅读清单」即可直接下载 `feedloom-reading-list.md`，无需先生成邮件简报。另一条路径是点击「预览选中文章摘要 Markdown」，检查摘要预览后点击「下载 Markdown」，下载包含文章摘要的 `feedloom-selected-reading-digest.md`。
+要下载选读文章的 Markdown，在导航中打开「订阅文章」，勾选文章卡片上的「加入邮件简报 / Markdown 阅读清单」，再打开「邮件简报」，点击「下载 Markdown 阅读清单」即可直接下载 `feedloom-reading-list.md`，无需先生成邮件简报。也可点击「预览选中文章摘要 Markdown」，检查摘要预览后点击「下载 Markdown」，下载包含文章摘要的 `feedloom-selected-reading-digest.md`。如果要导出「稍后阅读」队列，则打开「稍后阅读」页，按需筛选主题、未读状态和发布日期，再点击 Markdown 下载入口；这会导出队列清单，而不是邮件简报中的选中文章。
 
 ## 筛选文章并加入队列
 
@@ -297,6 +297,17 @@ python3 scripts/smoke_saved_reading_list.py
 python3 scripts/smoke_daily_reading_digest.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
+
+Markdown 阅读清单烟测会自行启动本地 RSS 服务、网页应用和临时数据库，并通过真实 Chromium 点击下载入口；它会核对下载文件、导出内容以及导出前后队列状态。运行需要 Playwright Python 包和 Chromium；从仓库根目录可复制运行：
+
+```sh
+python3 -m pip install playwright
+python3 -m playwright install chromium
+python3 scripts/smoke_reading_list_markdown.py
+```
+
+若系统已安装 Chromium，可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定其可执行文件路径。该烟测也由 CI 执行。
+Linux 若缺少 Chromium 系统库，可用 `python3 -m playwright install --with-deps chromium` 安装浏览器及其系统依赖。
 
 要回放订阅抓取与文章阅读入口，可运行专用脚本。它会依次执行真实 CLI 添加和抓取本地 RSS、网页已读/未读筛选与状态持久化、旧未读预览和确认，以及阅读页跳过已读文章并继续阅读；临时数据库、RSS 服务和浏览器产物均放在 `$TMPDIR` 下：
 

@@ -1706,6 +1706,7 @@ def serve(
             if path == "/api/reading-summary":
                 payload = self._json_body()
                 article_ids = payload.get("article_ids") if payload else None
+                order = payload.get("sort", "newest") if payload else "newest"
                 if (
                     not isinstance(article_ids, list)
                     or not article_ids
@@ -1714,11 +1715,14 @@ def serve(
                 ):
                     self._json(400, {"error": "请先选择至少一篇不重复的文章"})
                     return
+                if order not in ("newest", "oldest", "title", "selected"):
+                    self._json(400, {"error": "不支持的文章排序方式"})
+                    return
                 available = {article["id"]: article for article in store.articles(limit=None)}
                 if any(article_id not in available for article_id in article_ids):
                     self._json(404, {"error": "所选文章已不存在，请刷新文章列表后重试"})
                     return
-                articles = [available[article_id] for article_id in article_ids]
+                articles = _sort_articles([available[article_id] for article_id in article_ids], order)
                 self._json(
                     200,
                     {
