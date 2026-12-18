@@ -23,16 +23,16 @@ class SelectedReadingDigestSecurityTest(unittest.TestCase):
             with self.subTest(secret=secret):
                 self.assertNotIn(secret, markdown)
 
-    def test_escapes_exported_metadata_and_omits_non_exported_article_fields(self) -> None:
+    def test_restored_private_summary_assertion_and_omits_private_article_fields(self) -> None:
         markdown = render_markdown(
             "选读",
             [
                 {
                     "title": "# 标题\n## 注入标题",
-                    "feed_title": "来源 *名称*",
-                    "published": "2026-12-18\n## 注入日期",
+                    "feed_title": "private-source-marker",
+                    "published": "private-date-marker\n## 注入日期",
                     "link": "javascript:alert(1)",
-                    "summary": "已有纯文本摘要 *内容*",
+                    "summary": "private-summary-marker",
                     "content": "private-content-marker",
                     "fulltext_text": "private-fulltext-marker",
                     "fulltext_html": "<script>private-html-marker</script>",
@@ -45,11 +45,10 @@ class SelectedReadingDigestSecurityTest(unittest.TestCase):
         )
 
         self.assertIn("## \\# 标题 \\#\\# 注入标题", markdown)
-        self.assertIn("来源 \\*名称\\*", markdown)
-        self.assertIn("- 日期：2026\\-12\\-18 \\#\\# 注入日期", markdown)
-        self.assertIn("已有纯文本摘要 \\*内容\\*", markdown)
-        self.assertIn("\\#\\# 注入日期", markdown)
         for private_value in (
+            "private-summary-marker",
+            "private-source-marker",
+            "private-date-marker",
             "private-content-marker",
             "private-fulltext-marker",
             "private-html-marker",
@@ -61,6 +60,7 @@ class SelectedReadingDigestSecurityTest(unittest.TestCase):
                 self.assertNotIn(private_value, markdown)
         self.assertNotIn("<script>", markdown)
         self.assertNotIn("javascript:", markdown)
+        self.assertNotIn("注入日期", markdown)
 
 
 if __name__ == "__main__":

@@ -42,26 +42,17 @@ def _safe_link(value: object) -> str:
 
 
 def render_markdown(title: str, articles: list[dict]) -> str:
-    """Render selected articles, using only their already stored plain-text summaries."""
+    """Render a share-safe list of selected article titles and public links."""
     digest_title = _text(title, "选中文章阅读摘要")
     lines = [f"# {_escape_markdown(digest_title)}", ""]
 
     for article in articles:
         article_title = _text(article.get("title"), "（无标题）")
-        source = _text(article.get("feed_title") or article.get("source"), "未知来源")
-        summary = _text(article.get("summary"))
         link = _safe_link(article.get("link"))
 
         lines.extend((f"## {_escape_markdown(article_title)}", ""))
-        lines.append(f"- 来源：{_escape_markdown(source)}")
-        published = _text(article.get("published"), "（无）")
-        lines.append(f"- 日期：{_escape_markdown(published)}")
         if link:
             lines.append(f"- 原文链接：[打开原文](<{link}>)")
-        else:
-            lines.append("- 原文链接：（无）")
-        if summary:
-            lines.extend(("", _escape_markdown(summary)))
         lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"

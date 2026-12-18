@@ -13,7 +13,7 @@ from feedloom.store import Store
 
 
 class SelectedReadingDigestTest(unittest.TestCase):
-    def test_renders_articles_in_input_order_with_chinese_fields_and_safe_links(self) -> None:
+    def test_renders_only_selected_titles_and_safe_links_in_input_order(self) -> None:
         markdown = render_markdown(
             "本周选读",
             [
@@ -33,15 +33,14 @@ class SelectedReadingDigestTest(unittest.TestCase):
 
         self.assertTrue(markdown.startswith("# 本周选读\n"))
         self.assertLess(markdown.index("第一篇：人工智能"), markdown.index("第二篇"))
-        self.assertIn("- 来源：科技 & 产品", markdown)
-        self.assertIn("- 来源：备用来源", markdown)
         self.assertIn(
             "- 原文链接：[打开原文](<https://example.com/%E7%AC%AC%E4%B8%80%20%E7%AF%87?a=1&b=2>)",
             markdown,
         )
-        self.assertIn("这是已有的纯文本摘要。", markdown)
-        self.assertNotIn("摘要：\n", markdown)
         self.assertIn("- 原文链接：[打开原文](<https://example.com/second>)", markdown)
+        for private_value in ("科技 & 产品", "备用来源", "这是已有的纯文本摘要。"):
+            with self.subTest(private_value=private_value):
+                self.assertNotIn(private_value, markdown)
 
     def test_escapes_markdown_text_and_omits_unsafe_link(self) -> None:
         markdown = render_markdown(
@@ -58,18 +57,19 @@ class SelectedReadingDigestTest(unittest.TestCase):
 
         self.assertIn("# \\# 标题", markdown)
         self.assertIn("## 标题 \\#\\# 注入标题", markdown)
-        self.assertIn("来源 \\*名称\\*", markdown)
-        self.assertIn("- 原文链接：（无）", markdown)
+        self.assertNotIn("来源 \\*名称\\*", markdown)
+        self.assertNotIn("来源：", markdown)
+        self.assertNotIn("原文链接", markdown)
         self.assertNotIn("javascript:", markdown)
-        self.assertIn("摘要 \\# 不应成为标题", markdown)
+        self.assertNotIn("摘要 \\# 不应成为标题", markdown)
 
     def test_uses_default_title_and_missing_article_values(self) -> None:
         markdown = render_markdown("  ", [{}])
 
         self.assertIn("# 选中文章阅读摘要", markdown)
         self.assertIn("## （无标题）", markdown)
-        self.assertIn("- 来源：未知来源", markdown)
-        self.assertIn("- 原文链接：（无）", markdown)
+        self.assertNotIn("来源：", markdown)
+        self.assertNotIn("原文链接", markdown)
         self.assertNotIn("暂无摘要", markdown)
 
 
@@ -144,12 +144,11 @@ class SelectedReadingDigestApiTest(unittest.TestCase):
         self.assertEqual(result["article_ids"], selected_ids)
         markdown = result["markdown"]
         self.assertLess(markdown.index("## 已读无摘要文章"), markdown.index("## 有摘要文章"))
-        self.assertIn("已有的纯文本摘要。", markdown)
-        missing_summary_section = markdown.split("## 已读无摘要文章\n", 1)[1].split(
-            "\n\n## ", 1
-        )[0]
-        self.assertNotIn("暂无摘要", missing_summary_section)
-        self.assertNotIn("已有的纯文本摘要。", missing_summary_section)
+        self.assertIn("https://example.com/without-summary", markdown)
+        self.assertIn("https://example.com/with-summary", markdown)
+        for private_value in ("已有的纯文本摘要。", "选读测试来源", "read_at"):
+            with self.subTest(private_value=private_value):
+                self.assertNotIn(private_value, markdown)
 
         article_states_after = {
             article["id"]: {
