@@ -6,6 +6,14 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器：抓取订阅文章，按�
 
 需要 Python 3.11 或更高版本。项目没有第三方 Python 运行依赖；在仓库根目录可直接运行 `python3 -m feedloom`，无需先安装。若已安装项目，也可以使用 `feedloom` 命令。`uv` 为可选工具。
 
+本地开发如需安装命令行入口，在仓库根目录创建并激活虚拟环境，再以可编辑模式安装：
+
+```sh
+python3 -m venv "${TMPDIR:-/tmp}/feedloom-venv"
+. "${TMPDIR:-/tmp}/feedloom-venv/bin/activate"
+python3 -m pip install -e .
+```
+
 ### 用本地样例启动
 
 在仓库根目录打开两个终端。终端一启动样例 RSS 服务并保持运行：
@@ -208,6 +216,8 @@ python3 -m feedloom opml export --title "新闻订阅备份" --output news-subsc
 
 网页首页订阅管理栏提供真实的「导出范围」和「导出 OPML」入口：默认导出全部订阅；选择某个分组后，点击按钮即可下载 `feedloom-subscriptions.opml`。下载按钮调用 `/subscriptions.opml`；分组导出使用 `/subscriptions.opml?group=新闻`，并包含该分组及其下级分组。CI 冒烟会启动本地网页服务，实际请求全量和分组下载路由，并核对导出的订阅标题与地址。
 
+网页导入使用首页顶部的「导入 OPML」按钮：选择 `.opml` 或 `.xml` 文件，核对预览中的有效订阅并勾选，再点击「确认导入所选订阅」。有新增订阅时，网页会自动尝试刷新并抓取文章；没有新增订阅时不会自动刷新，可点击「更新订阅源」。
+
 将源实例导出的 `subscriptions.opml` 复制到目标实例后，先预览，再确认导入，最后抓取文章：
 
 ```sh
@@ -225,6 +235,22 @@ python3 -m feedloom opml import subscriptions.opml --confirm
 OPML 保留订阅标题、RSS/Atom 订阅地址、站点链接、订阅类型和分组层级；嵌套分组在 Feedloom 中以 `新闻 / 国际` 这样的路径保存，导出时重建层级。它不包含文章内容、已读/未读状态、收藏、稍后阅读队列或阅读笔记，因此不是完整数据库备份。
 
 导出、预览和 CLI 导入仅处理订阅清单，不联网；CLI 导入不会抓取文章。目标实例执行 `update` 后才会联网获取订阅源当前提供的文章，不能据此恢复源实例的完整文章历史或阅读状态。
+
+### 导入失败或没有文章时
+
+先确认诊断命令与网页进程使用同一个数据库：沿用启动网页时的 `FEEDLOOM_DB`，或在子命令前指定同一个 `--db <路径>`。无需删除数据库或重复导入来重试抓取。
+
+1. 预览失败时，按错误提示检查 OPML 文件格式及订阅地址，修正后重新预览；预览中查看无效项、重复项和可新增订阅数量，并确认已完成导入。
+2. 导入成功仅表示订阅已保存。CLI 导入后执行 `python3 -m feedloom update`；网页自动刷新失败时，可在「订阅源状态」查看错误并单独重试。
+3. 文章列表为空时，打开「订阅文章」并清除来源、搜索、日期、阅读状态、标签和收藏等筛选，再用下列命令核对抓取状态、普通文章及被关键词屏蔽的文章：
+
+   ```sh
+   python3 -m feedloom health list
+   python3 -m feedloom articles
+   python3 -m feedloom mute hidden
+   ```
+
+抓取失败时按「订阅源状态与重试」中的 `health retry <订阅源网址或ID>` 重试；若来源请求成功但没有提供文章，重试不会恢复它未提供的历史内容。可先运行下文的本地导入回放，区分本地导入链路与具体来源的抓取问题，无须依赖公网订阅源验证。
 
 ## 其他功能
 
@@ -288,6 +314,14 @@ python3 scripts/smoke_saved_reading_list.py
 python3 scripts/smoke_daily_reading_digest.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
+
+要独立验证网页 OPML 导入与抓取链路，可运行：
+
+```sh
+python3 scripts/smoke_feed_import_ci_recovery.py
+```
+
+该脚本仅使用 Python 标准库，在 `127.0.0.1` 启动临时 RSS 服务与网页应用，使用独立临时数据库；检查首页导入控件，再通过真实 HTTP API 依次回放预览、确认导入、刷新和读取文章列表，并核对文章标题、链接及本地 RSS 请求。它不自动操作浏览器，不需要 Playwright，也不依赖公网；结束后清理临时服务与数据，不修改用户数据库。
 
 要回放订阅抓取与文章阅读入口，可运行专用脚本。它会依次执行真实 CLI 添加和抓取本地 RSS、网页已读/未读筛选与状态持久化、旧未读预览和确认，以及阅读页跳过已读文章并继续阅读；临时数据库、RSS 服务和浏览器产物均放在 `$TMPDIR` 下：
 
