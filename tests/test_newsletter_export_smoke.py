@@ -217,9 +217,13 @@ class NewsletterExportSmokeTest(unittest.TestCase):
                     selected_digest["markdown"].index("上午简报精选"),
                     selected_digest["markdown"].index("晚间简报精选"),
                 )
-                self.assertIn("摘要甲：上午产品更新。", selected_digest["markdown"])
-                self.assertIn("摘要乙：晚间产品更新。", selected_digest["markdown"])
-                self.assertIn("- 来源：本周来源", selected_digest["markdown"])
+                self.assertIn(
+                    "- 原文链接：[打开原文](<http://127.0.0.1:",
+                    selected_digest["markdown"],
+                )
+                self.assertNotIn("摘要甲：上午产品更新。", selected_digest["markdown"])
+                self.assertNotIn("摘要乙：晚间产品更新。", selected_digest["markdown"])
+                self.assertNotIn("- 来源：本周来源", selected_digest["markdown"])
                 for payload, expected_status in (
                     ({"article_ids": []}, 400),
                     ({"article_ids": [selected_ids[0], selected_ids[0]]}, 400),
