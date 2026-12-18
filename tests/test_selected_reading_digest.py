@@ -100,8 +100,12 @@ class SelectedReadingDigestApiTest(unittest.TestCase):
         self.summary_article_id = articles["有摘要文章"]["id"]
         self.read_article_id = articles["已读无摘要文章"]["id"]
         self.assertTrue(store.mark_article_read(self.read_article_id))
+        self.assertTrue(store.set_article_favorite(self.summary_article_id, True))
         self.article_states_before = {
-            article["id"]: article.get("read_at", "")
+            article["id"]: {
+                "read_at": article.get("read_at", ""),
+                "is_favorite": article.get("is_favorite", False),
+            }
             for article in Store(self.database).articles(limit=None)
         }
 
@@ -148,7 +152,10 @@ class SelectedReadingDigestApiTest(unittest.TestCase):
         self.assertNotIn("已有的纯文本摘要。", missing_summary_section)
 
         article_states_after = {
-            article["id"]: article.get("read_at", "")
+            article["id"]: {
+                "read_at": article.get("read_at", ""),
+                "is_favorite": article.get("is_favorite", False),
+            }
             for article in Store(self.database).articles(limit=None)
         }
         self.assertEqual(article_states_after, self.article_states_before)
