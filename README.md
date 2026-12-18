@@ -6,6 +6,14 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器：抓取订阅文章，按�
 
 需要 Python 3.11 或更高版本。项目没有第三方 Python 运行依赖；在仓库根目录可直接运行 `python3 -m feedloom`，无需先安装。若已安装项目，也可以使用 `feedloom` 命令。`uv` 为可选工具。
 
+本地开发如需安装命令行入口，在仓库根目录创建并激活虚拟环境，再以可编辑模式安装：
+
+```sh
+python3 -m venv "${TMPDIR:-/tmp}/feedloom-venv"
+. "${TMPDIR:-/tmp}/feedloom-venv/bin/activate"
+python3 -m pip install -e .
+```
+
 ### 用本地样例启动
 
 在仓库根目录打开两个终端。终端一启动样例 RSS 服务并保持运行：
@@ -208,6 +216,8 @@ python3 -m feedloom opml export --title "新闻订阅备份" --output news-subsc
 
 网页首页订阅管理栏提供真实的「导出范围」和「导出 OPML」入口：默认导出全部订阅；选择某个分组后，点击按钮即可下载 `feedloom-subscriptions.opml`。下载按钮调用 `/subscriptions.opml`；分组导出使用 `/subscriptions.opml?group=新闻`，并包含该分组及其下级分组。CI 冒烟会启动本地网页服务，实际请求全量和分组下载路由，并核对导出的订阅标题与地址。
 
+网页导入使用首页顶部的「导入 OPML」按钮：选择 `.opml` 或 `.xml` 文件，核对预览中的有效订阅并勾选，再点击「确认导入所选订阅」。有新增订阅时，网页会自动尝试刷新并抓取文章；没有新增订阅时不会自动刷新，可点击「更新订阅源」。
+
 将源实例导出的 `subscriptions.opml` 复制到目标实例后，先预览，再确认导入，最后抓取文章：
 
 ```sh
@@ -225,6 +235,22 @@ python3 -m feedloom opml import subscriptions.opml --confirm
 OPML 保留订阅标题、RSS/Atom 订阅地址、站点链接、订阅类型和分组层级；嵌套分组在 Feedloom 中以 `新闻 / 国际` 这样的路径保存，导出时重建层级。它不包含文章内容、已读/未读状态、收藏、稍后阅读队列或阅读笔记，因此不是完整数据库备份。
 
 导出、预览和 CLI 导入仅处理订阅清单，不联网；CLI 导入不会抓取文章。目标实例执行 `update` 后才会联网获取订阅源当前提供的文章，不能据此恢复源实例的完整文章历史或阅读状态。
+
+### 导入失败或没有文章时
+
+先确认诊断命令与网页进程使用同一个数据库：沿用启动网页时的 `FEEDLOOM_DB`，或在子命令前指定同一个 `--db <路径>`。无需删除数据库或重复导入来重试抓取。
+
+1. 预览失败时，按错误提示检查 OPML 文件格式及订阅地址，修正后重新预览；预览中查看无效项、重复项和可新增订阅数量，并确认已完成导入。
+2. 导入成功仅表示订阅已保存。CLI 导入后执行 `python3 -m feedloom update`；网页自动刷新失败时，可在「订阅源状态」查看错误并单独重试。
+3. 文章列表为空时，打开「订阅文章」并清除来源、搜索、日期、阅读状态、标签和收藏等筛选，再用下列命令核对抓取状态、普通文章及被关键词屏蔽的文章：
+
+   ```sh
+   python3 -m feedloom health list
+   python3 -m feedloom articles
+   python3 -m feedloom mute hidden
+   ```
+
+抓取失败时按「订阅源状态与重试」中的 `health retry <订阅源网址或ID>` 重试；若来源请求成功但没有提供文章，重试不会恢复它未提供的历史内容。可先运行下文的本地导入回放，区分本地导入链路与具体来源的抓取问题，无须依赖公网订阅源验证。
 
 ## 其他功能
 
@@ -289,6 +315,14 @@ python3 scripts/smoke_daily_reading_digest.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
 
+要独立验证网页 OPML 导入与抓取链路，可运行：
+
+```sh
+python3 scripts/smoke_feed_import_ci_recovery.py
+```
+
+该脚本仅使用 Python 标准库，在 `127.0.0.1` 启动临时 RSS 服务与网页应用，使用独立临时数据库；检查首页导入控件，再通过真实 HTTP API 依次回放预览、确认导入、刷新和读取文章列表，并核对文章标题、链接及本地 RSS 请求。它不自动操作浏览器，不需要 Playwright，也不依赖公网；结束后清理临时服务与数据，不修改用户数据库。
+
 要回放订阅抓取与文章阅读入口，可运行专用脚本。它会依次执行真实 CLI 添加和抓取本地 RSS、网页已读/未读筛选与状态持久化、旧未读预览和确认，以及阅读页跳过已读文章并继续阅读；临时数据库、RSS 服务和浏览器产物均放在 `$TMPDIR` 下：
 
 ```sh
@@ -300,6 +334,20 @@ python3 scripts/smoke_ci_recovery.py
 ### CI 恢复记录
 
 提交 `6142388` 的公开 CI 运行在“运行功能测试”步骤失败；在该提交上重放 `python3 -m unittest discover -s tests -p 'test_old_unread_web.py' -v`，网页旧未读预览和确认请求返回 HTTP 404。原因是网页已调用 `POST /api/old-unread/preview` 与 `POST /api/old-unread/confirm`，但服务端尚未注册对应路由。主线提交 `0278def` 补齐处理器后，同一组 3 项测试通过；当前 `scripts/smoke_ci_recovery.py` 还会通过真实 CLI、RSS 和网页回放订阅、旧未读处理与下一篇未读阅读流程。
+
+### 订阅导入 CI 复核记录
+
+本次修复的是 CI 覆盖，不是订阅导入产品逻辑：网页 OPML 导入和文章列表接口已由 `b6de1a5` 引入；提交 `9f65e87` 已增加端到端脚本，但漏将它列入工作流。修复前在 `9f65e87` 手动运行 `python3 scripts/smoke_feed_import_ci_recovery.py` 退出 `0`，其日志为 `/data/factory-tmp/auto-20261218-feedloom-functional-ci-recovery/feed-import-smoke.log`；同一版本的 `.github/workflows/ci.yml` 没有该命令，所以 CI 不会执行此检查。更早基线 `cdd34b2` 上运行相同命令退出 `2`，因为该基线还没有脚本（`can't open file ... No such file or directory`）；这只说明当时缺少检查脚本，**不是原始故障复现，也不代表产品导入失败**。原始输出和退出码分别在 `/data/factory-tmp/auto-20261218-feedloom-functional-ci-recovery/feed-import-smoke-before.log` 与 `feed-import-smoke-before.exit`。当前分支的实际覆盖修复为提交 `679864accf0a7977f6be4bc1a2935139bc487300`（当前 `HEAD`）：将 `python3 scripts/smoke_feed_import_ci_recovery.py` 纳入 CI，并使脚本输出脱敏 JSON；修复后手动执行该命令退出 `0`，完整输出和退出码分别在 `/data/factory-tmp/auto-20261218-feedloom-functional-ci-recovery/feed-import-smoke-after.log` 与 `feed-import-smoke-after.exit`。输出不含临时目录或动态端口：
+
+```json
+{"article_list": {"count": 1, "endpoint": "/api/articles", "links": ["https://example.test/articles/ci-recovery"], "titles": ["CI 恢复本地验证文章"]}, "feed_fixture": "loopback_http_rss", "formal_import_endpoint": "/api/opml/import", "imported_subscriptions": 1, "isolated_temporary_database": true, "refresh": {"new_articles": 1, "updated_subscriptions": 1}, "result": "passed", "rss_fixture_requests": 1, "web_import_controls": "present"}
+```
+
+回放使用独立临时数据库和 `127.0.0.1` 本地 HTTP RSS；它核验首页导入控件、`/api/opml/preview`、正式确认入口 `/api/opml/import`、刷新请求，以及真实 `/api/articles` 响应中的数量、标题和链接，不接触用户数据库或公网订阅源。此工作区将 `TMPDIR`、`TEMP` 设为 `/tmp` 后，对 `.github/workflows/ci.yml` 的 16 条原样 `run` 命令依序逐条执行，均退出 `0`；功能测试为 135 项通过。初次不覆写临时目录环境时，`smoke_saved_reading_list.py` 的 Chromium 因本机较长的 `TEMP` 路径报 `Socket path too long`，不是测试断言或产品失败；将临时目录设为 `/tmp` 后该命令及全工作流均通过。逐命令退出码和完整日志索引在 `/data/factory-tmp/auto-20261218-feedloom-functional-ci-recovery/ci-exact-tmp-short/results.tsv`，每条命令的完整输出为同目录 `01.log` 至 `16.log`。
+
+与订阅导入覆盖缺口不同，原始 CI 红灯是[运行 50247032485](https://github.com/zhyzx35607/feedloom/actions/runs/50247032485)，对应故障提交 `1a54f7aeb0935dd119770037cd582c7a725c85b8`，失败 job 为[154973030991](https://github.com/zhyzx35607/feedloom/actions/runs/50247032485/job/154973030991)，失败步骤为“运行功能测试”。该步骤在 `.github/workflows/ci.yml` 中的原始失败命令是 `python3 -m unittest discover -s tests -v`；本机在故障提交上原样重放同一命令，137 项测试中有 5 个失败子断言，退出码为 `1`。完整重放日志及退出码记录在 `/data/factory-tmp/auto-20261218-feedloom-functional-ci-recovery/review-repro/ci-fault.log` 和 `ci-fault.exit`。具体失败用例为 `test_credentialed_links_are_not_exported`（4 个子断言：Markdown 原文链接意外包含凭证片段）和 `test_escapes_exported_metadata_and_omits_private_article_fields`（发布日期未输出，导致转义断言失败）；脱敏后的关键日志为 `AssertionError: '<凭证片段>' unexpectedly found in Markdown URL` 与 `AssertionError: '\#\# 注入日期' not found`。故障代码未过滤 URL userinfo，且未输出发布日期。随后在修复提交 `180a410e0c049038299edfc191a68ebfc495a3eb` 上执行完全相同的完整测试命令，140 项通过，退出码为 `0`；完整日志及退出码记录在 `/data/factory-tmp/auto-20261218-feedloom-functional-ci-recovery/review-repro/ci-fix.log` 和 `ci-fix.exit`。GitHub Actions 的原始运行/步骤日志可从上述 run/job 页面查看；本环境的日志下载 API 返回 `403 Must have admin rights to Repository`，因此本机重放日志与 API 错误响应分开保存。
+
+Markdown 选读导出及安全测试来自独立提交线：失败运行的 `1a54f7a` 引入这部分逻辑/测试；实际修复提交是 `origin/pr-77` 上的 `180a410e0c049038299edfc191a68ebfc495a3eb`，它拒绝带 userinfo 的链接、输出经 Markdown 转义的发布日期，并同步修正真实入口冒烟校验及安全测试预期。此修复提交不在本分支祖先链中，本分支 `HEAD` `679864accf0a7977f6be4bc1a2935139bc487300` 不包含它，且本分支没有改动选读导出实现或安全测试；本分支提交仅补订阅导入与文章列表 CI 覆盖。此前对 `origin/pr-77` 的定向安全测试也通过 2 项、退出 `0`，记录在 `/data/factory-tmp/auto-20261218-feedloom-functional-ci-recovery/pr77-security-tests.log` 与 `pr77-security-tests.exit`。该 PR 将“纯文本摘要不得导出”的旧预期改为确认纯文本摘要按产品行为导出，并增加转义后的正向断言；仍断言正文、全文、HTML、生成摘要对象、笔记和阅读状态不泄漏，并保留脚本注入与 `javascript:` 链接拦截检查。此项是明确的导出策略/测试数据调整，不是删除上述私有字段及危险链接安全断言。
 
 `python3 scripts/smoke_clear_old_unread.py` 会启动本地 RSS 服务和网页应用，并使用 Chromium 端到端验证清理流程：取消不改变状态，确认只将旧未读标记为已读，较新文章和收藏保持不变。运行该脚本需要 Playwright Python 包和可用的 Chromium。
 
