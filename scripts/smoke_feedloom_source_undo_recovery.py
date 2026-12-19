@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -22,7 +23,11 @@ def require(condition: bool, message: str) -> None:
 
 
 def run_cli(
-    database: Path, *arguments: str, expected_returncode: int = 0
+    database: Path,
+    *arguments: str,
+    expected_returncode: int = 0,
+    step_name: str,
+    steps: list[dict[str, object]],
 ) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(
         [sys.executable, "-m", "feedloom", "--db", str(database), *arguments],
@@ -36,6 +41,15 @@ def run_cli(
         result.returncode == expected_returncode,
         f"CLI {' '.join(arguments)} 退出码应为 {expected_returncode}，"
         f"实际为 {result.returncode}\n{result.stdout.strip()}\n{result.stderr.strip()}",
+    )
+    steps.append(
+        {
+            "name": step_name,
+            "arguments": list(arguments),
+            "returncode": result.returncode,
+            "stdout": result.stdout.strip(),
+            "stderr": result.stderr.strip(),
+        }
     )
     return result
 
@@ -92,9 +106,67 @@ def require_status(output: str, unread_count: int, undo_count: int) -> None:
     )
 
 
+def public_trace(
+    steps: list[dict[str, object]],
+    database: Path,
+    directory: Path,
+    source_base: str,
+    feed_id: str,
+    article_ids_by_title: dict[str, str],
+) -> list[dict[str, object]]:
+    replacements = {
+        str(database): "<临时数据库>",
+        str(directory): "<临时目录>",
+        source_base: "http://127.0.0.1:<端口>",
+        feed_id: "<订阅源ID>",
+        "missing-feed-for-source-undo-smoke": "<不存在订阅源ID>",
+        **{
+            article_id: f"<文章{index}ID>"
+            for index, article_id in enumerate(
+                article_ids_by_title.values(), start=1
+            )
+        },
+    }
+
+    def redact(value: str) -> str:
+        sanitized = re.sub(
+            r"http://127\.0\.0\.1:\d+", "http://127.0.0.1:<端口>", value
+        )
+        for original, replacement in sorted(
+            replacements.items(), key=lambda pair: len(pair[0]), reverse=True
+        ):
+            sanitized = sanitized.replace(original, replacement)
+        return sanitized
+
+    trace = []
+    for step in steps:
+        arguments = step["arguments"]
+        command = shlex.join(
+            [
+                "python3",
+                "-m",
+                "feedloom",
+                "--db",
+                "<临时数据库>",
+                *arguments,
+            ]
+        )
+        trace.append(
+            {
+                "name": step["name"],
+                "command": redact(command),
+                "exit_code": step["returncode"],
+                "stdout": redact(str(step["stdout"])),
+                "stderr": redact(str(step["stderr"])),
+            }
+        )
+    return trace
+
+
 def run() -> None:
     titles = ("订阅源撤销验证文章甲", "订阅源撤销验证文章乙")
     request_count = 0
+    steps: list[dict[str, object]] = []
     server: ThreadingHTTPServer | None = None
     thread: threading.Thread | None = None
 
@@ -124,21 +196,52 @@ def run() -> None:
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
 
-            added = run_cli(database, "add", f"{source_base}/feed.xml")
+            added = run_cli(
+                database,
+                "add",
+                f"{source_base}/feed.xml",
+                step_name="添加本地订阅源",
+                steps=steps,
+            )
             feed_id = extract_feed_id(added.stdout)
             require(feed_id, "订阅源 ID 为空")
 
-            fetched = run_cli(database, "update")
+            fetched = run_cli(
+                database, "update", step_name="首次读取 RSS", steps=steps
+            )
             require("更新成功：" in fetched.stdout, f"RSS 抓取未成功：{fetched.stdout.strip()}")
             require(request_count == 1, f"首次抓取请求数应为 1，实际为 {request_count}")
 
-            before = run_cli(database, "feed", "status", feed_id)
+            before = run_cli(
+                database,
+                "feed",
+                "status",
+                feed_id,
+                step_name="读取前查看状态",
+                steps=steps,
+            )
             require_status(before.stdout, unread_count=2, undo_count=0)
-            unread_before = run_cli(database, "articles", "--feed", feed_id, "--status", "unread")
+            unread_before = run_cli(
+                database,
+                "articles",
+                "--feed",
+                feed_id,
+                "--status",
+                "unread",
+                step_name="读取初始未读文章",
+                steps=steps,
+            )
             initial_ids = article_ids(unread_before.stdout, titles)
             require("已读" not in unread_before.stdout, "初始未读列表包含已读标记")
 
-            marked = run_cli(database, "feed", "mark-read", feed_id)
+            marked = run_cli(
+                database,
+                "feed",
+                "mark-read",
+                feed_id,
+                step_name="批量标记已读",
+                steps=steps,
+            )
             require(
                 re.search(r"已将\s+2\s+篇文章标记为已读", marked.stdout) is not None,
                 f"批量标记结果不符合预期：{marked.stdout.strip()}",
@@ -148,13 +251,36 @@ def run() -> None:
                 f"批量标记结果未显示可撤销数量：{marked.stdout.strip()}",
             )
 
-            status_after_mark = run_cli(database, "feed", "status", feed_id)
+            status_after_mark = run_cli(
+                database,
+                "feed",
+                "status",
+                feed_id,
+                step_name="标记后立即查看状态",
+                steps=steps,
+            )
             require_status(status_after_mark.stdout, unread_count=0, undo_count=2)
-            read_after_mark = run_cli(database, "articles", "--feed", feed_id, "--status", "read")
+            read_after_mark = run_cli(
+                database,
+                "articles",
+                "--feed",
+                feed_id,
+                "--status",
+                "read",
+                step_name="标记后读取已读文章",
+                steps=steps,
+            )
             marked_ids = article_ids(read_after_mark.stdout, titles)
             require(marked_ids == initial_ids, "批量标记前后文章 ID 发生变化")
 
-            undone = run_cli(database, "feed", "undo-read", feed_id)
+            undone = run_cli(
+                database,
+                "feed",
+                "undo-read",
+                feed_id,
+                step_name="撤销批量标记",
+                steps=steps,
+            )
             require(
                 re.search(r"已撤销\s+2\s+篇文章的已读状态", undone.stdout) is not None,
                 f"撤销结果未恢复两篇文章：{undone.stdout.strip()}",
@@ -164,21 +290,55 @@ def run() -> None:
                 f"撤销结果未显示当前未读数量：{undone.stdout.strip()}",
             )
 
-            status_after_undo = run_cli(database, "feed", "status", feed_id)
+            status_after_undo = run_cli(
+                database,
+                "feed",
+                "status",
+                feed_id,
+                step_name="撤销后立即确认状态已恢复",
+                steps=steps,
+            )
             require_status(status_after_undo.stdout, unread_count=2, undo_count=0)
             unread_after_undo = run_cli(
-                database, "articles", "--feed", feed_id, "--status", "unread"
+                database,
+                "articles",
+                "--feed",
+                feed_id,
+                "--status",
+                "unread",
+                step_name="撤销后立即重新读取未读文章",
+                steps=steps,
             )
             restored_ids = article_ids(unread_after_undo.stdout, titles)
             require(restored_ids == initial_ids, "撤销后未恢复原 RSS 文章")
 
-            refetched = run_cli(database, "update", f"{source_base}/feed.xml")
+            refetched = run_cli(
+                database,
+                "update",
+                f"{source_base}/feed.xml",
+                step_name="撤销后再次读取 RSS",
+                steps=steps,
+            )
             require("更新成功：" in refetched.stdout, f"撤销后的 RSS 重抓取失败：{refetched.stdout.strip()}")
             require(request_count == 2, f"RSS 重抓取请求数应为 2，实际为 {request_count}")
-            status_after_refetch = run_cli(database, "feed", "status", feed_id)
+            status_after_refetch = run_cli(
+                database,
+                "feed",
+                "status",
+                feed_id,
+                step_name="再次读取后查看状态",
+                steps=steps,
+            )
             require_status(status_after_refetch.stdout, unread_count=2, undo_count=0)
             unread_after_refetch = run_cli(
-                database, "articles", "--feed", feed_id, "--status", "unread"
+                database,
+                "articles",
+                "--feed",
+                feed_id,
+                "--status",
+                "unread",
+                step_name="再次读取后核对未读文章",
+                steps=steps,
             )
             require(
                 article_ids(unread_after_refetch.stdout, titles) == initial_ids,
@@ -188,7 +348,13 @@ def run() -> None:
             missing_feed = "missing-feed-for-source-undo-smoke"
             for command in ("status", "mark-read", "undo-read"):
                 result = run_cli(
-                    database, "feed", command, missing_feed, expected_returncode=2
+                    database,
+                    "feed",
+                    command,
+                    missing_feed,
+                    expected_returncode=2,
+                    step_name=f"缺失订阅源错误提示：{command}",
+                    steps=steps,
                 )
                 require(
                     "找不到该订阅源" in result.stderr,
@@ -208,18 +374,20 @@ def run() -> None:
                 "result": "passed",
                 "isolated_temporary_database": True,
                 "feed_fixture": "loopback_http_rss",
-                "feed_id": feed_id,
-                "articles": sorted(initial_ids),
                 "batch_mark_read": 2,
                 "undo_restored_unread": 2,
-                "rss_fixture_requests": request_count,
-                "missing_feed_commands_checked": [
-                    "status",
-                    "mark-read",
-                    "undo-read",
-                ],
+                "refetch_requests": request_count,
+                "cli_trace": public_trace(
+                    steps,
+                    database,
+                    Path(directory),
+                    source_base,
+                    feed_id,
+                    initial_ids,
+                ),
             },
             ensure_ascii=False,
+            indent=2,
             sort_keys=True,
         ),
         flush=True,
