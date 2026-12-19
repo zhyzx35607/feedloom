@@ -369,6 +369,45 @@ class Store:
                 item["read_at"] = item.get("read_at") or queued_read_at
                 all_articles.append(item)
             annotated_articles = annotate_duplicate_articles(all_articles)
+            for article in annotated_articles:
+                sources = article.get("duplicate_sources", [])
+                if not isinstance(sources, list):
+                    continue
+                enriched_sources = []
+                for saved_source in sources:
+                    if not isinstance(saved_source, dict):
+                        continue
+                    source = dict(saved_source)
+                    source_id = str(source.get("article_id") or "")
+                    source_article = self._articles.get(source_id, {})
+                    if not isinstance(source_article, dict):
+                        source_article = {}
+                    queue_item = self._reading_queue.get(source_id, {})
+                    queued_source_read_at = (
+                        queue_item.get("read_at", "")
+                        if isinstance(queue_item, dict)
+                        else ""
+                    )
+                    source_feed_id = source.get("feed_id") or source_article.get(
+                        "feed_id", ""
+                    )
+                    source["article_id"] = source_id or str(source_article.get("id", ""))
+                    source["feed_id"] = source_feed_id
+                    source["feed_title"] = (
+                        source.get("feed_title")
+                        or feed_titles.get(source_feed_id, "")
+                        or source_article.get("feed_title", "")
+                    )
+                    source["link"] = source.get("link") or source_article.get("link", "")
+                    source["title"] = source.get("title") or source_article.get("title", "")
+                    source["published"] = source.get("published") or source_article.get(
+                        "published", ""
+                    )
+                    source["read_at"] = (
+                        source_article.get("read_at") or queued_source_read_at
+                    )
+                    enriched_sources.append(source)
+                article["duplicate_sources"] = enriched_sources
             found = []
             for article in annotated_articles:
                 if article.get("duplicate_absorbed"):
@@ -982,68 +1021,22 @@ class Store:
             queue_item = self._reading_queue.get(article_id)
             queued_read_at = queue_item.get("read_at", "") if isinstance(queue_item, dict) else ""
             read_at = article.get("read_at") or queued_read_at or _now()
-            group_ids = {article_id}
-            source_ids = {article_id}
-            while True:
-                previous_state = (len(group_ids), len(source_ids))
-                for candidate in self._articles.values():
-                    candidate_id = candidate.get("id")
-                    candidate_sources = article_sources(candidate)
-                    candidate_source_ids = {
-                        str(source.get("article_id"))
-                        for source in candidate_sources
-                        if source.get("article_id")
-                    }
-                    if candidate_id in source_ids or candidate_source_ids & source_ids:
-                        if candidate_id:
-                            group_ids.add(candidate_id)
-                        source_ids.update(candidate_source_ids)
-                if (len(group_ids), len(source_ids)) == previous_state:
-                    break
-            for group_id in group_ids:
-                if not group_id:
-                    continue
-                group_article = self._articles.get(group_id)
-                if group_article is not None:
-                    group_article["read_at"] = read_at
-                group_queue_item = self._reading_queue.get(group_id)
-                if isinstance(group_queue_item, dict):
-                    group_queue_item["read_at"] = read_at
+            article["read_at"] = read_at
+            if isinstance(queue_item, dict):
+                queue_item["read_at"] = read_at
             self._save()
             return True
 
     def mark_article_unread(self, article_id: str) -> bool:
-        """标记任意文章未读，并同步重复来源及稍后阅读队列中的状态。"""
+        """标记任意文章未读，并同步稍后阅读队列中的状态。"""
         with self._synchronized():
             article = self._articles.get(article_id)
             if article is None:
                 return False
-            group_ids = {article_id}
-            source_ids = {article_id}
-            while True:
-                previous_state = (len(group_ids), len(source_ids))
-                for candidate in self._articles.values():
-                    candidate_id = candidate.get("id")
-                    candidate_source_ids = {
-                        str(source.get("article_id"))
-                        for source in article_sources(candidate)
-                        if source.get("article_id")
-                    }
-                    if candidate_id in source_ids or candidate_source_ids & source_ids:
-                        if candidate_id:
-                            group_ids.add(candidate_id)
-                        source_ids.update(candidate_source_ids)
-                if (len(group_ids), len(source_ids)) == previous_state:
-                    break
-            for group_id in group_ids:
-                if not group_id:
-                    continue
-                group_article = self._articles.get(group_id)
-                if group_article is not None:
-                    group_article["read_at"] = ""
-                group_queue_item = self._reading_queue.get(group_id)
-                if isinstance(group_queue_item, dict):
-                    group_queue_item["read_at"] = ""
+            article["read_at"] = ""
+            queue_item = self._reading_queue.get(article_id)
+            if isinstance(queue_item, dict):
+                queue_item["read_at"] = ""
             self._save()
             return True
 

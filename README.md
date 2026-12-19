@@ -52,6 +52,10 @@ python3 -m feedloom queue list --topic "本周待读"
 
 也可以从「订阅文章」列表打开文章阅读页。阅读页的范围取自打开前文章列表的当前筛选结果，包括订阅源、关键词、日期、阅读状态、已读统计周、标签和收藏筛选；阅读顺序沿用列表的「最新优先」「最早优先」或「标题排序」。点击「标为已读并读下一篇」会将当前文章标为已读，并按该顺序前往范围内下一篇未读文章，跳过已读文章。当前范围内没有下一篇未读文章时，阅读页会提示已读完；使用返回列表操作可回到打开阅读页前的文章列表。
 
+阅读页的重复文章折叠开关只改变卡片呈现，不会删除或归并文章记录。折叠卡片显示匹配到的订阅来源数；展开后可查看各来源的文章标题和原文链接。阅读状态仍按各来源文章分别保存，标记一个来源的文章已读或未读不会改变其他来源副本的状态。
+
+重复文章按原文 URL 匹配，不按标题合并。匹配会忽略明确列出的 `utm_source`、`utm_medium`、`utm_campaign`、`utm_term`、`utm_content`、`utm_id`、`utm_source_platform`、`utm_creative_format`、`utm_marketing_tactic`、`fbclid`、`gclid`、`mc_cid`、`mc_eid`、`ref`、`ref_src` 和 `source` 参数；其他查询参数（包括未列出的 `utm_*` 参数）会参与匹配。因此，即使标题相同，URL 不同的文章也不会折叠为重复项。
+
 调整队列顺序时，位置从 1 开始计数；完成阅读后可标记文章已读，或将其移出队列：
 
 ```sh
@@ -314,6 +318,14 @@ python3 scripts/smoke_saved_reading_list.py
 python3 scripts/smoke_daily_reading_digest.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
+
+要验证阅读页重复文章卡片，可运行：
+
+```sh
+python3 scripts/smoke_duplicate_story_cards.py
+```
+
+该脚本通过本地 RSS 与 Atom 样例和现有订阅入口抓取文章，启动真实 Feedloom 网页应用及隔离的临时数据库，再用 Playwright 操作实际阅读页，检查重复卡片折叠、来源展开、原始链接、同标题不同文章和显示全部条目切换。它不访问公网，也不修改用户数据库；截图、脱敏响应和应用日志保存在脚本打印的 `$TMPDIR` 产物目录中。运行前安装 Playwright Python 包：`python3 -m pip install playwright`，并将 `PLAYWRIGHT_BROWSERS_PATH` 指向环境中已有的 Playwright 浏览器目录，或用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定现有 Chromium 可执行文件。失败时先查看终端中的首个错误，再检查脚本打印的产物目录、截图、脱敏响应和 `web.log`；确认服务已清理后修复原因，并从项目根目录重跑。也可单独运行不需要浏览器的匹配测试：`python3 -m unittest discover -s tests -p 'test_duplicate_articles_smoke.py' -v`。
 
 要独立验证网页 OPML 导入与抓取链路，可运行：
 

@@ -16,6 +16,15 @@ _TRACKING_PARAMETERS = {
     "ref",
     "ref_src",
     "source",
+    "utm_campaign",
+    "utm_content",
+    "utm_creative_format",
+    "utm_id",
+    "utm_marketing_tactic",
+    "utm_medium",
+    "utm_source",
+    "utm_source_platform",
+    "utm_term",
 }
 
 
@@ -47,7 +56,6 @@ def normalize_link(value: object) -> str:
         (key, value)
         for key, value in parse_qsl(parts.query, keep_blank_values=True)
         if key.casefold() not in _TRACKING_PARAMETERS
-        and not key.casefold().startswith("utm_")
     ]
     query.sort()
     return urlunsplit((scheme, host, path, urlencode(query, doseq=True), ""))
@@ -105,7 +113,7 @@ def _source_scope(source: dict) -> str:
 
 
 def find_duplicate_groups(articles: list[dict]) -> list[list[dict]]:
-    """Find connected cross-feed groups by normalized URL or exact title."""
+    """Find connected cross-feed groups by normalized HTTP(S) URL."""
     parents = list(range(len(articles)))
 
     def root(index: int) -> int:
@@ -114,29 +122,28 @@ def find_duplicate_groups(articles: list[dict]) -> list[list[dict]]:
             index = parents[index]
         return index
 
-    for normalize, field in ((normalize_link, "link"), (normalize_title, "title")):
-        matches: dict[str, dict[str, set[int]]] = {}
-        for index, article in enumerate(articles):
-            if article.get("duplicate_absorbed"):
-                continue
-            for source in article_sources(article):
-                key = normalize(source.get(field))
-                if key:
-                    matches.setdefault(key, {}).setdefault(_source_scope(source), set()).add(index)
-        for by_scope in matches.values():
-            # If one subscription has multiple entries with the same title,
-            # there is no reliable way to know which one matches another feed.
-            # Leave that key ungrouped instead of merging every same-feed row.
-            ambiguous = any(len(indices) > 1 for indices in by_scope.values())
-            if len(by_scope) < 2 or ambiguous:
-                continue
-            indices = [next(iter(scope_indices)) for scope_indices in by_scope.values()]
-            first_index = indices[0]
-            for index in indices[1:]:
-                first_root = root(first_index)
-                current_root = root(index)
-                if first_root != current_root:
-                    parents[current_root] = first_root
+    matches: dict[str, dict[str, set[int]]] = {}
+    for index, article in enumerate(articles):
+        if article.get("duplicate_absorbed"):
+            continue
+        for source in article_sources(article):
+            key = normalize_link(source.get("link"))
+            if key:
+                matches.setdefault(key, {}).setdefault(_source_scope(source), set()).add(index)
+    for by_scope in matches.values():
+        # If one subscription has multiple entries with the same URL, there is
+        # no reliable way to know which one matches another feed. Leave it
+        # ungrouped instead of merging every same-feed row.
+        ambiguous = any(len(indices) > 1 for indices in by_scope.values())
+        if len(by_scope) < 2 or ambiguous:
+            continue
+        indices = [next(iter(scope_indices)) for scope_indices in by_scope.values()]
+        first_index = indices[0]
+        for index in indices[1:]:
+            first_root = root(first_index)
+            current_root = root(index)
+            if first_root != current_root:
+                parents[current_root] = first_root
 
     grouped: dict[int, list[dict]] = {}
     for index, article in enumerate(articles):

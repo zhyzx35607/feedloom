@@ -271,7 +271,10 @@ main.mutedArticles-mode{grid-template-columns:minmax(0,1fr)}
 </main>
 <script>
 const feedsNode=document.querySelector('#feeds'), articlesNode=document.querySelector('#articles'), searchNode=document.querySelector('#search'), noticeNode=document.querySelector('#notice'), queueArticlesNode=document.querySelector('#queueArticles');
+let showAllDuplicateArticles=false;
 const articleFavoriteFilter=document.createElement('select');articleFavoriteFilter.id='articleFavoriteFilter';articleFavoriteFilter.setAttribute('aria-label','按收藏状态筛选文章');articleFavoriteFilter.add(new Option('全部文章',''));articleFavoriteFilter.add(new Option('仅收藏','favorite=1'));document.querySelector('#articleView > .tools').insertBefore(articleFavoriteFilter,document.querySelector('#clearBtn'));
+const duplicateDisplayToggle=document.createElement('button');duplicateDisplayToggle.type='button';duplicateDisplayToggle.className='secondary';duplicateDisplayToggle.textContent='显示全部文章';duplicateDisplayToggle.setAttribute('aria-pressed','false');duplicateDisplayToggle.setAttribute('aria-label','切换重复文章显示方式');document.querySelector('#articleView > .tools').insertBefore(duplicateDisplayToggle,document.querySelector('#clearBtn'));
+duplicateDisplayToggle.addEventListener('click',()=>{showAllDuplicateArticles=!showAllDuplicateArticles;duplicateDisplayToggle.textContent=showAllDuplicateArticles?'折叠重复文章':'显示全部文章';duplicateDisplayToggle.setAttribute('aria-pressed',String(showAllDuplicateArticles));loadArticles()});
 const queueReaderNode=document.querySelector('#queueReader'),queueReaderTitle=document.querySelector('#queueReaderTitle'),queueReaderStatus=document.querySelector('#queueReaderStatus'),queueReaderContent=document.querySelector('#queueReaderContent');
 const healthFeedsNode=document.querySelector('#healthFeeds'),healthResultNode=document.querySelector('#healthResult');
 const keyboardHelpButton=document.querySelector('#keyboardHelpBtn'),keyboardHelpDialog=document.querySelector('#keyboardHelpDialog'),keyboardHelpClose=document.querySelector('#keyboardHelpClose');
@@ -836,6 +839,47 @@ function makeDuplicateDetails(article){
  }
  return section;
 }
+function articlesForDisplay(articles,showAll){
+ if(showAll)return articles.map(article=>({article,members:[article]}));
+ const groups=new Map();
+ for(const article of articles){
+  const groupId=String(article.duplicate_group_id||'').trim();
+  const key=groupId?'duplicate:'+groupId:'article:'+String(article.id||'');
+  if(!groups.has(key))groups.set(key,{article,members:[]});
+  groups.get(key).members.push(article);
+ }
+ return [...groups.values()];
+}
+function makeArticleDuplicateDetails(article,fallbackArticles=[]){
+ const savedSources=Array.isArray(article.duplicate_sources)?article.duplicate_sources.filter(source=>source&&typeof source==='object'):[];
+ const sources=savedSources.length?savedSources:fallbackArticles.map(item=>({article_id:item.id,feed_id:item.feed_id,feed_title:item.feed_title,link:item.link,title:item.title,published:item.published||item.fetched_at,read_at:item.read_at}));
+ const count=Math.max(Number(article.duplicate_count)||0,sources.length,fallbackArticles.length);
+ if(count<2)return null;
+ const section=document.createElement('details');section.className='article-detail';
+ const summary=document.createElement('summary');summary.textContent=`重复文章 · ${count} 个订阅来源`;
+ const list=document.createElement('div');list.className='duplicate-sources';
+ for(const savedSource of sources){
+  const sourceId=String(savedSource.article_id||'');
+  const fallback=fallbackArticles.find(item=>sourceId&&String(item.id)===sourceId)||fallbackArticles.find(item=>(savedSource.feed_id&&item.feed_id===savedSource.feed_id&&savedSource.link&&item.link===savedSource.link));
+  const source={...savedSource};
+  const feedTitle=source.feed_title||fallback?.feed_title||source.feed_id||'未知来源';
+  const title=source.title||fallback?.title||article.title||'（无标题）';
+  const published=source.published||fallback?.published||fallback?.fetched_at||'';
+  const linkUrl=source.link||fallback?.link||'';
+  const articleId=sourceId||String(fallback?.id||'');
+  const readAt=Object.prototype.hasOwnProperty.call(source,'read_at')?source.read_at:fallback?.read_at;
+  const row=document.createElement('div');row.className='duplicate-source';
+  const heading=document.createElement('div');heading.textContent=`${feedTitle}：${title}`;
+  const meta=document.createElement('div');meta.className='meta';meta.textContent=[published?`发布：${displayTime(published,'未知发布时间')}`:'未知发布时间',readAt?'已读':'未读'].join(' · ');
+  const actions=document.createElement('div');actions.className='duplicate-source-actions';
+  const href=safeOriginalUrl(linkUrl);
+  if(href){const link=document.createElement('a');link.href=href;link.target='_blank';link.rel='noopener noreferrer';link.textContent='打开原文';actions.append(link)}
+  if(articleId){const readButton=document.createElement('button');readButton.type='button';readButton.className='secondary read-status-toggle';readButton.dataset.action='read-status';readButton.dataset.articleId=articleId;readButton.dataset.readAction=readAt?'unread':'read';readButton.textContent=readAt?'标记未读':'标记已读';actions.append(readButton)}
+  row.append(heading,meta,actions);list.append(row);
+ }
+ section.append(summary,list);
+ return section;
+}
 async function mergeDuplicateArticle(button){
  button.disabled=true;
  try{
@@ -898,12 +942,12 @@ async function loadArticles(){
   const params=new URLSearchParams();if(selectedFeed)params.set('feed',selectedFeed);if(searchNode.value.trim())params.set('q',searchNode.value.trim());if(articleFavoriteFilter.value)params.set('favorite','1');const readFilter=document.querySelector('#articleReadFilter').value,readWeek=document.querySelector('#articleReadWeek').value;if(readFilter)params.set('read',readFilter);if(readFilter==='read'&&readWeek)params.set('week_start',readWeek);const selectedTag=document.querySelector('#tagFilter').value;if(selectedTag)params.set('tag',selectedTag);const dateFilter=document.querySelector('#articleDateFilter'),selectedDate=dateFilter.value;if(selectedDate)params.set('date',selectedDate);params.set('sort',document.querySelector('#articleSort').value);for(const id of selectedArticleIds)params.append('id',id);
   const [data,queueData]=await Promise.all([api('/api/articles?'+params),api('/api/queue')]);queueOrder=queueData.articles||[];window.currentArticles=data.articles||[];dateFilter.replaceChildren(new Option('全部日期',''));for(const day of data.available_dates||[])dateFilter.add(new Option(day,day));dateFilter.value=[...dateFilter.options].some(option=>option.value===selectedDate)?selectedDate:'';articlesNode.replaceChildren();
   if(!data.articles.length){selectedArticleIds=[];const empty=document.createElement('div');empty.className='panel empty';empty.textContent=readFilter==='unread'?'当前筛选结果中没有未读文章。可以调整日期、订阅源或搜索条件。':'没有找到文章。可以更新订阅源，或调整搜索词。';articlesNode.append(empty);updateTopicSelection();renderEpubSelection();updateNewsletterSelection();return}
-  for(const article of data.articles){
+  for(const {article,members} of articlesForDisplay(data.articles,showAllDuplicateArticles)){
    const card=document.createElement('article');card.className='panel article';card.dataset.articleId=article.id;const title=document.createElement('h2');const href=safeOriginalUrl(article.link);
    if(href){const link=document.createElement('a');link.href=href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=article.title||'（无标题）';title.append(link)}else title.textContent=article.title||'（无标题）';
    const meta=document.createElement('div');meta.className='meta';meta.textContent=[article.feed_title,article.published||article.fetched_at].filter(Boolean).join(' · ');
    const tags=document.createElement('div');for(const tag of Array.isArray(article.tags)?article.tags:[]){const label=document.createElement('span');label.className='topic-label';label.textContent=tag;tags.append(label)}
-   if(selectedEpubArticles.has(article.id))selectedEpubArticles.set(article.id,article);const duplicate=makeDuplicateDetails(article);const body=document.createElement('p');body.className='summary';body.textContent=article.summary||article.content||'';
+   if(selectedEpubArticles.has(article.id))selectedEpubArticles.set(article.id,article);const duplicate=makeArticleDuplicateDetails(article,members);const body=document.createElement('p');body.className='summary';body.textContent=article.summary||article.content||'';
    const detail=document.createElement('details');detail.className='article-detail';const detailSummary=document.createElement('summary');detailSummary.textContent='文章详情';detail.append(detailSummary);if(duplicate)detail.append(duplicate);const navigateArticle=async(id)=>{const target=[...articlesNode.querySelectorAll('.article')].find(item=>item.dataset.articleId===String(id));if(!target)return;for(const openDetail of articlesNode.querySelectorAll('.article > details.article-detail[open]'))openDetail.open=false;const targetDetail=target.querySelector(':scope > details.article-detail');if(!targetDetail)return;targetDetail.open=true;targetDetail.scrollIntoView({behavior:'smooth',block:'start'})};const navigateQueue=async(id,finished=false)=>{activeQueueArticleId=id;queueFinished=finished;showView('queue',false);await loadQueue();queueReaderNode.scrollIntoView({behavior:'smooth',block:'start'})};detail.append(makeFulltextReader(article,{articles:window.currentArticles,onNavigate:navigateArticle,queueItems:article.in_queue?queueOrder:[],onQueueNavigate:navigateQueue}),makeQueueForm(article));addOriginalLink(detail,article);
    const readStatus=document.createElement('span');readStatus.className='article-read-status';readStatus.textContent=article.read_at?'已读':'未读';
    const readStatusButton=document.createElement('button');readStatusButton.type='button';readStatusButton.className='secondary read-status-toggle';readStatusButton.dataset.action='read-status';readStatusButton.dataset.articleId=article.id;readStatusButton.dataset.readAction=article.read_at?'unread':'read';readStatusButton.textContent=article.read_at?'标记未读':'标记已读';

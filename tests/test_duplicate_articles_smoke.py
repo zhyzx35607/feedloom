@@ -11,7 +11,8 @@ from urllib.parse import quote
 import unittest
 
 from feedloom.smoke import _free_port, _request, _start_web, _stop_web, _wait_for_web
-from feedloom.duplicate_articles import find_duplicate_groups
+from feedloom.duplicate_articles import find_duplicate_groups, normalize_link
+from feedloom.store import Store
 
 
 class DuplicateArticlesSmokeTest(unittest.TestCase):
@@ -33,24 +34,87 @@ class DuplicateArticlesSmokeTest(unittest.TestCase):
 
         self.assertEqual(len(find_duplicate_groups(articles)), 1)
 
-    def test_title_matching_keeps_semantic_punctuation(self) -> None:
+    def test_same_title_with_different_urls_does_not_match(self) -> None:
         articles = [
-            {"id": "first", "feed_id": "feed-a", "title": "C# 入门"},
-            {"id": "second", "feed_id": "feed-b", "title": "C 入门"},
+            {
+                "id": "first",
+                "feed_id": "feed-a",
+                "title": "Same title",
+                "link": "https://example.com/story/one",
+            },
+            {
+                "id": "second",
+                "feed_id": "feed-b",
+                "title": "Same title",
+                "link": "https://example.com/story/two",
+            },
         ]
 
         self.assertEqual(find_duplicate_groups(articles), [])
 
-    def test_placeholder_and_ambiguous_titles_do_not_merge(self) -> None:
+    def test_non_tracking_query_parameters_distinguish_urls(self) -> None:
         articles = [
-            {"id": "untitled-a", "feed_id": "feed-a", "title": "（无标题）"},
-            {"id": "untitled-b", "feed_id": "feed-b", "title": "（无标题）"},
-            {"id": "notes-a1", "feed_id": "feed-a", "title": "版本说明"},
-            {"id": "notes-a2", "feed_id": "feed-a", "title": "版本说明"},
-            {"id": "notes-b", "feed_id": "feed-b", "title": "版本说明"},
+            {
+                "id": "first",
+                "feed_id": "feed-a",
+                "title": "Same title",
+                "link": "https://example.com/story?edition=morning",
+            },
+            {
+                "id": "second",
+                "feed_id": "feed-b",
+                "title": "Same title",
+                "link": "https://example.com/story?edition=evening",
+            },
         ]
 
         self.assertEqual(find_duplicate_groups(articles), [])
+
+    def test_unknown_utm_query_parameter_is_preserved(self) -> None:
+        self.assertEqual(
+            normalize_link("https://example.com/story?utm_custom=value"),
+            "https://example.com/story?utm_custom=value",
+        )
+
+    def test_read_status_changes_keep_duplicate_sources_independent(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="feedloom-duplicate-status-") as directory:
+            store = Store(Path(directory) / "feedloom.json")
+            first_feed = store.add_feed("https://example.com/first.xml", "甲来源")
+            second_feed = store.add_feed("https://example.com/second.xml", "乙来源")
+            store.save_feed(
+                first_feed["id"],
+                "甲来源",
+                "https://example.com/",
+                [{"title": "同一文章", "link": "https://example.com/story?utm_source=a"}],
+            )
+            store.save_feed(
+                second_feed["id"],
+                "乙来源",
+                "https://example.com/",
+                [{"title": "同一文章", "link": "https://example.com/story?utm_source=b"}],
+            )
+            article_ids = {
+                article["feed_id"]: article["id"] for article in store.articles(limit=None)
+            }
+            first_id = article_ids[first_feed["id"]]
+            second_id = article_ids[second_feed["id"]]
+
+            self.assertTrue(store.mark_article_read(first_id))
+            articles = {article["id"]: article for article in store.articles(limit=None)}
+            self.assertTrue(articles[first_id]["read_at"])
+            self.assertFalse(articles[second_id]["read_at"])
+            source_statuses = {
+                source["article_id"]: source["read_at"]
+                for source in articles[first_id]["duplicate_sources"]
+            }
+            self.assertTrue(source_statuses[first_id])
+            self.assertFalse(source_statuses[second_id])
+
+            self.assertTrue(store.mark_article_read(second_id))
+            self.assertTrue(store.mark_article_unread(first_id))
+            articles = {article["id"]: article for article in store.articles(limit=None)}
+            self.assertFalse(articles[first_id]["read_at"])
+            self.assertTrue(articles[second_id]["read_at"])
 
     def test_import_refresh_list_merge_and_reopen_sources(self) -> None:
         class SourceHandler(BaseHTTPRequestHandler):
