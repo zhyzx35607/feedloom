@@ -13,9 +13,6 @@ _TRACKING_PARAMETERS = {
     "gclid",
     "mc_cid",
     "mc_eid",
-    "ref",
-    "ref_src",
-    "source",
     "utm_campaign",
     "utm_content",
     "utm_creative_format",
@@ -87,6 +84,7 @@ def article_sources(article: dict) -> list[dict]:
             "feed_id": article.get("feed_id", ""),
             "feed_title": article.get("feed_title", ""),
             "link": article.get("link", ""),
+            "read_at": article.get("read_at", ""),
             "title": article.get("title", ""),
         }
     ]

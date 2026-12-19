@@ -11,7 +11,11 @@ from urllib.parse import quote
 import unittest
 
 from feedloom.smoke import _free_port, _request, _start_web, _stop_web, _wait_for_web
-from feedloom.duplicate_articles import find_duplicate_groups, normalize_link
+from feedloom.duplicate_articles import (
+    annotate_duplicate_articles,
+    find_duplicate_groups,
+    normalize_link,
+)
 from feedloom.store import Store
 
 
@@ -22,13 +26,13 @@ class DuplicateArticlesSmokeTest(unittest.TestCase):
                 "id": "first",
                 "feed_id": "feed-a",
                 "title": "一篇文章（甲方标题）",
-                "link": "https://example.com/story?utm_source=feed-a",
+                "link": "https://example.com/story?utm_source=feed-a&gclid=click-a",
             },
             {
                 "id": "second",
                 "feed_id": "feed-b",
                 "title": "转载文章（乙方标题）",
-                "link": "https://example.com/story?ref=feed-b",
+                "link": "https://example.com/story?utm_source=feed-b&gclid=click-b",
             },
         ]
 
@@ -75,6 +79,59 @@ class DuplicateArticlesSmokeTest(unittest.TestCase):
             normalize_link("https://example.com/story?utm_custom=value"),
             "https://example.com/story?utm_custom=value",
         )
+
+    def test_generic_query_parameters_are_preserved(self) -> None:
+        self.assertEqual(
+            normalize_link("https://example.com/story?ref=chapter&source=local"),
+            "https://example.com/story?ref=chapter&source=local",
+        )
+        articles = [
+            {
+                "id": "first",
+                "feed_id": "feed-a",
+                "title": "Same title",
+                "link": "https://example.com/story?ref=chapter",
+            },
+            {
+                "id": "second",
+                "feed_id": "feed-b",
+                "title": "Same title",
+                "link": "https://example.com/story?ref=homepage",
+            },
+        ]
+
+        self.assertEqual(find_duplicate_groups(articles), [])
+
+    def test_annotation_preserves_source_links_and_read_status(self) -> None:
+        articles = [
+            {
+                "id": "first",
+                "feed_id": "feed-a",
+                "title": "Original title",
+                "link": "https://example.com/story?utm_source=feed-a",
+                "read_at": "2026-12-18T09:00:00Z",
+            },
+            {
+                "id": "second",
+                "feed_id": "feed-b",
+                "title": "Alternate title",
+                "link": "https://example.com/story?utm_source=feed-b",
+                "read_at": "",
+            },
+        ]
+
+        annotated = annotate_duplicate_articles(articles)
+        sources = annotated[0]["duplicate_sources"]
+
+        self.assertEqual(
+            {source["link"] for source in sources},
+            {article["link"] for article in articles},
+        )
+        self.assertEqual(
+            {source["article_id"]: source["read_at"] for source in sources},
+            {article["id"]: article["read_at"] for article in articles},
+        )
+        self.assertNotIn("duplicate_sources", articles[0])
 
     def test_read_status_changes_keep_duplicate_sources_independent(self) -> None:
         with tempfile.TemporaryDirectory(prefix="feedloom-duplicate-status-") as directory:
