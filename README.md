@@ -108,6 +108,18 @@ python3 -m feedloom articles --favorite --status unread --search "本地软件"
 
 清理不会移除文章的收藏状态或稍后阅读队列条目；若文章已在队列中，其阅读状态会随文章更新。
 
+## 批量标记订阅源已读并撤销
+
+CLI 可按订阅源查看未读和可撤销数量、批量标记未读文章，并撤销最近一次批量操作。使用与网页相同的数据库（`FEEDLOOM_DB` 或 `--db`），将占位符替换为订阅源 ID 或网址：
+
+```sh
+python3 -m feedloom feed status <订阅源ID或网址>
+python3 -m feedloom feed mark-read <订阅源ID或网址>
+python3 -m feedloom feed undo-read <订阅源ID或网址>
+```
+
+`mark-read` 会保存该订阅源最近一批变更的撤销凭据；`undo-read` 仅恢复仍符合该批次条件的文章，不覆盖之后独立发生的阅读状态变化。命令会显示变更数量和剩余未读数；订阅源不存在时会向标准错误输出「找不到该订阅源」并以状态码 `2` 退出。
+
 ## 生成每日阅读简报
 
 使用 `digest --all` 将指定日期的本地文章整理为「每日阅读简报」，包含已读和未读文章。通过 `--group-by source` 按订阅来源分组；也可选择 `topic`（默认，按主题分组）或 `tag`（按标签分组）：
@@ -315,6 +327,12 @@ python3 scripts/smoke_daily_reading_digest.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
 
+订阅源批量已读及撤销的真实 CLI 回放使用临时数据库和本地 RSS 服务，依次验证读取订阅、未读状态、批量标记、撤销恢复、再次抓取后状态保持，以及缺失订阅源的错误提示；不会访问公网订阅源或修改用户数据库：
+
+```sh
+python3 scripts/smoke_feedloom_source_undo_recovery.py
+```
+
 要独立验证网页 OPML 导入与抓取链路，可运行：
 
 ```sh
@@ -334,6 +352,14 @@ python3 scripts/smoke_ci_recovery.py
 ### CI 恢复记录
 
 提交 `6142388` 的公开 CI 运行在“运行功能测试”步骤失败；在该提交上重放 `python3 -m unittest discover -s tests -p 'test_old_unread_web.py' -v`，网页旧未读预览和确认请求返回 HTTP 404。原因是网页已调用 `POST /api/old-unread/preview` 与 `POST /api/old-unread/confirm`，但服务端尚未注册对应路由。主线提交 `0278def` 补齐处理器后，同一组 3 项测试通过；当前 `scripts/smoke_ci_recovery.py` 还会通过真实 CLI、RSS 和网页回放订阅、旧未读处理与下一篇未读阅读流程。
+
+### 订阅源批量已读撤销 CI 记录
+
+官方 CI 首次失败为 [运行 #168](https://github.com/zhyzx35607/feedloom/actions/runs/50399913629)，故障提交 `64b64c14607c48055ba6b3b210e0120d64bcae30`（分支 `ai/auto-20261219-feedloom-source-read-undo`）的 job `155499400646` 在“运行功能测试”步骤失败。原始日志 `/data/factory-tmp/auto-20280211-feedloom-source-undo-recovery/failed-sha-unittest.log` 显示 `python3 -m unittest discover -s tests -v` 共运行 138 项、2 项报错：`test_undo_feed_mark_read_only_reverts_unchanged_batch_members` 和 `test_undo_feed_mark_read_skips_articles_that_became_shared` 均因 `Store.undo_feed_mark_read()` 只接受 `self, feed_id`，而测试按批次契约额外传入 `read_at` 与文章 ID 列表，触发 `TypeError: ... takes 2 positional arguments but 4 were given`。这属于撤销 API 与批次数据契约不一致，不是应跳过这些功能测试。
+
+修复将批次撤销凭据持久化在订阅源状态中，并在撤销时仅恢复未被后续操作改变的文章；原有功能测试保留。此轮实际涉及 `feedloom/store.py`、`tests/test_article_read_status_store.py`、`feedloom/cli.py`、`scripts/smoke_feedloom_source_undo_recovery.py`、`.github/workflows/ci.yml` 和本 README。新增的 CLI 入口及 CI 冒烟脚本使用临时真实 RSS 数据验证读取、状态变化、撤销恢复、再次读取与错误提示；功能测试、语法检查和 JavaScript 测试均仍列在原工作流中。
+
+最终功能代码 `head_sha` 与该 SHA 的官方 CI 结果将在推送后据实补录；本地验证会逐条执行 `.github/workflows/ci.yml` 的全部 `run` 命令，不以本地通过替代官方 CI 状态。
 
 ### 订阅导入 CI 复核记录
 

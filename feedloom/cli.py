@@ -62,6 +62,19 @@ def _parser() -> argparse.ArgumentParser:
 
     commands.add_parser("list", help="列出订阅源")
 
+    feed = commands.add_parser("feed", help="查看和管理订阅源阅读状态")
+    feed_commands = feed.add_subparsers(dest="feed_command", required=True)
+    feed_status = feed_commands.add_parser("status", help="查看订阅源未读及可撤销数量")
+    feed_status.add_argument("identifier", help="订阅源 ID 或网址")
+    feed_mark_read = feed_commands.add_parser(
+        "mark-read", help="将订阅源的未读文章批量标记为已读"
+    )
+    feed_mark_read.add_argument("identifier", help="订阅源 ID 或网址")
+    feed_undo_read = feed_commands.add_parser(
+        "undo-read", help="撤销订阅源最近一次批量标记已读"
+    )
+    feed_undo_read.add_argument("identifier", help="订阅源 ID 或网址")
+
     health = commands.add_parser(
         "source-health", aliases=["health"], help="查看订阅源状态并重试抓取"
     )
@@ -508,6 +521,36 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     store = Store(args.db)
+    if args.command == "feed":
+        try:
+            if args.feed_command == "status":
+                status = store.feed_read_status(args.identifier)
+                print(
+                    f"未读：{status['unread_count']} 篇；"
+                    f"可撤销：{status['undo_count']} 篇"
+                )
+                return 0
+
+            if args.feed_command == "mark-read":
+                result = store.mark_feed_unread_read(args.identifier)
+                status = store.feed_read_status(args.identifier)
+                print(
+                    f"已将 {result['updated_count']} 篇文章标记为已读；"
+                    f"可撤销 {status['undo_count']} 篇。"
+                )
+                return 0
+
+            result = store.undo_feed_mark_read(args.identifier)
+            status = store.feed_read_status(args.identifier)
+            print(
+                f"已撤销 {result['updated_count']} 篇文章的已读状态；"
+                f"当前未读 {status['unread_count']} 篇。"
+            )
+            return 0
+        except ValueError as error:
+            print(str(error), file=sys.stderr)
+            return 2
+
     if args.command == "mute":
         if args.mute_command == "list":
             rules = store.mute_rules()
