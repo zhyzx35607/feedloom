@@ -184,7 +184,7 @@ class ReadingCalendarTest(unittest.TestCase):
                 second_feed["id"],
                 "来源乙",
                 "https://example.net/",
-                [{"title": "相同标题", "link": "https://example.net/second", "summary": "乙"}],
+                [{"title": "相同标题", "link": "https://example.com/first", "summary": "乙"}],
             )
             articles = {item["feed_id"]: item for item in store.articles()}
             canonical = articles[first_feed["id"]]

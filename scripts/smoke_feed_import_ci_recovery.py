@@ -21,6 +21,7 @@ from feedloom.smoke import _free_port, _request, _start_web, _stop_web, _wait_fo
 FEED_TITLE = "CI 恢复本地订阅"
 ARTICLE_TITLE = "CI 恢复本地验证文章"
 ARTICLE_LINK = "https://example.test/articles/ci-recovery"
+ARTICLE_BODY = "CI 恢复烟测专用正文：订阅文章可从详情阅读入口打开。"
 
 
 def require(condition: bool, message: str) -> None:
@@ -33,11 +34,12 @@ def main() -> int:
     request_lock = threading.Lock()
     feed_xml = (
         '<?xml version="1.0" encoding="utf-8"?>'
-        '<rss version="2.0"><channel>'
+        '<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>'
         f"<title>{FEED_TITLE}</title>"
         "<link>https://example.test/</link>"
         f"<item><title>{ARTICLE_TITLE}</title><link>{ARTICLE_LINK}</link>"
-        f"<guid>{ARTICLE_LINK}</guid><description>{ARTICLE_TITLE} 摘要</description></item>"
+        f"<guid>{ARTICLE_LINK}</guid><description>{ARTICLE_TITLE} 摘要</description>"
+        f"<content:encoded>{ARTICLE_BODY}</content:encoded></item>"
         "</channel></rss>"
     ).encode("utf-8")
 
@@ -78,6 +80,13 @@ def main() -> int:
             page = _request(base_url).decode("utf-8")
             for marker in ('id="opmlImportBtn"', 'id="opmlFile"', 'id="opmlPanel"'):
                 require(marker in page, f"网页未提供 OPML 导入控件：{marker}")
+            for marker in (
+                'id="articles"',
+                "textContent='文章详情'",
+                "makeFulltextReader(article",
+                "article.summary||article.content||''",
+            ):
+                require(marker in page, f"订阅文章真实阅读入口缺少渲染标记：{marker}")
 
             feed_url = f"http://127.0.0.1:{feed_server.server_port}/feed.xml"
             opml = (
@@ -114,6 +123,8 @@ def main() -> int:
             require(len(articles) == 1, f"文章总数应为 1，实际为 {len(articles)}")
             require(articles[0].get("title") == ARTICLE_TITLE, "导入文章标题与预期不符")
             require(articles[0].get("link") == ARTICLE_LINK, "导入文章链接与预期不符")
+            require(articles[0].get("feed_title") == FEED_TITLE, "导入文章来源与预期不符")
+            require(articles[0].get("content") == ARTICLE_BODY, "导入文章正文与预期不符")
             with request_lock:
                 request_count = fixture_requests
             require(request_count > 0, "本地 RSS 测试源未收到刷新请求")
@@ -130,6 +141,7 @@ def main() -> int:
                 "isolated_temporary_database": True,
                 "feed_fixture": "loopback_http_rss",
                 "web_import_controls": "present",
+                "web_article_reading_entry": "present",
                 "formal_import_endpoint": "/api/opml/import",
                 "imported_subscriptions": imported["added"],
                 "refresh": {
@@ -141,7 +153,9 @@ def main() -> int:
                     "endpoint": "/api/articles",
                     "count": len(articles),
                     "titles": [article["title"] for article in articles],
+                    "sources": [article["feed_title"] for article in articles],
                     "links": [article["link"] for article in articles],
+                    "body_entries": [article["content"] for article in articles],
                 },
             },
             ensure_ascii=False,
