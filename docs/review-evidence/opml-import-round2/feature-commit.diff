@@ -1,0 +1,880 @@
+diff --git a/README.md b/README.md
+index 6a72725..2be08bc 100644
+--- a/README.md
++++ b/README.md
+@@ -221 +221 @@ python3 -m feedloom opml export --title "新闻订阅备份" --output news-subsc
+-网页导入使用首页顶部的「导入 OPML」按钮：选择 `.opml` 或 `.xml` 文件，核对预览中的有效订阅并勾选，再点击「确认导入所选订阅」。有新增订阅时，网页会自动尝试刷新并抓取文章；没有新增订阅时不会自动刷新，可点击「更新订阅源」。
++网页导入使用首页顶部的「导入 OPML」按钮：选择 `.opml` 或 `.xml` 文件，核对新增、已存在、重复及无效条目，再点击「确认导入所选订阅」。取消预览不会写入；确认后页面会显示实际新增与跳过数量，并打开现有「订阅文章」列表。导入本身不联网，也不会改动已有订阅或文章阅读状态；点击「更新订阅源」后才会抓取文章。
+@@ -240,0 +241,23 @@ OPML 保留订阅标题、RSS/Atom 订阅地址、站点链接、订阅类型和
++### 使用示例 OPML 导入
++
++仓库中的 `examples/opml-subscription-import-example.opml` 是带有中文标题和嵌套分组的导入示例。文件中的 `example.com` 和 `example.org` 地址是保留的占位域名，只用于演示 OPML 解析、预览和分组导入，不是可抓取的真实 RSS/Atom 源；实际订阅前请替换为有效地址。
++
++在仓库根目录中，可先用独立数据库预览并导入示例。CLI 会再次显示预览，并在 `[y/N]` 提示时等待确认；也可以用 `--confirm` 跳过交互确认。导入后用 `list` 核对订阅标题和分组：
++
++```sh
++demo_dir=$(mktemp -d)
++export FEEDLOOM_DB="$demo_dir/feedloom.json"
++python3 -m feedloom opml preview examples/opml-subscription-import-example.opml
++python3 -m feedloom opml import examples/opml-subscription-import-example.opml
++python3 -m feedloom list
++```
++
++若要从网页完成同一流程，可在另一个终端为网页应用指定一个新的临时数据库并启动应用：
++
++```sh
++web_demo_dir=$(mktemp -d)
++FEEDLOOM_DB="$web_demo_dir/feedloom.json" python3 -m feedloom web
++```
++
++打开 <http://127.0.0.1:8000>，点击首页的「导入 OPML」，选择 `examples/opml-subscription-import-example.opml`，检查预览中的标题、分组和勾选项，再点击「确认导入所选订阅」。确认后会打开现有文章列表；由于示例地址是占位域名，刷新时无法获取文章是预期结果，不代表 OPML 导入失败。换成真实订阅地址后，点击「更新订阅源」抓取，并可在「订阅源状态」查看结果或重试。
++
+@@ -246 +269 @@ OPML 保留订阅标题、RSS/Atom 订阅地址、站点链接、订阅类型和
+-2. 导入成功仅表示订阅已保存。CLI 导入后执行 `python3 -m feedloom update`；网页自动刷新失败时，可在「订阅源状态」查看错误并单独重试。
++2. 导入成功仅表示订阅已保存。CLI 导入后执行 `python3 -m feedloom update`；网页导入后点击「更新订阅源」，若抓取失败可在「订阅源状态」查看错误并单独重试。
+@@ -327,0 +351,15 @@ python3 scripts/smoke_feed_import_ci_recovery.py
++要单独回放 OPML 订阅导入并查看截图和结果文件，可运行：
++
++```sh
++python3 -m pip install playwright
++PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chromium python3 scripts/smoke_opml_subscription_import.py
++```
++
++将 `/path/to/chromium` 替换为本机已安装的 Chromium 可执行文件；若 Playwright 自带浏览器版本与环境一致，也可直接运行：
++
++```sh
++python3 scripts/smoke_opml_subscription_import.py
++```
++
++脚本会在终端打印本次运行的产物目录；截图和结果文件保存在该目录。默认目录位于系统临时目录下，可通过 `TMPDIR` 指定临时目录。
++
+diff --git a/examples/opml-subscription-import-example.opml b/examples/opml-subscription-import-example.opml
+new file mode 100644
+index 0000000..cc56826
+--- /dev/null
++++ b/examples/opml-subscription-import-example.opml
+@@ -0,0 +1,25 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<opml version="2.0">
++  <head>
++    <title>订阅导入示例</title>
++  </head>
++  <body>
++    <outline text="阅读" title="阅读">
++      <outline text="科技与科学" title="科技与科学">
++        <outline type="rss" text="技术观察" title="技术观察"
++          xmlUrl="https://example.com/technology.xml"
++          htmlUrl="https://example.com/technology" />
++        <outline text="科学动态" title="科学动态">
++          <outline type="rss" text="研究简讯" title="研究简讯"
++            xmlUrl="https://example.org/research.xml"
++            htmlUrl="https://example.org/research" />
++        </outline>
++      </outline>
++      <outline text="生活与文化" title="生活与文化">
++        <outline type="rss" text="城市笔记" title="城市笔记"
++          xmlUrl="https://example.com/city-notes.xml"
++          htmlUrl="https://example.com/city-notes" />
++      </outline>
++    </outline>
++  </body>
++</opml>
+diff --git a/feedloom/opml_portability/__init__.py b/feedloom/opml_portability/__init__.py
+index 9009fe4..6580760 100644
+--- a/feedloom/opml_portability/__init__.py
++++ b/feedloom/opml_portability/__init__.py
+@@ -55,2 +55 @@ def url_identity(url: str) -> str:
+-def inspect_opml(source: str | bytes) -> dict[str, object]:
+-    """Parse OPML and report unique feeds, repeated addresses, and invalid entries."""
++def _inspect_opml(source: str | bytes) -> dict[str, object]:
+@@ -68,0 +68 @@ def inspect_opml(source: str | bytes) -> dict[str, object]:
++    entries: list[dict[str, object]] = []
+@@ -92,0 +93,12 @@ def inspect_opml(source: str | bytes) -> dict[str, object]:
++                    entries.append(
++                        {
++                            "url": url,
++                            "title": title or url,
++                            "category": " / ".join(categories),
++                            "site_url": _attribute(node, "htmlUrl"),
++                            "type": feed_type,
++                            "valid": False,
++                            "duplicate": False,
++                            "error": "订阅地址无效，仅支持 HTTP 或 HTTPS 地址",
++                        }
++                    )
+@@ -95 +107,14 @@ def inspect_opml(source: str | bytes) -> dict[str, object]:
+-                    if identity in seen:
++                    duplicate = identity in seen
++                    entries.append(
++                        {
++                            "url": url,
++                            "title": title or url,
++                            "category": " / ".join(categories),
++                            "site_url": _attribute(node, "htmlUrl"),
++                            "type": feed_type,
++                            "valid": True,
++                            "duplicate": duplicate,
++                            "error": "",
++                        }
++                    )
++                    if duplicate:
+@@ -111,0 +137,12 @@ def inspect_opml(source: str | bytes) -> dict[str, object]:
++                entries.append(
++                    {
++                        "url": "",
++                        "title": title or "（无标题）",
++                        "category": " / ".join(categories),
++                        "site_url": _attribute(node, "htmlUrl"),
++                        "type": feed_type,
++                        "valid": False,
++                        "duplicate": False,
++                        "error": "缺少订阅地址",
++                    }
++                )
+@@ -115 +152,7 @@ def inspect_opml(source: str | bytes) -> dict[str, object]:
+-    return {"feeds": feeds, "duplicates": duplicates, "invalid": invalid}
++    return {"feeds": feeds, "entries": entries, "duplicates": duplicates, "invalid": invalid}
++
++
++def inspect_opml(source: str | bytes) -> dict[str, object]:
++    """Parse OPML and report unique feeds, repeated addresses, and invalid entries."""
++    result = _inspect_opml(source)
++    return {key: result[key] for key in ("feeds", "duplicates", "invalid")}
+@@ -192,2 +235,2 @@ def preview_opml_report(
+-    """Return an import preview with aggregate duplicate and invalid counts."""
+-    result = inspect_opml(source)
++    """Return an import preview with feed entries and aggregate counts."""
++    result = _inspect_opml(source)
+@@ -202,0 +246,7 @@ def preview_opml_report(
++    result["entries"] = [
++        {
++            **entry,
++            "exists": bool(entry["valid"] and url_identity(str(entry["url"])) in existing_urls),
++        }
++        for entry in result["entries"]
++    ]
+diff --git a/feedloom/web.py b/feedloom/web.py
+index 14f0749..9f52f50 100644
+--- a/feedloom/web.py
++++ b/feedloom/web.py
+@@ -305,0 +306 @@ let opmlInvalid=0;
++let opmlExisting=0;
+@@ -1155 +1156 @@ const opmlPanel=document.querySelector('#opmlPanel'),opmlFile=document.querySele
+-function closeOpml(){opmlPreviewRequest++;opmlPanel.hidden=true;opmlFile.value='';opmlPreview=[];opmlDuplicates=0;opmlInvalid=0;opmlList.replaceChildren();opmlSummary.textContent='';document.querySelector('#opmlConfirm').disabled=true}
++function closeOpml(){opmlPreviewRequest++;opmlPanel.hidden=true;opmlFile.value='';opmlPreview=[];opmlDuplicates=0;opmlInvalid=0;opmlExisting=0;opmlList.replaceChildren();opmlSummary.textContent='';document.querySelector('#opmlConfirm').disabled=true}
+@@ -1157 +1158 @@ document.querySelector('#opmlImportBtn').onclick=()=>opmlFile.click();
+-async function previewOpmlFile(file){closeOpml();const request=opmlPreviewRequest;try{say('正在读取 OPML 文件…');const xml=await file.text();if(request!==opmlPreviewRequest)return;const data=await api('/api/opml/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({xml})});if(request!==opmlPreviewRequest)return;opmlPreview=data.feeds||[];opmlDuplicates=Number(data.duplicates||0);opmlInvalid=Number(data.invalid||0);opmlList.replaceChildren();for(let index=0;index<opmlPreview.length;index++){const feed=opmlPreview[index],label=document.createElement('label');label.className='opml-item';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.dataset.index=String(index);checkbox.checked=!feed.exists;const detail=document.createElement('span');detail.textContent=feed.title||feed.url;const meta=document.createElement('small');meta.textContent=[feed.url,feed.category,feed.exists?'已存在':'将新增'].filter(Boolean).join(' · ');detail.append(meta);label.append(checkbox,detail);opmlList.append(label)}const newCount=opmlPreview.filter(feed=>!feed.exists).length,existingCount=opmlPreview.length-newCount,duplicateCount=opmlDuplicates+existingCount;opmlSummary.textContent=`发现 ${newCount} 个可新增订阅、${duplicateCount} 个重复项目（${existingCount} 个已存在、${opmlDuplicates} 个文件内重复）、${opmlInvalid} 个无效项目。${opmlInvalid?'无效项目将跳过，其余有效项目仍可导入。':'请选择要导入的项目。'}`;document.querySelector('#opmlConfirm').disabled=opmlPreview.length===0;opmlPanel.hidden=false;say('OPML 预览已就绪。')}catch(error){if(request===opmlPreviewRequest)say('无法预览 OPML：'+error.message)}}
++async function previewOpmlFile(file){closeOpml();const request=opmlPreviewRequest;try{say('正在读取 OPML 文件…');const xml=await file.text();if(request!==opmlPreviewRequest)return;const data=await api('/api/opml/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({xml})});if(request!==opmlPreviewRequest)return;const entries=Array.isArray(data.entries)?data.entries:(data.feeds||[]).map(feed=>({...feed,valid:true,duplicate:false,error:''}));opmlDuplicates=Number(data.duplicates||entries.filter(entry=>entry.duplicate).length);opmlInvalid=Number(data.invalid||entries.filter(entry=>!entry.valid).length);opmlExisting=entries.filter(entry=>entry.valid&&!entry.duplicate&&entry.exists).length;opmlPreview=[];opmlList.replaceChildren();for(const entry of entries){const label=document.createElement('label');label.className='opml-item';const detail=document.createElement('span');detail.textContent=entry.title||entry.url||'（无标题）';const meta=document.createElement('small');meta.textContent=[entry.url,entry.category].filter(Boolean).join(' · ');if(!entry.valid){meta.textContent=[meta.textContent,'无法导入：'+(entry.error||'订阅地址无效')].filter(Boolean).join(' · ')}else if(entry.duplicate){meta.textContent=[meta.textContent,'文件内重复，将跳过'].filter(Boolean).join(' · ')}else if(entry.exists){meta.textContent=[meta.textContent,'已存在'].filter(Boolean).join(' · ')}else{meta.textContent=[meta.textContent,'将新增'].filter(Boolean).join(' · ');const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.dataset.index=String(opmlPreview.length);checkbox.checked=true;opmlPreview.push(entry);label.append(checkbox)}detail.append(meta);label.append(detail);opmlList.append(label)}const newCount=opmlPreview.length;opmlSummary.textContent=`发现 ${newCount} 个可新增订阅、${opmlExisting} 个已存在订阅、${opmlDuplicates} 个文件内重复项目、${opmlInvalid} 个无法导入项目。新订阅默认勾选；已存在、重复和无效项目不会重复导入。`;document.querySelector('#opmlConfirm').disabled=newCount===0;opmlPanel.hidden=false;say('OPML 预览已就绪。')}catch(error){if(request===opmlPreviewRequest)say('无法预览 OPML：'+error.message)}}
+@@ -1163 +1164 @@ document.querySelector('#opmlCancel').onclick=()=>{closeOpml();say('已取消 OP
+-document.querySelector('#opmlConfirm').onclick=async event=>{const button=event.currentTarget,selected=[...opmlList.querySelectorAll('input:checked')].map(input=>opmlPreview[Number(input.dataset.index)]);if(!selected.length){say('请先选择要导入的订阅。');return}const fileDuplicates=opmlDuplicates,invalid=opmlInvalid,uncheckedExisting=[...opmlList.querySelectorAll('input:not(:checked)')].filter(input=>opmlPreview[Number(input.dataset.index)]?.exists).length,request=opmlPreviewRequest;button.disabled=true;try{const result=await api('/api/opml/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({feeds:selected})}),skipped=result.skipped+fileDuplicates+uncheckedExisting;if(request===opmlPreviewRequest)closeOpml();await loadFeeds();if(result.added){say(`OPML 导入完成：成功新增 ${result.added} 个，跳过重复 ${skipped} 个，无效 ${invalid} 个；正在抓取…`);try{const refreshed=await api('/api/refresh',{method:'POST'});await loadFeeds();await loadArticles();say(`OPML 导入完成：成功新增 ${result.added} 个，跳过重复 ${skipped} 个，无效 ${invalid} 个；已抓取 ${refreshed.updated} 个订阅源，新增 ${refreshed.new_articles} 篇文章。${refreshed.errors?.length?' '+refreshed.errors.length+' 个订阅源抓取失败。':''}`)}catch(error){say(`OPML 导入完成：成功新增 ${result.added} 个，跳过重复 ${skipped} 个，无效 ${invalid} 个；刷新失败：${error.message}`)}}else{say(`OPML 导入完成：成功新增 ${result.added} 个，跳过重复 ${skipped} 个，无效 ${invalid} 个。`)}}catch(error){say(error.invalid?`导入失败：${error.invalid} 个订阅项目无效。${error.message}`:'导入失败：'+error.message)}finally{if(request===opmlPreviewRequest)button.disabled=false}};
++document.querySelector('#opmlConfirm').onclick=async event=>{const button=event.currentTarget,selected=[...opmlList.querySelectorAll('input:checked')].map(input=>opmlPreview[Number(input.dataset.index)]);if(!selected.length){say('请先选择要导入的订阅。');return}const fileDuplicates=opmlDuplicates,existing=opmlExisting,invalid=opmlInvalid,uncheckedNew=[...opmlList.querySelectorAll('input:not(:checked)')].length,request=opmlPreviewRequest;button.disabled=true;try{const result=await api('/api/opml/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({feeds:selected})}),skipped=result.skipped+fileDuplicates+existing;if(request===opmlPreviewRequest)closeOpml();await loadFeeds();showView('articles',false);await loadArticles();say(`OPML 导入完成：成功新增 ${result.added} 个，跳过重复或已存在 ${skipped} 个，无效 ${invalid} 个${uncheckedNew?`，未选择 ${uncheckedNew} 个`:''}。${result.added?'请点击“更新订阅源”抓取文章。':''}`)}catch(error){say(error.invalid?`导入失败：${error.invalid} 个订阅项目无效。${error.message}`:'导入失败：'+error.message)}finally{if(request===opmlPreviewRequest)button.disabled=false}};
+@@ -1223,0 +1225,3 @@ def serve(
++            if parsed.path == "/favicon.ico":
++                self._send(204, b"", "image/x-icon")
++                return
+diff --git a/scripts/smoke_opml_subscription_import.py b/scripts/smoke_opml_subscription_import.py
+new file mode 100644
+index 0000000..31a1958
+--- /dev/null
++++ b/scripts/smoke_opml_subscription_import.py
+@@ -0,0 +1,551 @@
++#!/usr/bin/env python3
++"""Exercise subscription OPML import in a real Feedloom browser session."""
++
++from __future__ import annotations
++
++import argparse
++from datetime import datetime, timezone
++from email.utils import format_datetime
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++import json
++import os
++from pathlib import Path
++import socket
++import subprocess
++import sys
++import tempfile
++import threading
++import time
++from urllib.error import HTTPError, URLError
++from urllib.request import Request, urlopen
++from xml.etree import ElementTree
++
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++
++EXISTING_FEED_TITLE = "本地既有订阅"
++EXISTING_ARTICLE_TITLE = "OPML 导入烟测：既有已读文章"
++NEW_FEED_A_TITLE = "本地新订阅 A"
++NEW_FEED_B_TITLE = "本地新订阅 B"
++IMPORTED_ARTICLE_TITLE = "OPML 导入烟测：新订阅文章"
++
++
++def require(condition: bool, message: str) -> None:
++    if not condition:
++        raise RuntimeError(message)
++
++
++def write_json(path: Path, payload: object) -> None:
++    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
++
++
++def capture_screenshot(page, path: Path) -> None:
++    page.screenshot(path=str(path), full_page=True)
++    require(path.is_file() and path.stat().st_size > 0, f"截图未成功保存：{path}")
++
++
++def free_port() -> int:
++    with socket.socket() as connection:
++        connection.bind(("127.0.0.1", 0))
++        return int(connection.getsockname()[1])
++
++
++def make_feed_server(artifacts: Path):
++    specifications = {
++        "/feeds/existing.xml": (
++            EXISTING_FEED_TITLE,
++            [("existing-article", EXISTING_ARTICLE_TITLE, "既有文章应在 OPML 迁移中保留已读状态。")],
++            "rss",
++        ),
++        "/feeds/new-a.xml": (
++            NEW_FEED_A_TITLE,
++            [("imported-article", IMPORTED_ARTICLE_TITLE, "通过真实本地 RSS 抓取的新文章。")],
++            "rss",
++        ),
++        "/feeds/new-b.xml": (
++            NEW_FEED_B_TITLE,
++            [("second-imported-article", "OPML 导入烟测：第二条来源文章", "第二个新订阅源的文章。")],
++            "atom",
++        ),
++    }
++    request_log: list[str] = []
++
++    class FeedHandler(BaseHTTPRequestHandler):
++        def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
++            request_log.append(self.path)
++            name = self.path.rsplit("/", 1)[-1]
++            fixture = next(
++                (artifacts / f"{name}.{kind}.xml" for kind in ("rss", "atom")
++                 if (artifacts / f"{name}.{kind}.xml").is_file()),
++                None,
++            )
++            if not self.path.startswith("/feeds/") or fixture is None:
++                self.send_error(404)
++                return
++            document = fixture.read_bytes()
++            self.send_response(200)
++            feed_type = "atom" if fixture.name.endswith(".atom.xml") else "rss"
++            content_type = "application/atom+xml" if feed_type == "atom" else "application/rss+xml"
++            self.send_header("Content-Type", content_type + "; charset=utf-8")
++            self.send_header("Content-Length", str(len(document)))
++            self.end_headers()
++            self.wfile.write(document)
++
++        def log_message(self, *_args: object) -> None:
++            pass
++
++    server = ThreadingHTTPServer(("127.0.0.1", 0), FeedHandler)
++    server.daemon_threads = True
++    origin = f"http://127.0.0.1:{server.server_port}"
++    published = format_datetime(datetime(2026, 12, 20, 12, 0, tzinfo=timezone.utc))
++    atom_namespace = "http://www.w3.org/2005/Atom"
++    ElementTree.register_namespace("", atom_namespace)
++    for path, (title, entries, feed_type) in specifications.items():
++        if feed_type == "atom":
++            root = ElementTree.Element(f"{{{atom_namespace}}}feed")
++            ElementTree.SubElement(root, f"{{{atom_namespace}}}id").text = origin + path
++            ElementTree.SubElement(root, f"{{{atom_namespace}}}title").text = title
++            ElementTree.SubElement(root, f"{{{atom_namespace}}}updated").text = "2026-12-20T12:00:00Z"
++            ElementTree.SubElement(
++                root,
++                f"{{{atom_namespace}}}link",
++                {"rel": "alternate", "href": origin + "/sites/" + path.rsplit("/", 1)[-1]},
++            )
++            for slug, article_title, summary in entries:
++                item = ElementTree.SubElement(root, f"{{{atom_namespace}}}entry")
++                ElementTree.SubElement(item, f"{{{atom_namespace}}}id").text = f"{origin}/articles/{slug}"
++                ElementTree.SubElement(item, f"{{{atom_namespace}}}title").text = article_title
++                ElementTree.SubElement(
++                    item,
++                    f"{{{atom_namespace}}}link",
++                    {"rel": "alternate", "href": f"{origin}/articles/{slug}"},
++                )
++                ElementTree.SubElement(item, f"{{{atom_namespace}}}summary").text = summary
++                ElementTree.SubElement(item, f"{{{atom_namespace}}}published").text = "2026-12-20T12:00:00Z"
++        else:
++            root = ElementTree.Element("rss", {"version": "2.0"})
++            channel = ElementTree.SubElement(root, "channel")
++            ElementTree.SubElement(channel, "title").text = title
++            ElementTree.SubElement(channel, "link").text = origin + "/sites/" + path.rsplit("/", 1)[-1]
++            for slug, article_title, summary in entries:
++                item = ElementTree.SubElement(channel, "item")
++                ElementTree.SubElement(item, "title").text = article_title
++                ElementTree.SubElement(item, "link").text = f"{origin}/articles/{slug}"
++                ElementTree.SubElement(item, "guid").text = f"{origin}/articles/{slug}"
++                ElementTree.SubElement(item, "description").text = summary
++                ElementTree.SubElement(item, "pubDate").text = published
++        fixture = artifacts / (path.rsplit("/", 1)[-1] + f".{feed_type}.xml")
++        fixture.write_bytes(ElementTree.tostring(root, encoding="utf-8", xml_declaration=True))
++
++    thread = threading.Thread(target=server.serve_forever, daemon=True)
++    thread.start()
++    return server, thread, origin, request_log
++
++
++def request_json(
++    base_url: str,
++    path: str,
++    method: str = "GET",
++    payload: dict | None = None,
++) -> dict:
++    data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
++    headers = {"Content-Type": "application/json"} if data is not None else {}
++    try:
++        with urlopen(
++            Request(base_url + path, data=data, headers=headers, method=method),
++            timeout=10,
++        ) as response:
++            return json.loads(response.read().decode("utf-8"))
++    except HTTPError as error:
++        body = error.read().decode("utf-8", errors="replace")
++        raise RuntimeError(f"{method} {path} 返回 HTTP {error.code}：{body}") from error
++
++
++def start_web(database: Path, port: int, log) -> subprocess.Popen:
++    return subprocess.Popen(
++        [
++            sys.executable,
++            "-u",
++            "-m",
++            "feedloom",
++            "--db",
++            str(database),
++            "web",
++            "--host",
++            "127.0.0.1",
++            "--port",
++            str(port),
++        ],
++        cwd=ROOT,
++        stdout=log,
++        stderr=subprocess.STDOUT,
++    )
++
++
++def wait_for_web(process: subprocess.Popen, base_url: str, log_path: Path) -> None:
++    deadline = time.monotonic() + 20
++    last_error: OSError | URLError | RuntimeError | None = None
++    while time.monotonic() < deadline:
++        require(process.poll() is None, f"Feedloom 网页进程已退出，状态码为 {process.returncode}")
++        try:
++            result = request_json(base_url, "/api/feeds")
++            require(isinstance(result.get("feeds"), list), "网页就绪检查响应无效")
++            return
++        except (OSError, URLError, RuntimeError) as error:
++            last_error = error
++            time.sleep(0.1)
++    raise RuntimeError(f"Feedloom 网页启动失败：{last_error}；请查看 {log_path}")
++
++
++def stop_web(process: subprocess.Popen | None) -> None:
++    if process is None or process.poll() is not None:
++        return
++    process.terminate()
++    try:
++        process.wait(timeout=5)
++    except subprocess.TimeoutExpired:
++        process.kill()
++        process.wait(timeout=5)
++
++
++def state_snapshot(base_url: str) -> dict:
++    feeds = request_json(base_url, "/api/feeds").get("feeds", [])
++    articles = request_json(base_url, "/api/articles").get("articles", [])
++    return {
++        "feeds": {
++            feed["url"]: {
++                "id": feed["id"],
++                "title": feed.get("title", ""),
++                "category": feed.get("category", ""),
++            }
++            for feed in feeds
++        },
++        "articles": {
++            article["id"]: {
++                "title": article.get("title", ""),
++                "feed_id": article.get("feed_id", ""),
++                "read_at": article.get("read_at", ""),
++                "is_favorite": bool(article.get("is_favorite", False)),
++            }
++            for article in articles
++        },
++    }
++
++
++def capture_browser_errors(page, errors: dict[str, list[str]]) -> None:
++    page.on("pageerror", lambda error: errors["pageerror"].append(str(error)))
++    page.on(
++        "console",
++        lambda message: errors["console.error"].append(message.text)
++        if message.type == "error"
++        else None,
++    )
++    page.on(
++        "response",
++        lambda response: errors["http_5xx"].append(f"HTTP {response.status} {response.url}")
++        if response.status >= 500
++        else None,
++    )
++
++
++def require_browser_clean(errors: dict[str, list[str]]) -> None:
++    captured = {phase: values for phase, values in errors.items() if values}
++    require(not captured, f"浏览器报告错误：{captured}")
++
++
++def write_opml(path: Path, origin: str) -> None:
++    root = ElementTree.Element("opml", {"version": "2.0"})
++    body = ElementTree.SubElement(root, "body")
++    technology = ElementTree.SubElement(body, "outline", {"text": "科技"})
++    nested = ElementTree.SubElement(technology, "outline", {"text": "人工智能"})
++    ElementTree.SubElement(
++        nested,
++        "outline",
++        {
++            "type": "rss",
++            "text": "已有来源（文件标题不应覆盖原订阅）",
++            "xmlUrl": origin + "/feeds/existing.xml",
++        },
++    )
++    ElementTree.SubElement(
++        nested,
++        "outline",
++        {"type": "rss", "text": "新来源 A", "xmlUrl": origin + "/feeds/new-a.xml"},
++    )
++    culture = ElementTree.SubElement(body, "outline", {"text": "文化"})
++    ElementTree.SubElement(
++        culture,
++        "outline",
++        {"type": "atom", "text": "新来源 B", "xmlUrl": origin + "/feeds/new-b.xml"},
++    )
++    ElementTree.SubElement(
++        culture,
++        "outline",
++        {"type": "rss", "text": "文件内重复来源 A", "xmlUrl": origin + "/feeds/new-a.xml"},
++    )
++    ElementTree.SubElement(
++        culture,
++        "outline",
++        {"type": "rss", "text": "无效本地地址", "xmlUrl": "file:///tmp/not-a-feed.xml"},
++    )
++    ElementTree.SubElement(culture, "outline", {"type": "rss", "text": "缺少订阅地址"})
++    ElementTree.SubElement(body, "outline", {"text": "只有分组的非订阅项目"})
++    path.write_bytes(ElementTree.tostring(root, encoding="utf-8", xml_declaration=True))
++
++
++def run_smoke(artifacts: Path) -> None:
++    try:
++        from playwright.sync_api import sync_playwright
++    except ImportError as error:
++        raise RuntimeError(
++            "运行此烟测需要 Playwright Python 包及可用的 Chromium；"
++            "请安装 Playwright，并通过 PLAYWRIGHT_CHROMIUM_EXECUTABLE 指定已安装的浏览器路径。"
++        ) from error
++
++    from feedloom.store import Store
++
++    print(f"产物保留在：{artifacts}", flush=True)
++    database = artifacts / "feedloom.json"
++    opml_path = artifacts / "subscription-import.opml"
++    log_path = artifacts / "web.log"
++    web_log = log_path.open("a", encoding="utf-8")
++    feed_server = None
++    web_process = None
++    page = None
++    browser_errors = {"pageerror": [], "console.error": [], "http_5xx": []}
++
++    try:
++        feed_server, feed_thread, feed_origin, feed_requests = make_feed_server(artifacts)
++        existing_url = feed_origin + "/feeds/existing.xml"
++        store = Store(database)
++        existing_feed = store.add_feed(existing_url, title=EXISTING_FEED_TITLE, category="原有订阅")
++        store.save_feed(
++            existing_feed["id"],
++            EXISTING_FEED_TITLE,
++            feed_origin + "/sites/existing.xml",
++            [
++                {
++                    "title": EXISTING_ARTICLE_TITLE,
++                    "link": feed_origin + "/articles/existing-article",
++                    "summary": "这篇文章在 OPML 导入前已经标记为已读。",
++                    "published": "Sun, 20 Dec 2026 12:00:00 +0000",
++                }
++            ],
++        )
++        existing_article = store.articles(limit=None)[0]
++        require(store.mark_article_read(existing_article["id"]), "无法预置既有已读文章")
++        read_at_before = Store(database).get_article(existing_article["id"])["read_at"]
++        require(read_at_before, "既有文章未成功预置为已读")
++        write_opml(opml_path, feed_origin)
++
++        port = free_port()
++        base_url = f"http://127.0.0.1:{port}"
++        web_process = start_web(database, port, web_log)
++        wait_for_web(web_process, base_url, log_path)
++        before_cancel = state_snapshot(base_url)
++        require(len(before_cancel["feeds"]) == 1, "初始状态应只有既有订阅")
++        require(len(before_cancel["articles"]) == 1, "初始状态应只有既有文章")
++        write_json(artifacts / "state-before-cancel.json", before_cancel)
++
++        with sync_playwright() as playwright:
++            executable = Path(
++                os.environ.get(
++                    "PLAYWRIGHT_CHROMIUM_EXECUTABLE", playwright.chromium.executable_path
++                )
++            )
++            require(executable.is_file(), f"找不到 Chromium 可执行文件：{executable}")
++            browser_home = artifacts / "browser-home"
++            browser_home.mkdir(parents=True, exist_ok=True)
++            browser = playwright.chromium.launch(
++                headless=True,
++                executable_path=str(executable),
++                env={
++                    **os.environ,
++                    "HOME": str(browser_home),
++                    "XDG_CONFIG_HOME": str(browser_home / ".config"),
++                },
++            )
++            try:
++                context = browser.new_context(viewport={"width": 1365, "height": 1000})
++                page = context.new_page()
++                capture_browser_errors(page, browser_errors)
++                page.goto(base_url + "/", wait_until="networkidle")
++
++                page.locator("#opmlImportBtn").click()
++                page.locator("#opmlFile").set_input_files(str(opml_path))
++                panel = page.locator("#opmlPanel")
++                panel.wait_for(state="visible")
++                summary = page.locator("#opmlSummary")
++                summary_text = summary.inner_text()
++                for expected in ("2 个可新增", "1 个已存在", "1 个文件内重复", "2 个无法导入"):
++                    require(expected in summary_text, f"OPML 预览缺少预期分类 {expected!r}：{summary_text}")
++                require(page.locator("#opmlList input[type=checkbox]").count() == 2, "预览应仅勾选两个新订阅")
++                capture_screenshot(page, artifacts / "opml-preview-before-cancel.png")
++
++                page.locator("#opmlCancel").click()
++                panel.wait_for(state="hidden")
++                require("已取消 OPML 导入" in page.locator("#notice").inner_text(), "取消操作未显示成功提示")
++                after_cancel = state_snapshot(base_url)
++                write_json(artifacts / "state-after-cancel.json", after_cancel)
++                require(after_cancel == before_cancel, "取消 OPML 预览不应修改订阅或文章状态")
++                capture_screenshot(page, artifacts / "opml-after-cancel.png")
++
++                page.locator("#opmlImportBtn").click()
++                page.locator("#opmlFile").set_input_files(str(opml_path))
++                panel.wait_for(state="visible")
++                with page.expect_response(
++                    lambda response: response.url == base_url + "/api/opml/import"
++                    and response.request.method == "POST"
++                ) as import_response:
++                    page.locator("#opmlConfirm").click()
++                response = import_response.value
++                require(response.status == 200, f"OPML 确认导入返回 HTTP {response.status}")
++                imported = response.json()
++                require(
++                    imported.get("added") == 2 and imported.get("skipped") == 0,
++                    f"确认导入应新增两个已勾选订阅：{imported}",
++                )
++                panel.wait_for(state="hidden")
++                after_import = state_snapshot(base_url)
++                write_json(artifacts / "state-after-import.json", after_import)
++                require(len(after_import["feeds"]) == 3, "确认后应保留一个既有并新增两个订阅")
++                require(len(after_import["articles"]) == 1, "导入订阅不应绕过刷新直接抓取文章")
++                require(
++                    after_import["articles"][existing_article["id"]]["read_at"] == read_at_before,
++                    "确认导入不应改变既有文章的已读时间",
++                )
++
++                with page.expect_response(
++                    lambda response: response.url == base_url + "/api/refresh"
++                    and response.request.method == "POST"
++                ) as refresh_response:
++                    page.locator("#refreshBtn").click()
++                response = refresh_response.value
++                require(response.status == 200, f"网页刷新返回 HTTP {response.status}")
++                refreshed = response.json()
++                require(
++                    refreshed.get("updated") == 3
++                    and refreshed.get("new_articles") == 2
++                    and not refreshed.get("errors"),
++                    f"刷新应处理三条本地来源并新增两篇文章：{refreshed}",
++                )
++                page.wait_for_function(
++                    "() => document.querySelector('#notice')?.textContent.includes('更新完成')"
++                )
++                after_refresh = state_snapshot(base_url)
++                write_json(artifacts / "state-after-refresh.json", after_refresh)
++                require(len(after_refresh["feeds"]) == 3, "刷新后订阅数量应保持为三条")
++                require(len(after_refresh["articles"]) == 3, "刷新后应恰有三篇文章")
++                require(
++                    after_refresh["articles"][existing_article["id"]]["read_at"] == read_at_before,
++                    "刷新导入后的订阅不应改变既有文章的已读时间",
++                )
++                require(
++                    sum(path.endswith(".xml") for path in feed_requests) >= 3,
++                    f"刷新没有真实访问全部本地 RSS/Atom：{feed_requests}",
++                )
++                require(
++                    any(path == "/feeds/new-b.xml" for path in feed_requests),
++                    f"刷新没有请求 OPML 中标记为 Atom 的订阅：{feed_requests}",
++                )
++                require(
++                    any(item["title"] == "OPML 导入烟测：第二条来源文章"
++                        for item in after_refresh["articles"].values()),
++                    "Atom 来源文章没有被真实解析并保存",
++                )
++
++                page.locator("#articlesTab").click()
++                imported_card = page.locator("#articles .article").filter(
++                    has_text=IMPORTED_ARTICLE_TITLE
++                )
++                imported_card.wait_for(state="visible")
++                imported_card.locator("details.article-detail > summary").click()
++                require(
++                    imported_card.locator("details.article-detail").evaluate(
++                        "element => element.open"
++                    ),
++                    "点击新文章详情后应展开阅读内容",
++                )
++                with page.expect_response(
++                    lambda response: response.url == base_url + "/api/digest/read"
++                    and response.request.method == "POST"
++                ) as read_response:
++                    imported_card.locator(".read-status-toggle").click()
++                response = read_response.value
++                require(response.status == 200, f"新文章标记已读返回 HTTP {response.status}")
++                page.wait_for_function(
++                    "title => [...document.querySelectorAll('#articles .article')].some(card => "
++                    "card.textContent.includes(title) && card.querySelector('.article-read-status')?.textContent === '已读')",
++                    arg=IMPORTED_ARTICLE_TITLE,
++                )
++
++                final_state = state_snapshot(base_url)
++                write_json(artifacts / "state-final.json", final_state)
++                require(len(final_state["feeds"]) == 3, "最终订阅数量应为三条")
++                require(len(final_state["articles"]) == 3, "最终文章数量应为三篇")
++                require(
++                    final_state["articles"][existing_article["id"]]["read_at"] == read_at_before,
++                    "最终既有文章的已读时间必须与导入前完全一致",
++                )
++                imported_article = next(
++                    item
++                    for item in final_state["articles"].values()
++                    if item["title"] == IMPORTED_ARTICLE_TITLE
++                )
++                require(imported_article["read_at"], "新文章应在网页中打开并成功标记已读")
++                capture_screenshot(page, artifacts / "opml-import-final.png")
++                require_browser_clean(browser_errors)
++                context.close()
++            finally:
++                if browser.is_connected():
++                    browser.close()
++
++        print("通过：浏览器通过文件选择器预览、取消并确认导入嵌套中文 OPML。", flush=True)
++        print("通过：真实本地 RSS/Atom 刷新新增两篇文章，既有已读时间保持不变。", flush=True)
++        print("通过：网页打开并标记新文章已读；订阅数为 3，文章数为 3。", flush=True)
++        print(f"截图、日志和状态快照：{artifacts}", flush=True)
++        print(f"应用日志：{log_path}", flush=True)
++    except Exception:
++        try:
++            if page is not None and not page.is_closed():
++                page.screenshot(
++                    path=str(artifacts / "opml-import-failure.png"), full_page=True
++                )
++        except Exception:
++            pass
++        raise
++    finally:
++        stop_web(web_process)
++        if feed_server is not None:
++            feed_server.shutdown()
++            feed_server.server_close()
++            feed_thread.join(timeout=2)
++        web_log.close()
++
++
++def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
++    parser = argparse.ArgumentParser(
++        description="用真实本地 RSS、Feedloom 网页和 Chromium 烟测 OPML 订阅导入。"
++    )
++    parser.add_argument(
++        "--artifacts-dir",
++        type=Path,
++        help="临时数据库、日志、截图和状态快照目录（默认在 TMPDIR 下保留）。",
++    )
++    return parser.parse_args(argv)
++
++
++def main(argv: list[str] | None = None) -> int:
++    args = parse_args(argv)
++    if args.artifacts_dir:
++        artifacts = args.artifacts_dir.expanduser().resolve()
++        artifacts.mkdir(parents=True, exist_ok=True)
++    else:
++        artifacts = Path(tempfile.mkdtemp(prefix="feedloom-opml-subscription-import-"))
++    run_smoke(artifacts)
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/tests/test_subscription_opml_import.py b/tests/test_subscription_opml_import.py
+new file mode 100644
+index 0000000..531347f
+--- /dev/null
++++ b/tests/test_subscription_opml_import.py
+@@ -0,0 +1,143 @@
++from __future__ import annotations
++
++from datetime import date, timedelta
++from pathlib import Path
++from tempfile import TemporaryDirectory
++import unittest
++
++from feedloom.opml_portability import import_selected, preview_opml_report
++from feedloom.store import Store
++
++
++class SubscriptionOpmlImportTests(unittest.TestCase):
++    def test_preview_report_classifies_entries_without_persisting(self) -> None:
++        with TemporaryDirectory() as directory:
++            store = Store(Path(directory) / "subscriptions.json")
++            existing_url = "https://example.com/existing.xml"
++            new_url = "https://example.org/new.xml"
++            store.add_feed(existing_url, title="Existing", category="Saved")
++            document = f'''<opml version="2.0"><body>
++              <outline text="Imported">
++                <outline type="rss" text="Existing from file" xmlUrl="{existing_url}" />
++                <outline type="rss" text="Duplicate from file" xmlUrl="{existing_url}" />
++                <outline type="atom" text="New feed" xmlUrl="{new_url}" />
++                <outline type="rss" text="Invalid URL" xmlUrl="file:///tmp/feed.xml" />
++                <outline type="rss" />
++                <outline text="Not a feed" />
++              </outline>
++            </body></opml>'''
++
++            report = preview_opml_report(document, store.feeds())
++
++            self.assertEqual((report["duplicates"], report["invalid"]), (1, 2))
++            self.assertEqual(
++                [(feed["url"], feed["exists"]) for feed in report["feeds"]],
++                [(existing_url, True), (new_url, False)],
++            )
++            entries = report["entries"]
++            self.assertEqual(
++                [
++                    (
++                        entry["title"],
++                        entry["valid"],
++                        entry["duplicate"],
++                        entry["exists"],
++                        entry["error"],
++                    )
++                    for entry in entries
++                ],
++                [
++                    ("Existing from file", True, False, True, ""),
++                    ("Duplicate from file", True, True, True, ""),
++                    ("New feed", True, False, False, ""),
++                    (
++                        "Invalid URL",
++                        False,
++                        False,
++                        False,
++                        "订阅地址无效，仅支持 HTTP 或 HTTPS 地址",
++                    ),
++                    ("（无标题）", False, False, False, "缺少订阅地址"),
++                ],
++            )
++            self.assertEqual([entry["category"] for entry in entries], ["Imported"] * 5)
++            self.assertEqual([feed["url"] for feed in store.feeds()], [existing_url])
++
++    def test_preview_rejects_malformed_or_non_opml_documents(self) -> None:
++        with TemporaryDirectory() as directory:
++            store = Store(Path(directory) / "subscriptions.json")
++
++            for document, error in (
++                ("<opml><body>", "OPML 文件格式无效"),
++                ("<rss><channel /></rss>", "文件不是有效的 OPML"),
++                ("<opml><head /></opml>", "OPML 文件缺少订阅清单内容"),
++            ):
++                with self.subTest(document=document):
++                    with self.assertRaisesRegex(ValueError, error):
++                        preview_opml_report(document, store.feeds())
++            self.assertEqual(store.feeds(), [])
++
++    def test_confirmation_is_idempotent_and_preserves_existing_reading_state(self) -> None:
++        with TemporaryDirectory() as directory:
++            store = Store(Path(directory) / "subscriptions.json")
++            existing_url = "https://example.com/existing.xml"
++            new_url = "https://example.org/new.xml"
++            existing_feed = store.add_feed(existing_url, title="Original title")
++            store.save_feed(
++                existing_feed["id"],
++                "Original title",
++                "https://example.com/",
++                [
++                    {
++                        "title": "Saved article",
++                        "link": "https://example.com/article",
++                        "summary": "Existing article state should survive import.",
++                    }
++                ],
++            )
++            article = store.articles()[0]
++            article_id = article["id"]
++            store.add_to_queue(article_id, topic="OPML migration", note="Keep this note")
++            scheduled_date = (date.today() + timedelta(days=30)).isoformat()
++            store.schedule_article(article_id, scheduled_date)
++            store.toggle_article_favorite(article_id)
++            store.mark_article_read(article_id)
++            original_article = store.get_article(article_id)
++            original_queue = store.list_queue()[0]
++            original_calendar = store.list_reading_calendar()[0]
++
++            document = f'''<opml version="2.0"><body>
++              <outline type="rss" text="Changed title" xmlUrl="{existing_url}" />
++              <outline type="rss" text="New feed" xmlUrl="{new_url}" />
++            </body></opml>'''
++            preview = preview_opml_report(document, store.feeds())
++            imported_feeds = preview["feeds"]
++
++            first_result = import_selected(store, imported_feeds)
++            second_result = import_selected(store, imported_feeds)
++
++            self.assertEqual(first_result, {"added": 1, "skipped": 1})
++            self.assertEqual(second_result, {"added": 0, "skipped": 2})
++            feeds_by_url = {feed["url"]: feed for feed in store.feeds()}
++            self.assertEqual(feeds_by_url[existing_url]["title"], "Original title")
++            self.assertEqual(feeds_by_url[new_url]["last_fetched_at"], "")
++            self.assertEqual(feeds_by_url[new_url]["last_success_at"], "")
++            self.assertEqual(
++                [item["title"] for item in store.articles()], ["Saved article"]
++            )
++
++            current_article = store.get_article(article_id)
++            current_queue = store.list_queue()[0]
++            current_calendar = store.list_reading_calendar()[0]
++            self.assertEqual(current_article["read_at"], original_article["read_at"])
++            self.assertTrue(current_article["is_favorite"])
++            self.assertEqual(current_queue["topic"], original_queue["topic"])
++            self.assertEqual(current_queue["note"], original_queue["note"])
++            self.assertEqual(current_queue["read_at"], original_queue["read_at"])
++            self.assertEqual(
++                current_calendar["scheduled_date"], original_calendar["scheduled_date"]
++            )
++
++
++if __name__ == "__main__":
++    unittest.main()

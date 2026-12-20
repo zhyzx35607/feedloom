@@ -1,0 +1,54 @@
+{
+  "feed_requests": {
+    "before_import": [],
+    "after_preview": [],
+    "after_cancel": [],
+    "after_confirm": [],
+    "after_refresh": [
+      "/feeds/new-a.xml",
+      "/feeds/new-b.xml",
+      "/feeds/existing.xml"
+    ]
+  },
+  "database_sha256": {
+    "before_preview": "d06ea1ef957ed8ee5cdd9a5a25a9826d704cdfd79cb6e95e709e11c6ee8b75ec",
+    "after_preview": "d06ea1ef957ed8ee5cdd9a5a25a9826d704cdfd79cb6e95e709e11c6ee8b75ec",
+    "after_cancel": "d06ea1ef957ed8ee5cdd9a5a25a9826d704cdfd79cb6e95e709e11c6ee8b75ec",
+    "after_confirm": "518425b6abbceeea5d32da3aee9011354e8e31fe4cbb74e31f364b0cd72964d2"
+  },
+  "browser_requests": [
+    "http://127.0.0.1:44989/",
+    "http://127.0.0.1:44989/api/tags",
+    "http://127.0.0.1:44989/api/feeds",
+    "http://127.0.0.1:44989/api/articles?sort=newest",
+    "http://127.0.0.1:44989/api/queue",
+    "http://127.0.0.1:44989/api/digest?group_by=topic",
+    "http://127.0.0.1:44989/api/highlights?article_id=1bdd120b6c4208ab7aa0",
+    "http://127.0.0.1:44989/api/opml/preview",
+    "http://127.0.0.1:44989/api/opml/preview",
+    "http://127.0.0.1:44989/api/opml/import",
+    "http://127.0.0.1:44989/api/feeds",
+    "http://127.0.0.1:44989/api/articles?sort=newest",
+    "http://127.0.0.1:44989/api/queue",
+    "http://127.0.0.1:44989/api/highlights?article_id=1bdd120b6c4208ab7aa0",
+    "http://127.0.0.1:44989/api/refresh",
+    "http://127.0.0.1:44989/api/feeds",
+    "http://127.0.0.1:44989/api/tags",
+    "http://127.0.0.1:44989/api/articles?sort=newest",
+    "http://127.0.0.1:44989/api/queue",
+    "http://127.0.0.1:44989/api/highlights?article_id=1bdd120b6c4208ab7aa0",
+    "http://127.0.0.1:44989/api/highlights?article_id=2e444bb9d6885aaf1633",
+    "http://127.0.0.1:44989/api/highlights?article_id=5063b2fa5af6ef90cdaa",
+    "http://127.0.0.1:44989/api/articles?sort=newest",
+    "http://127.0.0.1:44989/api/queue",
+    "http://127.0.0.1:44989/api/highlights?article_id=1bdd120b6c4208ab7aa0",
+    "http://127.0.0.1:44989/api/highlights?article_id=2e444bb9d6885aaf1633",
+    "http://127.0.0.1:44989/api/highlights?article_id=5063b2fa5af6ef90cdaa",
+    "http://127.0.0.1:44989/api/digest/read",
+    "http://127.0.0.1:44989/api/articles?sort=newest",
+    "http://127.0.0.1:44989/api/queue",
+    "http://127.0.0.1:44989/api/highlights?article_id=1bdd120b6c4208ab7aa0",
+    "http://127.0.0.1:44989/api/highlights?article_id=2e444bb9d6885aaf1633",
+    "http://127.0.0.1:44989/api/highlights?article_id=5063b2fa5af6ef90cdaa"
+  ]
+}

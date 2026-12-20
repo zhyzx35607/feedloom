@@ -1,0 +1,98 @@
+{
+  "feeds": [
+    {
+      "url": "http://127.0.0.1:37389/feeds/existing.xml",
+      "title": "已有来源（文件标题不应覆盖原订阅）",
+      "category": "科技 / 人工智能",
+      "site_url": "",
+      "type": "rss",
+      "exists": true
+    },
+    {
+      "url": "http://127.0.0.1:37389/feeds/new-a.xml",
+      "title": "新来源 A",
+      "category": "科技 / 人工智能",
+      "site_url": "",
+      "type": "rss",
+      "exists": false
+    },
+    {
+      "url": "http://127.0.0.1:37389/feeds/new-b.xml",
+      "title": "新来源 B",
+      "category": "文化",
+      "site_url": "",
+      "type": "atom",
+      "exists": false
+    }
+  ],
+  "entries": [
+    {
+      "url": "http://127.0.0.1:37389/feeds/existing.xml",
+      "title": "已有来源（文件标题不应覆盖原订阅）",
+      "category": "科技 / 人工智能",
+      "site_url": "",
+      "type": "rss",
+      "valid": true,
+      "duplicate": false,
+      "error": "",
+      "exists": true
+    },
+    {
+      "url": "http://127.0.0.1:37389/feeds/new-a.xml",
+      "title": "新来源 A",
+      "category": "科技 / 人工智能",
+      "site_url": "",
+      "type": "rss",
+      "valid": true,
+      "duplicate": false,
+      "error": "",
+      "exists": false
+    },
+    {
+      "url": "http://127.0.0.1:37389/feeds/new-b.xml",
+      "title": "新来源 B",
+      "category": "文化",
+      "site_url": "",
+      "type": "atom",
+      "valid": true,
+      "duplicate": false,
+      "error": "",
+      "exists": false
+    },
+    {
+      "url": "http://127.0.0.1:37389/feeds/new-a.xml",
+      "title": "文件内重复来源 A",
+      "category": "文化",
+      "site_url": "",
+      "type": "rss",
+      "valid": true,
+      "duplicate": true,
+      "error": "",
+      "exists": false
+    },
+    {
+      "url": "file:///tmp/not-a-feed.xml",
+      "title": "无效本地地址",
+      "category": "文化",
+      "site_url": "",
+      "type": "rss",
+      "valid": false,
+      "duplicate": false,
+      "error": "订阅地址无效，仅支持 HTTP 或 HTTPS 地址",
+      "exists": false
+    },
+    {
+      "url": "",
+      "title": "缺少订阅地址",
+      "category": "文化 / 缺少订阅地址",
+      "site_url": "",
+      "type": "rss",
+      "valid": false,
+      "duplicate": false,
+      "error": "缺少订阅地址",
+      "exists": false
+    }
+  ],
+  "duplicates": 1,
+  "invalid": 2
+}

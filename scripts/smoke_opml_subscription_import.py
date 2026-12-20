@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 from email.utils import format_datetime
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -17,6 +18,7 @@ import tempfile
 import threading
 import time
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
@@ -38,6 +40,10 @@ def require(condition: bool, message: str) -> None:
 
 def write_json(path: Path, payload: object) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def capture_screenshot(page, path: Path) -> None:
@@ -314,6 +320,9 @@ def run_smoke(artifacts: Path) -> None:
     web_process = None
     page = None
     browser_errors = {"pageerror": [], "console.error": [], "http_5xx": []}
+    browser_requests: list[str] = []
+    feed_request_evidence: dict[str, list[str]] = {}
+    database_sha256_evidence: dict[str, str] = {}
 
     try:
         feed_server, feed_thread, feed_origin, feed_requests = make_feed_server(artifacts)
@@ -347,6 +356,10 @@ def run_smoke(artifacts: Path) -> None:
         require(len(before_cancel["feeds"]) == 1, "初始状态应只有既有订阅")
         require(len(before_cancel["articles"]) == 1, "初始状态应只有既有文章")
         write_json(artifacts / "state-before-cancel.json", before_cancel)
+        (artifacts / "database-before-preview.json").write_bytes(database.read_bytes())
+        require(not feed_requests, f"刷新前不应访问订阅源：{feed_requests}")
+        feed_request_evidence["before_import"] = list(feed_requests)
+        database_sha256_evidence["before_preview"] = file_sha256(database)
 
         with sync_playwright() as playwright:
             executable = Path(
@@ -370,10 +383,17 @@ def run_smoke(artifacts: Path) -> None:
                 context = browser.new_context(viewport={"width": 1365, "height": 1000})
                 page = context.new_page()
                 capture_browser_errors(page, browser_errors)
+                page.on("request", lambda request: browser_requests.append(request.url))
                 page.goto(base_url + "/", wait_until="networkidle")
 
                 page.locator("#opmlImportBtn").click()
-                page.locator("#opmlFile").set_input_files(str(opml_path))
+                with page.expect_response(
+                    lambda response: response.url == base_url + "/api/opml/preview"
+                    and response.request.method == "POST"
+                ) as preview_response:
+                    page.locator("#opmlFile").set_input_files(str(opml_path))
+                require(preview_response.value.status == 200, "OPML 预览应返回 HTTP 200")
+                write_json(artifacts / "opml-preview-result.json", preview_response.value.json())
                 panel = page.locator("#opmlPanel")
                 panel.wait_for(state="visible")
                 summary = page.locator("#opmlSummary")
@@ -382,13 +402,30 @@ def run_smoke(artifacts: Path) -> None:
                     require(expected in summary_text, f"OPML 预览缺少预期分类 {expected!r}：{summary_text}")
                 require(page.locator("#opmlList input[type=checkbox]").count() == 2, "预览应仅勾选两个新订阅")
                 capture_screenshot(page, artifacts / "opml-preview-before-cancel.png")
+                require(not feed_requests, f"OPML 预览阶段访问了订阅源：{feed_requests}")
+                preview_database_sha256 = file_sha256(database)
+                require(
+                    preview_database_sha256 == database_sha256_evidence["before_preview"],
+                    "OPML 预览不应写入数据库",
+                )
+                database_sha256_evidence["after_preview"] = preview_database_sha256
+                feed_request_evidence["after_preview"] = list(feed_requests)
 
                 page.locator("#opmlCancel").click()
                 panel.wait_for(state="hidden")
                 require("已取消 OPML 导入" in page.locator("#notice").inner_text(), "取消操作未显示成功提示")
                 after_cancel = state_snapshot(base_url)
                 write_json(artifacts / "state-after-cancel.json", after_cancel)
+                (artifacts / "database-after-cancel.json").write_bytes(database.read_bytes())
                 require(after_cancel == before_cancel, "取消 OPML 预览不应修改订阅或文章状态")
+                cancelled_database_sha256 = file_sha256(database)
+                require(
+                    cancelled_database_sha256 == preview_database_sha256,
+                    "取消 OPML 预览不应写入数据库",
+                )
+                require(not feed_requests, f"取消预览阶段访问了订阅源：{feed_requests}")
+                database_sha256_evidence["after_cancel"] = cancelled_database_sha256
+                feed_request_evidence["after_cancel"] = list(feed_requests)
                 capture_screenshot(page, artifacts / "opml-after-cancel.png")
 
                 page.locator("#opmlImportBtn").click()
@@ -406,15 +443,36 @@ def run_smoke(artifacts: Path) -> None:
                     imported.get("added") == 2 and imported.get("skipped") == 0,
                     f"确认导入应新增两个已勾选订阅：{imported}",
                 )
+                require(not feed_requests, f"确认导入阶段访问了订阅源：{feed_requests}")
+                feed_request_evidence["after_confirm"] = list(feed_requests)
+                write_json(
+                    artifacts / "opml-import-result.json",
+                    {"http_status": response.status, **imported},
+                )
                 panel.wait_for(state="hidden")
                 after_import = state_snapshot(base_url)
                 write_json(artifacts / "state-after-import.json", after_import)
+                (artifacts / "database-after-import.json").write_bytes(database.read_bytes())
+                database_sha256_evidence["after_confirm"] = file_sha256(database)
+                require(
+                    database_sha256_evidence["after_confirm"] != cancelled_database_sha256,
+                    "确认导入应将所选新订阅写入数据库",
+                )
                 require(len(after_import["feeds"]) == 3, "确认后应保留一个既有并新增两个订阅")
+                require(
+                    after_import["feeds"][existing_url]["title"] == EXISTING_FEED_TITLE
+                    and after_import["feeds"][existing_url]["category"] == "原有订阅",
+                    "确认导入不应覆盖既有订阅的标题或分组",
+                )
                 require(len(after_import["articles"]) == 1, "导入订阅不应绕过刷新直接抓取文章")
                 require(
                     after_import["articles"][existing_article["id"]]["read_at"] == read_at_before,
                     "确认导入不应改变既有文章的已读时间",
                 )
+                page.wait_for_function(
+                    "() => document.querySelector('#notice')?.textContent.includes('成功新增 2 个')"
+                )
+                capture_screenshot(page, artifacts / "opml-after-confirm.png")
 
                 with page.expect_response(
                     lambda response: response.url == base_url + "/api/refresh"
@@ -424,6 +482,10 @@ def run_smoke(artifacts: Path) -> None:
                 response = refresh_response.value
                 require(response.status == 200, f"网页刷新返回 HTTP {response.status}")
                 refreshed = response.json()
+                write_json(
+                    artifacts / "refresh-result.json",
+                    {"http_status": response.status, **refreshed},
+                )
                 require(
                     refreshed.get("updated") == 3
                     and refreshed.get("new_articles") == 2
@@ -435,6 +497,8 @@ def run_smoke(artifacts: Path) -> None:
                 )
                 after_refresh = state_snapshot(base_url)
                 write_json(artifacts / "state-after-refresh.json", after_refresh)
+                (artifacts / "database-after-refresh.json").write_bytes(database.read_bytes())
+                feed_request_evidence["after_refresh"] = list(feed_requests)
                 require(len(after_refresh["feeds"]) == 3, "刷新后订阅数量应保持为三条")
                 require(len(after_refresh["articles"]) == 3, "刷新后应恰有三篇文章")
                 require(
@@ -467,6 +531,7 @@ def run_smoke(artifacts: Path) -> None:
                     ),
                     "点击新文章详情后应展开阅读内容",
                 )
+                capture_screenshot(page, artifacts / "opml-article-open.png")
                 with page.expect_response(
                     lambda response: response.url == base_url + "/api/digest/read"
                     and response.request.method == "POST"
@@ -482,6 +547,7 @@ def run_smoke(artifacts: Path) -> None:
 
                 final_state = state_snapshot(base_url)
                 write_json(artifacts / "state-final.json", final_state)
+                (artifacts / "database-final.json").write_bytes(database.read_bytes())
                 require(len(final_state["feeds"]) == 3, "最终订阅数量应为三条")
                 require(len(final_state["articles"]) == 3, "最终文章数量应为三篇")
                 require(
@@ -495,6 +561,22 @@ def run_smoke(artifacts: Path) -> None:
                 )
                 require(imported_article["read_at"], "新文章应在网页中打开并成功标记已读")
                 capture_screenshot(page, artifacts / "opml-import-final.png")
+                require(
+                    all(
+                        urlsplit(request_url).netloc == urlsplit(base_url).netloc
+                        for request_url in browser_requests
+                        if urlsplit(request_url).scheme in {"http", "https"}
+                    ),
+                    f"浏览器访问了 Feedloom 本地服务以外的地址：{browser_requests}",
+                )
+                write_json(
+                    artifacts / "network-evidence.json",
+                    {
+                        "feed_requests": feed_request_evidence,
+                        "database_sha256": database_sha256_evidence,
+                        "browser_requests": browser_requests,
+                    },
+                )
                 require_browser_clean(browser_errors)
                 context.close()
             finally:
@@ -502,6 +584,7 @@ def run_smoke(artifacts: Path) -> None:
                     browser.close()
 
         print("通过：浏览器通过文件选择器预览、取消并确认导入嵌套中文 OPML。", flush=True)
+        print("通过：取消前后数据库 SHA-256 相同；导入阶段未请求 RSS/Atom 源或外部页面。", flush=True)
         print("通过：真实本地 RSS/Atom 刷新新增两篇文章，既有已读时间保持不变。", flush=True)
         print("通过：网页打开并标记新文章已读；订阅数为 3，文章数为 3。", flush=True)
         print(f"截图、日志和状态快照：{artifacts}", flush=True)
