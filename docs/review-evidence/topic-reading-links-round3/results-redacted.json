@@ -1,0 +1,994 @@
+{
+  "status": "passed",
+  "provenance": {
+    "source_results": "feedloom-topic-reading-links-ldum0u98/results.json",
+    "smoke_script_sha256": "07a0ba4495a8699079fd062577c6225e938c50b5f9065d8e078b5856456b65ad",
+    "workflow_sha256": "be7c66342209b644b48ba8528bb77dc921bab2ae42b13d049aaa58ff8ace8751"
+  },
+  "official_refresh": {
+    "updated": 2,
+    "articles": 7,
+    "new_articles": 7,
+    "errors": [],
+    "feeds": [
+      {
+        "id": "28430ec73a1f",
+        "title": "专题阅读 · 城市观察",
+        "articles": 5,
+        "new_articles": 5
+      },
+      {
+        "id": "e6eb60b822f8",
+        "title": "专题阅读 · 流域周刊",
+        "articles": 2,
+        "new_articles": 2
+      }
+    ]
+  },
+  "article_ids": {
+    "周末书单": "2826dc0295324e60fd5f",
+    "气候观察：已读资料": "b506745af196f9368fed",
+    "海岸湿地研究": "4d965307f972a8096c68",
+    "屋顶花园研究": "c24dd9efeb58d955d509",
+    "社区音乐日历": "ff3e1daadb4ffe060c8e",
+    "气候观察：城市韧性": "1868751aa094c9b09b47",
+    "气候观察：流域协作": "51e33332b67542c25db0"
+  },
+  "article_sources": {
+    "周末书单": "28430ec73a1f",
+    "气候观察：已读资料": "28430ec73a1f",
+    "海岸湿地研究": "28430ec73a1f",
+    "屋顶花园研究": "28430ec73a1f",
+    "社区音乐日历": "e6eb60b822f8",
+    "气候观察：城市韧性": "28430ec73a1f",
+    "气候观察：流域协作": "e6eb60b822f8"
+  },
+  "stages": [
+    {
+      "stage": "全部真实订阅文章",
+      "url": "http://本地网页/",
+      "articles": [
+        {
+          "id": "2826dc0295324e60fd5f",
+          "title": "周末书单"
+        },
+        {
+          "id": "b506745af196f9368fed",
+          "title": "气候观察：已读资料"
+        },
+        {
+          "id": "4d965307f972a8096c68",
+          "title": "海岸湿地研究"
+        },
+        {
+          "id": "c24dd9efeb58d955d509",
+          "title": "屋顶花园研究"
+        },
+        {
+          "id": "ff3e1daadb4ffe060c8e",
+          "title": "社区音乐日历"
+        },
+        {
+          "id": "1868751aa094c9b09b47",
+          "title": "气候观察：城市韧性"
+        },
+        {
+          "id": "51e33332b67542c25db0",
+          "title": "气候观察：流域协作"
+        }
+      ]
+    },
+    {
+      "stage": "中文标题命中",
+      "url": "http://本地网页/?q=%E5%9F%8E%E5%B8%82%E9%9F%A7%E6%80%A7",
+      "articles": [
+        {
+          "id": "1868751aa094c9b09b47",
+          "title": "气候观察：城市韧性"
+        }
+      ]
+    },
+    {
+      "stage": "中文摘要命中",
+      "url": "http://本地网页/?q=%E7%BB%BF%E8%89%B2%E5%B1%8B%E9%A1%B6",
+      "articles": [
+        {
+          "id": "c24dd9efeb58d955d509",
+          "title": "屋顶花园研究"
+        }
+      ]
+    },
+    {
+      "stage": "已保存全文命中",
+      "url": "http://本地网页/?q=%E6%B5%B7%E7%9B%90%E5%AE%9E%E9%AA%8C",
+      "articles": [
+        {
+          "id": "4d965307f972a8096c68",
+          "title": "海岸湿地研究"
+        }
+      ]
+    },
+    {
+      "stage": "未保存的远端全文不得被搜索抓取",
+      "url": "http://本地网页/?q=%E6%9E%81%E5%9C%B0%E6%B5%AE%E6%A0%87",
+      "articles": []
+    },
+    {
+      "stage": "跨来源主题搜索",
+      "url": "http://本地网页/?q=%E6%B0%94%E5%80%99",
+      "articles": [
+        {
+          "id": "b506745af196f9368fed",
+          "title": "气候观察：已读资料"
+        },
+        {
+          "id": "4d965307f972a8096c68",
+          "title": "海岸湿地研究"
+        },
+        {
+          "id": "c24dd9efeb58d955d509",
+          "title": "屋顶花园研究"
+        },
+        {
+          "id": "1868751aa094c9b09b47",
+          "title": "气候观察：城市韧性"
+        },
+        {
+          "id": "51e33332b67542c25db0",
+          "title": "气候观察：流域协作"
+        }
+      ]
+    },
+    {
+      "stage": "主题与来源组合",
+      "url": "http://本地网页/?q=%E6%B0%94%E5%80%99&feed=28430ec73a1f",
+      "articles": [
+        {
+          "id": "b506745af196f9368fed",
+          "title": "气候观察：已读资料"
+        },
+        {
+          "id": "4d965307f972a8096c68",
+          "title": "海岸湿地研究"
+        },
+        {
+          "id": "c24dd9efeb58d955d509",
+          "title": "屋顶花园研究"
+        },
+        {
+          "id": "1868751aa094c9b09b47",
+          "title": "气候观察：城市韧性"
+        }
+      ]
+    },
+    {
+      "stage": "主题与来源及已读组合",
+      "url": "http://本地网页/?q=%E6%B0%94%E5%80%99&feed=28430ec73a1f&read=read",
+      "articles": [
+        {
+          "id": "b506745af196f9368fed",
+          "title": "气候观察：已读资料"
+        }
+      ]
+    },
+    {
+      "stage": "主题与来源及未读组合",
+      "url": "http://本地网页/?q=%E6%B0%94%E5%80%99&feed=28430ec73a1f&read=unread",
+      "articles": [
+        {
+          "id": "4d965307f972a8096c68",
+          "title": "海岸湿地研究"
+        },
+        {
+          "id": "c24dd9efeb58d955d509",
+          "title": "屋顶花园研究"
+        },
+        {
+          "id": "1868751aa094c9b09b47",
+          "title": "气候观察：城市韧性"
+        }
+      ]
+    },
+    {
+      "stage": "刷新后恢复阅读链接",
+      "url": "http://本地网页/?q=%E6%B0%94%E5%80%99&feed=28430ec73a1f&read=unread",
+      "articles": [
+        {
+          "id": "4d965307f972a8096c68",
+          "title": "海岸湿地研究"
+        },
+        {
+          "id": "c24dd9efeb58d955d509",
+          "title": "屋顶花园研究"
+        },
+        {
+          "id": "1868751aa094c9b09b47",
+          "title": "气候观察：城市韧性"
+        }
+      ]
+    },
+    {
+      "stage": "新页面重开复制链接",
+      "url": "http://本地网页/?q=%E6%B0%94%E5%80%99&feed=28430ec73a1f&read=unread",
+      "articles": [
+        {
+          "id": "4d965307f972a8096c68",
+          "title": "海岸湿地研究"
+        },
+        {
+          "id": "c24dd9efeb58d955d509",
+          "title": "屋顶花园研究"
+        },
+        {
+          "id": "1868751aa094c9b09b47",
+          "title": "气候观察：城市韧性"
+        }
+      ]
+    },
+    {
+      "stage": "浏览器后退恢复阅读链接",
+      "url": "http://本地网页/?q=%E6%B0%94%E5%80%99&feed=28430ec73a1f&read=unread",
+      "articles": [
+        {
+          "id": "4d965307f972a8096c68",
+          "title": "海岸湿地研究"
+        },
+        {
+          "id": "c24dd9efeb58d955d509",
+          "title": "屋顶花园研究"
+        },
+        {
+          "id": "1868751aa094c9b09b47",
+          "title": "气候观察：城市韧性"
+        }
+      ]
+    },
+    {
+      "stage": "站内阅读返回后保留筛选",
+      "url": "http://本地网页/?q=%E6%B0%94%E5%80%99&feed=28430ec73a1f&read=unread",
+      "articles": [
+        {
+          "id": "4d965307f972a8096c68",
+          "title": "海岸湿地研究"
+        },
+        {
+          "id": "c24dd9efeb58d955d509",
+          "title": "屋顶花园研究"
+        },
+        {
+          "id": "1868751aa094c9b09b47",
+          "title": "气候观察：城市韧性"
+        }
+      ]
+    },
+    {
+      "stage": "关闭原文标签返回后保留筛选",
+      "url": "http://本地网页/?q=%E6%B0%94%E5%80%99&feed=28430ec73a1f&read=unread",
+      "articles": [
+        {
+          "id": "4d965307f972a8096c68",
+          "title": "海岸湿地研究"
+        },
+        {
+          "id": "c24dd9efeb58d955d509",
+          "title": "屋顶花园研究"
+        },
+        {
+          "id": "1868751aa094c9b09b47",
+          "title": "气候观察：城市韧性"
+        }
+      ]
+    },
+    {
+      "stage": "无结果解释",
+      "url": "http://本地网页/?q=%E4%B8%8D%E5%AD%98%E5%9C%A8%E7%9A%84%E4%B8%AD%E6%96%87%E4%B8%93%E9%A2%98&feed=28430ec73a1f&read=unread",
+      "articles": []
+    },
+    {
+      "stage": "清除专题筛选恢复全部结果",
+      "url": "http://本地网页/",
+      "articles": [
+        {
+          "id": "2826dc0295324e60fd5f",
+          "title": "周末书单"
+        },
+        {
+          "id": "b506745af196f9368fed",
+          "title": "气候观察：已读资料"
+        },
+        {
+          "id": "4d965307f972a8096c68",
+          "title": "海岸湿地研究"
+        },
+        {
+          "id": "c24dd9efeb58d955d509",
+          "title": "屋顶花园研究"
+        },
+        {
+          "id": "ff3e1daadb4ffe060c8e",
+          "title": "社区音乐日历"
+        },
+        {
+          "id": "1868751aa094c9b09b47",
+          "title": "气候观察：城市韧性"
+        },
+        {
+          "id": "51e33332b67542c25db0",
+          "title": "气候观察：流域协作"
+        }
+      ]
+    }
+  ],
+  "browser_errors": {
+    "console.error": [],
+    "pageerror": [],
+    "http_5xx": []
+  },
+  "browser_requests": [
+    {
+      "method": "GET",
+      "url": "http://本地网页/"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/tags"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/feeds"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/digest?group_by=topic"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "POST",
+      "url": "http://本地网页/api/refresh"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/feeds"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/tags"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=2826dc0295324e60fd5f"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=b506745af196f9368fed"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=4d965307f972a8096c68"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=c24dd9efeb58d955d509"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=ff3e1daadb4ffe060c8e"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=1868751aa094c9b09b47"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=51e33332b67542c25db0"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/tags"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/feeds"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/digest?group_by=topic"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=2826dc0295324e60fd5f"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=b506745af196f9368fed"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=4d965307f972a8096c68"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=c24dd9efeb58d955d509"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=ff3e1daadb4ffe060c8e"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=1868751aa094c9b09b47"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=51e33332b67542c25db0"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=2826dc0295324e60fd5f"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=b506745af196f9368fed"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=4d965307f972a8096c68"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=c24dd9efeb58d955d509"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=ff3e1daadb4ffe060c8e"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=1868751aa094c9b09b47"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=51e33332b67542c25db0"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?q=%E5%9F%8E%E5%B8%82%E9%9F%A7%E6%80%A7&sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=1868751aa094c9b09b47"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?q=%E7%BB%BF%E8%89%B2%E5%B1%8B%E9%A1%B6&sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=c24dd9efeb58d955d509"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?q=%E6%B5%B7%E7%9B%90%E5%AE%9E%E9%AA%8C&sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=4d965307f972a8096c68"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?q=%E6%9E%81%E5%9C%B0%E6%B5%AE%E6%A0%87&sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?q=%E6%B0%94%E5%80%99&sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=b506745af196f9368fed"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=4d965307f972a8096c68"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=c24dd9efeb58d955d509"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=1868751aa094c9b09b47"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=51e33332b67542c25db0"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/feeds"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?feed=28430ec73a1f&q=%E6%B0%94%E5%80%99&sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=b506745af196f9368fed"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=4d965307f972a8096c68"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=c24dd9efeb58d955d509"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=1868751aa094c9b09b47"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?feed=28430ec73a1f&q=%E6%B0%94%E5%80%99&read=read&sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=b506745af196f9368fed"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?feed=28430ec73a1f&q=%E6%B0%94%E5%80%99&read=unread&sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=4d965307f972a8096c68"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=c24dd9efeb58d955d509"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=1868751aa094c9b09b47"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/?q=%E6%B0%94%E5%80%99&feed=28430ec73a1f&read=unread"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/tags"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/feeds"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?feed=28430ec73a1f&q=%E6%B0%94%E5%80%99&read=unread&sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/digest?group_by=topic"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=4d965307f972a8096c68"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=c24dd9efeb58d955d509"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=1868751aa094c9b09b47"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/?q=%E6%B0%94%E5%80%99&feed=28430ec73a1f&read=unread"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/tags"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/feeds"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?feed=28430ec73a1f&q=%E6%B0%94%E5%80%99&read=unread&sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/digest?group_by=topic"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=4d965307f972a8096c68"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=c24dd9efeb58d955d509"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=1868751aa094c9b09b47"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/tags"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/feeds"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/digest?group_by=topic"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=2826dc0295324e60fd5f"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=b506745af196f9368fed"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=4d965307f972a8096c68"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=c24dd9efeb58d955d509"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=ff3e1daadb4ffe060c8e"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=1868751aa094c9b09b47"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=51e33332b67542c25db0"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/?q=%E6%B0%94%E5%80%99&feed=28430ec73a1f&read=unread"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/tags"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/feeds"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?feed=28430ec73a1f&q=%E6%B0%94%E5%80%99&read=unread&sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/digest?group_by=topic"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=4d965307f972a8096c68"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=c24dd9efeb58d955d509"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=1868751aa094c9b09b47"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地原文/articles/wetland"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?feed=28430ec73a1f&q=%E4%B8%8D%E5%AD%98%E5%9C%A8%E7%9A%84%E4%B8%AD%E6%96%87%E4%B8%93%E9%A2%98&read=unread&sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/feeds"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/articles?sort=newest"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/queue"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=2826dc0295324e60fd5f"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=b506745af196f9368fed"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=4d965307f972a8096c68"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=c24dd9efeb58d955d509"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=ff3e1daadb4ffe060c8e"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=1868751aa094c9b09b47"
+    },
+    {
+      "method": "GET",
+      "url": "http://本地网页/api/highlights?article_id=51e33332b67542c25db0"
+    }
+  ],
+  "source_requests": {
+    "source-a": [
+      {
+        "method": "GET",
+        "path": "/feed.xml"
+      },
+      {
+        "method": "GET",
+        "path": "/articles/wetland"
+      }
+    ],
+    "source-b": [
+      {
+        "method": "GET",
+        "path": "/feed.xml"
+      }
+    ]
+  },
+  "source_requests_after_refresh": {
+    "source-a": [
+      {
+        "method": "GET",
+        "path": "/feed.xml"
+      }
+    ],
+    "source-b": [
+      {
+        "method": "GET",
+        "path": "/feed.xml"
+      }
+    ]
+  },
+  "copied_url": "http://本地网页/?q=%E6%B0%94%E5%80%99&feed=28430ec73a1f&read=unread",
+  "original_page_url": "http://本地原文/articles/wetland",
+  "link_safety": {
+    "url_userinfo": false,
+    "query_keys": [
+      "feed",
+      "q",
+      "read"
+    ],
+    "contains_subscription_url": false,
+    "contains_article_body": false
+  },
+  "empty_result_explanation": "当前筛选结果中没有未读文章。可以调整日期、订阅源或搜索条件。\n\n当前筛选条件：关键词：不存在的中文专题 · 订阅源：专题阅读 · 城市观察 · 阅读状态：未读。\n\n清除全部筛选",
+  "readonly_checks": {
+    "article_states_unchanged": true,
+    "database_bytes_unchanged": true,
+    "mutation_requests": [],
+    "fulltext_requests": []
+  },
+  "states_before": {
+    "2826dc0295324e60fd5f": {
+      "title": "周末书单",
+      "feed_id": "28430ec73a1f",
+      "read_at": "",
+      "is_favorite": false,
+      "fulltext_fetched_at": ""
+    },
+    "b506745af196f9368fed": {
+      "title": "气候观察：已读资料",
+      "feed_id": "28430ec73a1f",
+      "read_at": "2026-12-20T18:16:57+00:00",
+      "is_favorite": false,
+      "fulltext_fetched_at": ""
+    },
+    "4d965307f972a8096c68": {
+      "title": "海岸湿地研究",
+      "feed_id": "28430ec73a1f",
+      "read_at": "",
+      "is_favorite": false,
+      "fulltext_fetched_at": "2026-12-20T18:16:57+00:00"
+    },
+    "c24dd9efeb58d955d509": {
+      "title": "屋顶花园研究",
+      "feed_id": "28430ec73a1f",
+      "read_at": "",
+      "is_favorite": true,
+      "fulltext_fetched_at": ""
+    },
+    "ff3e1daadb4ffe060c8e": {
+      "title": "社区音乐日历",
+      "feed_id": "e6eb60b822f8",
+      "read_at": "",
+      "is_favorite": false,
+      "fulltext_fetched_at": ""
+    },
+    "1868751aa094c9b09b47": {
+      "title": "气候观察：城市韧性",
+      "feed_id": "28430ec73a1f",
+      "read_at": "",
+      "is_favorite": false,
+      "fulltext_fetched_at": ""
+    },
+    "51e33332b67542c25db0": {
+      "title": "气候观察：流域协作",
+      "feed_id": "e6eb60b822f8",
+      "read_at": "",
+      "is_favorite": false,
+      "fulltext_fetched_at": ""
+    }
+  },
+  "states_after": {
+    "2826dc0295324e60fd5f": {
+      "title": "周末书单",
+      "feed_id": "28430ec73a1f",
+      "read_at": "",
+      "is_favorite": false,
+      "fulltext_fetched_at": ""
+    },
+    "b506745af196f9368fed": {
+      "title": "气候观察：已读资料",
+      "feed_id": "28430ec73a1f",
+      "read_at": "2026-12-20T18:16:57+00:00",
+      "is_favorite": false,
+      "fulltext_fetched_at": ""
+    },
+    "4d965307f972a8096c68": {
+      "title": "海岸湿地研究",
+      "feed_id": "28430ec73a1f",
+      "read_at": "",
+      "is_favorite": false,
+      "fulltext_fetched_at": "2026-12-20T18:16:57+00:00"
+    },
+    "c24dd9efeb58d955d509": {
+      "title": "屋顶花园研究",
+      "feed_id": "28430ec73a1f",
+      "read_at": "",
+      "is_favorite": true,
+      "fulltext_fetched_at": ""
+    },
+    "ff3e1daadb4ffe060c8e": {
+      "title": "社区音乐日历",
+      "feed_id": "e6eb60b822f8",
+      "read_at": "",
+      "is_favorite": false,
+      "fulltext_fetched_at": ""
+    },
+    "1868751aa094c9b09b47": {
+      "title": "气候观察：城市韧性",
+      "feed_id": "28430ec73a1f",
+      "read_at": "",
+      "is_favorite": false,
+      "fulltext_fetched_at": ""
+    },
+    "51e33332b67542c25db0": {
+      "title": "气候观察：流域协作",
+      "feed_id": "e6eb60b822f8",
+      "read_at": "",
+      "is_favorite": false,
+      "fulltext_fetched_at": ""
+    }
+  }
+}

@@ -1,0 +1,33 @@
+diff --git a/feedloom/web.py b/feedloom/web.py
+index 029eb7d..2afd462 100644
+--- a/feedloom/web.py
++++ b/feedloom/web.py
+@@ -350,12 +350,13 @@ function restoreReadingState(resetWhenEmpty=false){
+  syncReadingUrl();
+  return true;
+ }
+-function clearArticleFilters(){
++async function clearArticleFilters(){
+  selectedFeed='';searchNode.value='';articleFavoriteFilter.value='';
+  document.querySelector('#tagFilter').value='';document.querySelector('#articleDateFilter').value='';
+  document.querySelector('#articleReadFilter').value='';document.querySelector('#articleReadWeek').value='';
+  document.querySelector('#articleSort').value='newest';readingLinkStatusNode.textContent='';readingLinkFallback.hidden=true;
+- resetNewsletterPreview();syncReadingUrl();loadArticles();
++ resetNewsletterPreview();syncReadingUrl();
++ try{await loadFeeds();await loadArticles()}catch(error){say('清除筛选失败：'+error.message)}
+ }
+ async function copyReadingLink(){
+  const link=readingLinkUrl().href;
+diff --git a/scripts/smoke_topic_reading_links.py b/scripts/smoke_topic_reading_links.py
+index 6dd333f..cd968c1 100644
+--- a/scripts/smoke_topic_reading_links.py
++++ b/scripts/smoke_topic_reading_links.py
+@@ -281,8 +281,6 @@ def run_smoke(artifacts: Path, evidence: dict) -> None:
+             browser = playwright.chromium.launch(headless=True, executable_path=str(executable))
+             context = browser.new_context(viewport={"width": 1440, "height": 1100}, permissions=["clipboard-read", "clipboard-write"])
+             context.set_default_timeout(15000)
+-            context.add_init_script("document.addEventListener('DOMContentLoaded',()=>{const icon=document.createElement('link');icon.rel='icon';icon.href='data:,';document.head.append(icon)},{once:true})")
+-
+             def capture_page(page) -> None:
+                 page.on("pageerror", lambda error: evidence["browser_errors"]["pageerror"].append(str(error)))
+                 page.on("console", lambda message: evidence["browser_errors"]["console.error"].append(message.text) if message.type == "error" else None)

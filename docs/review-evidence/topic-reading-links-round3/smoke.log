@@ -1,0 +1,10 @@
+浏览器烟测：python3 scripts/smoke_topic_reading_links.py
+结果：通过（Chromium，正式网页刷新入口）
+刷新：2 个订阅源，7 篇新文章，错误 0；刷新期间每个来源仅 GET /feed.xml。
+筛选：中文关键词“气候” + 来源 + 未读；链接复制、刷新、新页面重开、后退、阅读后返回均保留条件。
+链接安全：仅 q/feed/read 参数；无 URL 用户信息、订阅地址或文章正文。
+只读：7 篇文章逐 ID 的阅读/收藏/全文时间前后相同；数据库字节不变；写入与全文抓取请求均为 0。
+抓取：只在显式打开原文时请求 /articles/wetland；搜索期间无订阅或全文额外抓取。
+浏览器错误：console.error、pageerror、HTTP 5xx 均为 0。
+机器可读证据：results-redacted.json；状态快照：states-before-redacted.json、states-after-redacted.json。
+截图：screenshots/（正式刷新、组合筛选、重开、站内阅读、原文、阅读后返回）。

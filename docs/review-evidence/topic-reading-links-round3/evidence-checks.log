@@ -1,0 +1,27 @@
+Round 3 evidence checks
+Date: 2026-12-20 UTC
+
+Complete-patch integrity:
+  a8316ee.patch SHA-256 f13e6f14a73affbc9adeb7ed9363677f61a95e0d924d7cd3cafdaa666efd830f
+  cmp with `git show --format= --binary a8316ee`: PASS (byte-identical)
+  a28c122.patch SHA-256 f599a78106d9a280e3923e354ba25d182cc9557f2d586ca78dc5310179bc2365
+  cmp with `git show --format= --binary a28c122`: PASS (byte-identical)
+
+Evidence invariants:
+  results-redacted.json status is passed: PASS
+  states-before-redacted.json equals states-after-redacted.json (7 articles): PASS
+  redacted result/state JSON contains no fulltext_text field: PASS
+  copied link query keys are exactly feed, q, read: PASS
+  copied link reports no subscription URL or article body: PASS
+  git diff --cached --check excluding a8316ee.patch: PASS
+  Standard staged whitespace check reports only five blank-at-EOL lines inside the byte-identical a8316ee.patch archive; they are retained to preserve the complete source diff.
+  `git -c core.whitespace=-blank-at-eol diff --cached --check`: PASS (all remaining whitespace checks active).
+
+Secret scan:
+  Scope: round3 evidence directory, modified smoke script, and OCR text from all six key screenshots.
+  Command: gitleaks detect --no-git --source /tmp/feedloom-evidence-finalscan.MD1oHC --redact --no-banner --report-path /tmp/feedloom-round3-gitleaks-report.json
+  Output: scan completed in 9.38s; no leaks found; findings=0.
+  OCR output and the redacted Gitleaks report remained in temporary storage; neither contains committed scan intermediates.
+
+Workflow:
+  Exact .github/workflows/ci.yml commands: 20/20 passed (see ci-exact.log).

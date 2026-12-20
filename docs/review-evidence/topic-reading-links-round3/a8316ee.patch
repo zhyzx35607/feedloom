@@ -1,0 +1,1308 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index c7f827e..5da2763 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -41,6 +41,14 @@ jobs:
+         run: python3 scripts/smoke_feed_health_retry.py
+       - name: 运行关键词专题简报端到端冒烟验证
+         run: python3 scripts/smoke_topic_digest.py
++      - name: 运行专题阅读真实入口端到端冒烟验证
++        run: python3 scripts/smoke_topic_reading.py
++      - name: 安装专题阅读链接冒烟所需的浏览器依赖
++        run: |
++          python3 -m pip install playwright
++          python3 -m playwright install --with-deps chromium
++      - name: 运行专题阅读链接端到端冒烟验证
++        run: python3 scripts/smoke_topic_reading_links.py
+       - name: 运行每日阅读简报端到端冒烟验证
+         run: python3 scripts/smoke_daily_reading_digest.py
+       - name: 运行功能测试
+diff --git a/README.md b/README.md
+index 2be08bc..5b053e6 100644
+--- a/README.md
++++ b/README.md
+@@ -65,6 +65,16 @@ python3 -m feedloom queue remove <文章ID>
+ 
+ `queue list` 会显示非空阅读笔记；可用 `queue note <文章ID> ""` 清除笔记。再次加入已有队列文章时，省略 `--note` 会保留原笔记。
+ 
++### 按关键词跨来源阅读
++
++在「订阅文章」的搜索框输入关键词，即可从全部订阅来源中查找匹配文章；选择某个来源可进一步限定范围，也可叠加「未读」或「已读」筛选。搜索只检查本地已保存的标题、摘要和正文，不会为搜索额外抓取原文，也不调用外部模型。要纳入订阅源的新文章，需先刷新订阅。此流程沿用 `python3 -m feedloom web` 的标准库网页服务，无需新增服务或安装 Web 框架。
++
++关键词、来源和阅读状态会同步到地址栏的 `q`、`feed`、`read` 参数；`feed` 使用订阅源 ID，`read` 的值为 `unread` 或 `read`。例如，`/?q=Python&read=unread` 表示跨来源查看匹配 Python 的未读文章；省略 `feed` 表示全部来源，省略 `read` 表示全部阅读状态。
++
++点击「复制阅读链接」可复制当前这三项条件；在使用同一份本地数据库的网页中重新打开链接，即可恢复筛选。链接只保存筛选条件，不包含文章内容，也不会同步数据库。点击「清除筛选」会恢复全部来源、全部阅读状态和空关键词，并清除对应的地址栏参数。
++
++在匹配文章中点击「打开文章阅读」，再点击「返回文章列表」，可回到原筛选结果。搜索、复制或打开阅读链接、切换「未读」筛选和返回列表都不会批量将文章标为已读；单篇文章的状态仍由「标记已读」或「标为已读并读下一篇」等显式操作更新。
++
+ ### 屏蔽关键词
+ 
+ 在网页的「关键词屏蔽」中可创建规则、设置适用订阅源，并在保存前预览受影响文章。关键词会匹配标题、摘要及本地已有的正文或已抓取全文；屏蔽规则不会为了匹配而额外抓取原文。当前规则不提供字段选择。规则命中后，文章会从普通文章列表和每日摘要中隐藏，但不会删除文章或改变已读状态；可在「已隐藏文章」中查看命中的规则并恢复显示。
+@@ -340,6 +350,16 @@ python3 scripts/smoke_daily_reading_digest.py
+ python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
+ ```
+ 
++要验证关键词专题阅读链接，可运行：
++
++```sh
++python3 scripts/smoke_topic_reading_links.py
++```
++
++该脚本通过临时本地 RSS、独立数据库和真实浏览器，验证跨来源关键词匹配、`q` / `feed` / `read` 链接状态、复制与清除筛选、重新打开链接和阅读后返回，以及仅筛选未读不会批量修改状态。它使用 Playwright 和 Chromium；可用 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定已有浏览器。CI 会安装该检查所需的 Playwright 与 Chromium，不需要另起 Web 框架。
++
++脚本会打印本次运行的证据目录；临时数据库、运行日志、截图和检查结果保留在该目录，默认位于 `${TMPDIR:-/tmp}` 下。排查问题时应使用本次打印的实际路径查看证据，避免混用其他运行的结果；测试不会修改用户数据库。
++
+ 要独立验证网页 OPML 导入与抓取链路，可运行：
+ 
+ ```sh
+diff --git a/feedloom/web.py b/feedloom/web.py
+index 9f52f50..029eb7d 100644
+--- a/feedloom/web.py
++++ b/feedloom/web.py
+@@ -260,7 +260,7 @@ main.mutedArticles-mode{grid-template-columns:minmax(0,1fr)}
+ </div>
+ <p class="digest-status" id="digestStatus" aria-live="polite">正在整理未读文章…</p>
+ <div id="digestGroups"></div>
+-</section><section id="articleView" hidden><div class="tools"><input id="search" type="search" placeholder="搜索文章标题和正文…" aria-label="搜索文章标题和正文"><select id="articleDateFilter" aria-label="按日期筛选文章"><option value="">全部日期</option></select><select id="articleReadFilter" aria-label="按阅读状态筛选"><option value="">全部阅读状态</option><option value="read">已读</option><option value="unread">未读</option></select><label class="health-filter">已读统计周<input id="articleReadWeek" type="date" aria-label="已读统计周，按所选日期所在周筛选"></label><select id="tagFilter" class="tag-filter" aria-label="按标签筛选"><option value="">全部标签</option></select><select id="articleSort" aria-label="文章列表排序"><option value="newest">最新优先</option><option value="oldest">最早优先</option><option value="title">标题排序</option></select><button class="secondary" id="clearBtn">清除筛选</button></div><section class="panel newsletter-panel" id="newsletterPanel"><h2>邮件简报</h2><p class="notice">按日期、订阅源和阅读状态筛选后勾选文章。选择会跨筛选保留，并可单独设置简报排序。</p><div class="newsletter-tools"><strong id="newsletterSelectionCount">已选 0 篇文章</strong><select id="newsletterSort" aria-label="简报文章排序"><option value="newest">最新优先</option><option value="oldest">最早优先</option><option value="title">标题排序</option><option value="selected">按加入选择顺序</option></select><input id="newsletterTitle" type="text" value="订阅文章简报" aria-label="邮件简报标题" placeholder="邮件简报标题"><button id="generateNewsletterBtn" type="button" disabled>生成邮件简报</button><button class="secondary" id="selectNewsletterResults" type="button">选择当前筛选结果</button><button class="secondary" id="clearNewsletterSelection" type="button">清空选择</button></div><section id="newsletterPreview" hidden><p class="notice" id="newsletterStatus" aria-live="polite"></p><div class="newsletter-tools"><button class="secondary" id="copyNewsletterHtml" type="button">复制 HTML</button><button class="secondary" id="copyNewsletterText" type="button">复制纯文本</button><button class="secondary" id="downloadNewsletterHtml" type="button">下载 HTML</button><button class="secondary" id="downloadNewsletterText" type="button">下载纯文本</button></div><div class="newsletter-previews"><section class="newsletter-preview"><h3>HTML 预览</h3><iframe id="newsletterHtmlPreview" title="邮件简报 HTML 预览" sandbox=""></iframe></section><section class="newsletter-preview"><h3>纯文本预览</h3><pre id="newsletterTextPreview"></pre></section></div></section></section><section class="panel epub-panel"><h2>制作离线阅读包</h2><p>勾选文章并调整章节顺序。导出只使用本地已保存内容，不会重新抓取或更改阅读状态。</p><div class="epub-tools"><strong class="epub-count" id="epubSelectionCount">已选 0 篇</strong><select id="epubSummaryPolicy" aria-label="摘要文章处理方式"><option value="keep">保留摘要</option><option value="skip">跳过摘要</option></select><input id="epubTitle" type="text" value="Feedloom 离线阅读包" aria-label="阅读包书名" placeholder="阅读包书名"><button class="secondary" id="selectEpubResults" type="button">选择当前筛选结果</button><button id="downloadEpub" type="button" disabled>下载 EPUB</button><button class="secondary" id="downloadReadingHtml" type="button" disabled>下载网页</button><button class="secondary" id="clearEpubSelection" type="button">清空选择</button></div><ol id="epubSelected" class="epub-selected"></ol><p id="epubPreviewStatus" class="epub-preview-note" aria-live="polite">预计纳入 0 篇。</p><ol id="epubIncludedPreview" class="epub-preview-list"></ol><p id="epubSkippedPreview" class="epub-preview-note"></p></section><div class="selection-toolbar"><strong id="selectionCount">已选 0 篇文章</strong><input id="topicTitle" type="text" placeholder="输入专题标题，例如：本周人工智能动态" aria-label="专题标题"><button id="saveTopicBtn" type="button" disabled>创建专题简报</button><button class="secondary" id="clearTopicSelection" type="button">清空选择</button></div><div class="articles" id="articles"></div></section><section id="highlightsView" hidden><div class="tools"><input id="highlightSearch" type="search" placeholder="搜索摘录、备注或文章标题…" aria-label="搜索摘录、备注或文章标题"><select id="highlightFeed" aria-label="按订阅来源筛选摘录"><option value="">全部订阅来源</option></select><select id="highlightTag" aria-label="按文章标签筛选摘录"><option value="">全部标签</option></select><strong id="highlightSelectionCount">已选 0 条摘录</strong><button class="secondary" id="exportHighlightsBtn" type="button" disabled>导出所选摘录</button></div><div class="highlight-list" id="highlights"></div></section><section id="queueView" hidden><div class="tools"><select id="queueTopic" aria-label="按主题筛选"><option value="">全部主题</option></select><label class="queue-filter"><input id="unreadOnly" type="checkbox">只看未读</label><a class="download" id="queueExport" href="/queue.md" download="feedloom-reading-queue.md">导出 Markdown</a></div><section class="panel queue-reader" id="queueReader" hidden><h2 id="queueReaderTitle"></h2><p class="queue-reader-status" id="queueReaderStatus" aria-live="polite"></p><div id="queueReaderContent"></div></section><div class="articles" id="queueArticles"></div></section><section id="topicView" class="topic-view" hidden><section class="panel topic-editor"><h2>创建与编辑专题简报</h2><p>先在“订阅文章”中勾选多篇文章，再填写标题并保存。已保存的专题可继续编辑、预览或下载 Markdown。</p><div class="topic-editor"><input id="topicTitleInView" type="text" placeholder="专题标题" aria-label="专题标题"><button id="chooseArticlesBtn" class="secondary" type="button">选择文章</button><button id="saveTopicInViewBtn" type="button">创建专题简报</button></div></section><section class="panel topic-list"><h2>已保存的专题</h2><div id="topicBriefings"></div></section><section class="panel topic-preview" id="topicPreview" hidden></section></section><section id="rulesView" class="topic-view" hidden><section class="panel rule-editor"><h2>创建与编辑自动分类规则</h2><form id="ruleForm" class="rule-form"><input id="ruleName" type="text" placeholder="规则名称，例如：招聘文章" aria-label="规则名称"><select id="ruleFeed" aria-label="订阅来源"><option value="">所有订阅来源</option></select><input id="ruleKeyword" type="text" placeholder="关键词，可留空以匹配所选来源的全部文章" aria-label="关键词"><div class="rule-checks"><label><input id="ruleTitle" type="checkbox" checked>匹配标题</label><label><input id="ruleContent" type="checkbox" checked>匹配正文</label></div><input id="ruleTag" type="text" placeholder="要添加的标签" aria-label="要添加的标签"><label class="rule-checks"><input id="ruleEnabled" type="checkbox" checked>启用规则</label><div class="rule-buttons"><button id="rulePreviewDraft" class="secondary" type="button">预览当前条件</button><button id="ruleSave" type="submit" disabled>保存规则</button><button id="ruleReset" class="secondary" type="button">新建规则</button></div></form><div id="ruleDraftPreview" class="rule-preview" hidden></div></section><section class="panel rule-list"><h2>已保存规则</h2><div id="tagRules"></div></section><section id="savedRulePreview" class="panel rule-preview" hidden></section></section><section id="keywordWatchView" class="topic-view" hidden><section class="panel topic-list"><h2>关键词关注列表</h2><p class="notice">新抓取文章命中启用中的规则后会自动出现在这里。停用规则不会移除已有命中。</p><div id="keywordWatchArticles"></div></section></section><section id="keywordRulesView" class="topic-view" hidden><section class="panel rule-editor"><h2>创建与编辑关键词关注规则</h2><form id="keywordRuleForm" class="rule-form"><input id="keywordRuleName" type="text" placeholder="规则名称，例如：Python 发布" aria-label="规则名称"><input id="keywordRuleKeyword" type="text" placeholder="关注关键词，例如：Python 3.14" aria-label="关注关键词"><div class="rule-checks"><label><input id="keywordRuleTitle" type="checkbox" checked>标题</label><label><input id="keywordRuleSummary" type="checkbox" checked>摘要</label><label><input id="keywordRuleContent" type="checkbox">正文</label><label><input id="keywordRuleAuthor" type="checkbox">作者</label></div><label class="rule-checks"><input id="keywordRuleActive" type="checkbox" checked>启用规则</label><div class="rule-buttons"><button id="keywordRuleSave" type="submit" disabled>保存规则</button><button id="keywordRuleReset" class="secondary" type="button">新建规则</button></div></form></section><section class="panel rule-list"><h2>已保存规则</h2><div id="keywordRules"></div></section></section></section><section id="muteRulesView" class="mute-view" hidden>
++</section><section id="articleView" hidden><div class="tools"><input id="search" type="search" placeholder="搜索本地标题、摘要和正文…" aria-label="搜索本地文章标题、摘要和正文"><select id="articleDateFilter" aria-label="按日期筛选文章"><option value="">全部日期</option></select><select id="articleReadFilter" aria-label="按阅读状态筛选"><option value="">全部阅读状态</option><option value="read">已读</option><option value="unread">未读</option></select><label class="health-filter">已读统计周<input id="articleReadWeek" type="date" aria-label="已读统计周，按所选日期所在周筛选"></label><select id="tagFilter" class="tag-filter" aria-label="按标签筛选"><option value="">全部标签</option></select><select id="articleSort" aria-label="文章列表排序"><option value="newest">最新优先</option><option value="oldest">最早优先</option><option value="title">标题排序</option></select><button class="secondary" id="clearArticleFilters" type="button"><span id="clearBtn">清除筛选</span></button><button class="secondary" id="copyReadingLink" type="button">复制阅读链接</button></div><p class="notice article-search-scope">仅搜索本地已保存文章的标题、摘要和正文（含已抓取全文与合并来源标题），不会实时搜索原文网页。阅读链接仅保留关键词、订阅源和阅读状态。</p><p id="readingLinkStatus" class="notice" role="status" aria-live="polite"></p><label id="readingLinkFallback" hidden>无法自动复制，请手动复制阅读链接：<input id="readingLinkField" type="text" readonly aria-label="可手动复制的阅读链接"></label><section class="panel newsletter-panel" id="newsletterPanel"><h2>邮件简报</h2><p class="notice">按日期、订阅源和阅读状态筛选后勾选文章。选择会跨筛选保留，并可单独设置简报排序。</p><div class="newsletter-tools"><strong id="newsletterSelectionCount">已选 0 篇文章</strong><select id="newsletterSort" aria-label="简报文章排序"><option value="newest">最新优先</option><option value="oldest">最早优先</option><option value="title">标题排序</option><option value="selected">按加入选择顺序</option></select><input id="newsletterTitle" type="text" value="订阅文章简报" aria-label="邮件简报标题" placeholder="邮件简报标题"><button id="generateNewsletterBtn" type="button" disabled>生成邮件简报</button><button class="secondary" id="selectNewsletterResults" type="button">选择当前筛选结果</button><button class="secondary" id="clearNewsletterSelection" type="button">清空选择</button></div><section id="newsletterPreview" hidden><p class="notice" id="newsletterStatus" aria-live="polite"></p><div class="newsletter-tools"><button class="secondary" id="copyNewsletterHtml" type="button">复制 HTML</button><button class="secondary" id="copyNewsletterText" type="button">复制纯文本</button><button class="secondary" id="downloadNewsletterHtml" type="button">下载 HTML</button><button class="secondary" id="downloadNewsletterText" type="button">下载纯文本</button></div><div class="newsletter-previews"><section class="newsletter-preview"><h3>HTML 预览</h3><iframe id="newsletterHtmlPreview" title="邮件简报 HTML 预览" sandbox=""></iframe></section><section class="newsletter-preview"><h3>纯文本预览</h3><pre id="newsletterTextPreview"></pre></section></div></section></section><section class="panel epub-panel"><h2>制作离线阅读包</h2><p>勾选文章并调整章节顺序。导出只使用本地已保存内容，不会重新抓取或更改阅读状态。</p><div class="epub-tools"><strong class="epub-count" id="epubSelectionCount">已选 0 篇</strong><select id="epubSummaryPolicy" aria-label="摘要文章处理方式"><option value="keep">保留摘要</option><option value="skip">跳过摘要</option></select><input id="epubTitle" type="text" value="Feedloom 离线阅读包" aria-label="阅读包书名" placeholder="阅读包书名"><button class="secondary" id="selectEpubResults" type="button">选择当前筛选结果</button><button id="downloadEpub" type="button" disabled>下载 EPUB</button><button class="secondary" id="downloadReadingHtml" type="button" disabled>下载网页</button><button class="secondary" id="clearEpubSelection" type="button">清空选择</button></div><ol id="epubSelected" class="epub-selected"></ol><p id="epubPreviewStatus" class="epub-preview-note" aria-live="polite">预计纳入 0 篇。</p><ol id="epubIncludedPreview" class="epub-preview-list"></ol><p id="epubSkippedPreview" class="epub-preview-note"></p></section><div class="selection-toolbar"><strong id="selectionCount">已选 0 篇文章</strong><input id="topicTitle" type="text" placeholder="输入专题标题，例如：本周人工智能动态" aria-label="专题标题"><button id="saveTopicBtn" type="button" disabled>创建专题简报</button><button class="secondary" id="clearTopicSelection" type="button">清空选择</button></div><div class="articles" id="articles"></div></section><section id="highlightsView" hidden><div class="tools"><input id="highlightSearch" type="search" placeholder="搜索摘录、备注或文章标题…" aria-label="搜索摘录、备注或文章标题"><select id="highlightFeed" aria-label="按订阅来源筛选摘录"><option value="">全部订阅来源</option></select><select id="highlightTag" aria-label="按文章标签筛选摘录"><option value="">全部标签</option></select><strong id="highlightSelectionCount">已选 0 条摘录</strong><button class="secondary" id="exportHighlightsBtn" type="button" disabled>导出所选摘录</button></div><div class="highlight-list" id="highlights"></div></section><section id="queueView" hidden><div class="tools"><select id="queueTopic" aria-label="按主题筛选"><option value="">全部主题</option></select><label class="queue-filter"><input id="unreadOnly" type="checkbox">只看未读</label><a class="download" id="queueExport" href="/queue.md" download="feedloom-reading-queue.md">导出 Markdown</a></div><section class="panel queue-reader" id="queueReader" hidden><h2 id="queueReaderTitle"></h2><p class="queue-reader-status" id="queueReaderStatus" aria-live="polite"></p><div id="queueReaderContent"></div></section><div class="articles" id="queueArticles"></div></section><section id="topicView" class="topic-view" hidden><section class="panel topic-editor"><h2>创建与编辑专题简报</h2><p>先在“订阅文章”中勾选多篇文章，再填写标题并保存。已保存的专题可继续编辑、预览或下载 Markdown。</p><div class="topic-editor"><input id="topicTitleInView" type="text" placeholder="专题标题" aria-label="专题标题"><button id="chooseArticlesBtn" class="secondary" type="button">选择文章</button><button id="saveTopicInViewBtn" type="button">创建专题简报</button></div></section><section class="panel topic-list"><h2>已保存的专题</h2><div id="topicBriefings"></div></section><section class="panel topic-preview" id="topicPreview" hidden></section></section><section id="rulesView" class="topic-view" hidden><section class="panel rule-editor"><h2>创建与编辑自动分类规则</h2><form id="ruleForm" class="rule-form"><input id="ruleName" type="text" placeholder="规则名称，例如：招聘文章" aria-label="规则名称"><select id="ruleFeed" aria-label="订阅来源"><option value="">所有订阅来源</option></select><input id="ruleKeyword" type="text" placeholder="关键词，可留空以匹配所选来源的全部文章" aria-label="关键词"><div class="rule-checks"><label><input id="ruleTitle" type="checkbox" checked>匹配标题</label><label><input id="ruleContent" type="checkbox" checked>匹配正文</label></div><input id="ruleTag" type="text" placeholder="要添加的标签" aria-label="要添加的标签"><label class="rule-checks"><input id="ruleEnabled" type="checkbox" checked>启用规则</label><div class="rule-buttons"><button id="rulePreviewDraft" class="secondary" type="button">预览当前条件</button><button id="ruleSave" type="submit" disabled>保存规则</button><button id="ruleReset" class="secondary" type="button">新建规则</button></div></form><div id="ruleDraftPreview" class="rule-preview" hidden></div></section><section class="panel rule-list"><h2>已保存规则</h2><div id="tagRules"></div></section><section id="savedRulePreview" class="panel rule-preview" hidden></section></section><section id="keywordWatchView" class="topic-view" hidden><section class="panel topic-list"><h2>关键词关注列表</h2><p class="notice">新抓取文章命中启用中的规则后会自动出现在这里。停用规则不会移除已有命中。</p><div id="keywordWatchArticles"></div></section></section><section id="keywordRulesView" class="topic-view" hidden><section class="panel rule-editor"><h2>创建与编辑关键词关注规则</h2><form id="keywordRuleForm" class="rule-form"><input id="keywordRuleName" type="text" placeholder="规则名称，例如：Python 发布" aria-label="规则名称"><input id="keywordRuleKeyword" type="text" placeholder="关注关键词，例如：Python 3.14" aria-label="关注关键词"><div class="rule-checks"><label><input id="keywordRuleTitle" type="checkbox" checked>标题</label><label><input id="keywordRuleSummary" type="checkbox" checked>摘要</label><label><input id="keywordRuleContent" type="checkbox">正文</label><label><input id="keywordRuleAuthor" type="checkbox">作者</label></div><label class="rule-checks"><input id="keywordRuleActive" type="checkbox" checked>启用规则</label><div class="rule-buttons"><button id="keywordRuleSave" type="submit" disabled>保存规则</button><button id="keywordRuleReset" class="secondary" type="button">新建规则</button></div></form></section><section class="panel rule-list"><h2>已保存规则</h2><div id="keywordRules"></div></section></section></section><section id="muteRulesView" class="mute-view" hidden>
+ <section class="panel mute-editor"><h2>关键词屏蔽</h2><p>规则会对标题、摘要、RSS 正文和本地可用的全文进行不区分大小写的包含匹配。命中的文章会从普通文章列表和摘要中隐藏，但不会删除；可在“已隐藏文章”中恢复显示。保存前先预览已有文章。</p>
+ <form id="muteRuleForm" class="mute-form"><input id="muteRuleName" type="text" placeholder="规则名称（可选）" aria-label="规则名称"><input id="muteRuleKeyword" type="text" placeholder="屏蔽关键词，例如：限时优惠" aria-label="屏蔽关键词" required>
+ <label class="mute-form-wide">适用来源<select id="muteRuleFeed"><option value="">所有订阅来源</option></select></label>
+@@ -271,7 +271,7 @@ main.mutedArticles-mode{grid-template-columns:minmax(0,1fr)}
+ </main>
+ <script>
+ const feedsNode=document.querySelector('#feeds'), articlesNode=document.querySelector('#articles'), searchNode=document.querySelector('#search'), noticeNode=document.querySelector('#notice'), queueArticlesNode=document.querySelector('#queueArticles');
+-const articleFavoriteFilter=document.createElement('select');articleFavoriteFilter.id='articleFavoriteFilter';articleFavoriteFilter.setAttribute('aria-label','按收藏状态筛选文章');articleFavoriteFilter.add(new Option('全部文章',''));articleFavoriteFilter.add(new Option('仅收藏','favorite=1'));document.querySelector('#articleView > .tools').insertBefore(articleFavoriteFilter,document.querySelector('#clearBtn'));
++const articleFavoriteFilter=document.createElement('select');articleFavoriteFilter.id='articleFavoriteFilter';articleFavoriteFilter.setAttribute('aria-label','按收藏状态筛选文章');articleFavoriteFilter.add(new Option('全部文章',''));articleFavoriteFilter.add(new Option('仅收藏','favorite=1'));document.querySelector('#articleView > .tools').insertBefore(articleFavoriteFilter,document.querySelector('#clearArticleFilters'));
+ const queueReaderNode=document.querySelector('#queueReader'),queueReaderTitle=document.querySelector('#queueReaderTitle'),queueReaderStatus=document.querySelector('#queueReaderStatus'),queueReaderContent=document.querySelector('#queueReaderContent');
+ const healthFeedsNode=document.querySelector('#healthFeeds'),healthResultNode=document.querySelector('#healthResult');
+ const keyboardHelpButton=document.querySelector('#keyboardHelpBtn'),keyboardHelpDialog=document.querySelector('#keyboardHelpDialog'),keyboardHelpClose=document.querySelector('#keyboardHelpClose');
+@@ -297,6 +297,12 @@ function canHandleReadingShortcut(event){
+ }
+ let selectedFeed='';
+ let selectedArticleIds=[];
++let currentView='digest';
++let articleRequestVersion=0;
++let articleFeeds=new Map();
++const readingLinkStatusNode=document.querySelector('#readingLinkStatus');
++const readingLinkFallback=document.querySelector('#readingLinkFallback');
++const readingLinkField=document.querySelector('#readingLinkField');
+ let queueOrder=[];
+ let activeQueueArticleId='';
+ let queueFinished=false;
+@@ -312,6 +318,57 @@ let editingKeywordRuleId='';
+ let muteRules=[];
+ let editingMuteRuleId='';
+ let mutePreviewFingerprint='';
++function readingLinkUrl(){
++ const url=new URL(location.pathname,location.origin);
++ const query=searchNode.value.trim(),readFilter=document.querySelector('#articleReadFilter').value;
++ if(query)url.searchParams.set('q',query);
++ if(/^[a-f0-9]{12}$/i.test(selectedFeed))url.searchParams.set('feed',selectedFeed.toLowerCase());
++ if(readFilter==='read'||readFilter==='unread')url.searchParams.set('read',readFilter);
++ return url;
++}
++function syncReadingUrl(){
++ if(currentView!=='articles')return;
++ const url=readingLinkUrl();
++ history.replaceState(history.state,'',url.pathname+url.search);
++}
++function restoreReadingState(resetWhenEmpty=false){
++ const params=new URLSearchParams(location.search),hasReadingState=['q','feed','read'].some(key=>params.has(key));
++ if(!hasReadingState&&!resetWhenEmpty)return false;
++ const warnings=[];
++ searchNode.value=(params.get('q')||'').trim();
++ selectedFeed='';
++ const feed=params.get('feed')||'';
++ if(feed){
++  if(/^[a-f0-9]{12}$/i.test(feed))selectedFeed=feed.toLowerCase();
++  else warnings.push('链接中的订阅源编号无效，已忽略。');
++ }
++ const readFilter=params.get('read')||'';
++ document.querySelector('#articleReadFilter').value=readFilter==='read'||readFilter==='unread'?readFilter:'';
++ if(readFilter&&readFilter!=='read'&&readFilter!=='unread')warnings.push('链接中的阅读状态无效，已忽略。');
++ readingLinkStatusNode.textContent=warnings.join(' ');
++ showView('articles',false);
++ syncReadingUrl();
++ return true;
++}
++function clearArticleFilters(){
++ selectedFeed='';searchNode.value='';articleFavoriteFilter.value='';
++ document.querySelector('#tagFilter').value='';document.querySelector('#articleDateFilter').value='';
++ document.querySelector('#articleReadFilter').value='';document.querySelector('#articleReadWeek').value='';
++ document.querySelector('#articleSort').value='newest';readingLinkStatusNode.textContent='';readingLinkFallback.hidden=true;
++ resetNewsletterPreview();syncReadingUrl();loadArticles();
++}
++async function copyReadingLink(){
++ const link=readingLinkUrl().href;
++ readingLinkFallback.hidden=true;
++ try{
++  if(!navigator.clipboard?.writeText)throw new Error('剪贴板不可用');
++  await navigator.clipboard.writeText(link);
++  readingLinkStatusNode.textContent='阅读链接已复制。';
++ }catch{
++  readingLinkField.value=link;readingLinkFallback.hidden=false;readingLinkField.focus();readingLinkField.select();
++  readingLinkStatusNode.textContent='无法自动复制，请手动复制下方链接。';
++ }
++}
+ const selectedTopicArticles=new Set();
+ const selectedNewsletterArticles=new Set();
+ const selectedEpubArticles=new Map();
+@@ -505,7 +562,7 @@ async function updateSchedule(articleId,action){if(action==='remove'){await api(
+ function makeQueueForm(article){const form=document.createElement('form');form.className='queue-action';form.dataset.articleId=article.id;form.dataset.inQueue=article.in_queue?'true':'false';const topic=document.createElement('input');topic.className='queue-topic';topic.name='topic';topic.value=article.in_queue?(article.topic||'未分类'):'未分类';topic.placeholder='主题';topic.setAttribute('aria-label','稍后阅读主题');const button=document.createElement('button');button.type='submit';button.textContent=article.in_queue?'更新主题':'加入稍后阅读';form.append(topic,button);if(article.in_queue){const position=document.createElement('small');position.className='queue-position';position.textContent=`队列第 ${article.queue_position} 篇`;form.append(position);const positionLabel=document.createElement('label');positionLabel.className='queue-position';positionLabel.textContent='调整到';const positionInput=document.createElement('input');positionInput.type='number';positionInput.min='1';positionInput.max=String(article.queue_size);positionInput.step='1';positionInput.required=true;positionInput.value=String(article.queue_position);positionInput.className='queue-position-input';positionInput.setAttribute('aria-label','调整到队列位置');positionLabel.append(positionInput);form.append(positionLabel);const savePosition=document.createElement('button');savePosition.type='button';savePosition.className='secondary';savePosition.dataset.queueAction='position';savePosition.dataset.articleId=article.id;savePosition.textContent='保存顺序';form.append(savePosition);for(const [action,label,disabled] of [['up','上移',article.queue_position<=1],['down','下移',article.queue_position>=article.queue_size]]){const move=document.createElement('button');move.type='button';move.className='secondary';move.dataset.queueAction=action;move.dataset.articleId=article.id;move.dataset.position=String(article.queue_position);move.disabled=disabled;move.textContent=label;form.append(move)}const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.dataset.queueAction='remove';remove.dataset.articleId=article.id;remove.textContent='移出稍后阅读';form.append(remove)}return form}
+ function addOriginalLink(parent,article){if(!article.link)return;let safeLink=false;try{safeLink=['http:','https:'].includes(new URL(article.link).protocol)}catch{}if(!safeLink)return;const link=document.createElement('a');link.href=article.link;link.target='_blank';link.rel='noopener noreferrer';link.textContent='查看原文';link.className='detail-link';parent.append(link)}
+ function updateOpmlExportLink(){const group=document.querySelector('#opmlExportGroup').value;const params=new URLSearchParams();if(group)params.set('group',group);document.querySelector('#opmlExportLink').href='/subscriptions.opml'+(params.toString()?'?'+params:'')}
+-async function loadFeeds(){const data=await api('/api/feeds');
++async function loadFeeds(){const data=await api('/api/feeds');articleFeeds=new Map((data.feeds||[]).map(feed=>[String(feed.id),feed]));if(selectedFeed&&!articleFeeds.has(selectedFeed)){selectedFeed='';readingLinkStatusNode.textContent='链接中的订阅源不存在，已显示全部订阅源。'}
+  const exportGroup=document.querySelector('#opmlExportGroup'),selectedGroup=exportGroup.value;
+  const groups=new Set();for(const feed of data.feeds){const path=(feed.category||'').split('/').map(part=>part.trim()).filter(Boolean);for(let depth=1;depth<=path.length;depth++)groups.add(path.slice(0,depth).join(' / '))}
+  exportGroup.replaceChildren(new Option('全部订阅',''));
+@@ -895,17 +952,19 @@ async function loadReadingStats(){
+ for(const button of [document.querySelector('#statsPreviousWeek'),document.querySelector('#statsNextWeek')])button.addEventListener('click',()=>{statsWeekValue=button.id==='statsPreviousWeek'?previousWeek(statsWeekValue):nextWeek(statsWeekValue);loadReadingStats()});
+ document.querySelector('#statsWeek').addEventListener('change',event=>{if(event.target.value){statsWeekValue=event.target.value;loadReadingStats()}});
+ async function loadArticles(){
++ const requestVersion=++articleRequestVersion;
++ syncReadingUrl();
+  try{
+   const params=new URLSearchParams();if(selectedFeed)params.set('feed',selectedFeed);if(searchNode.value.trim())params.set('q',searchNode.value.trim());if(articleFavoriteFilter.value)params.set('favorite','1');const readFilter=document.querySelector('#articleReadFilter').value,readWeek=document.querySelector('#articleReadWeek').value;if(readFilter)params.set('read',readFilter);if(readFilter==='read'&&readWeek)params.set('week_start',readWeek);const selectedTag=document.querySelector('#tagFilter').value;if(selectedTag)params.set('tag',selectedTag);const dateFilter=document.querySelector('#articleDateFilter'),selectedDate=dateFilter.value;if(selectedDate)params.set('date',selectedDate);params.set('sort',document.querySelector('#articleSort').value);for(const id of selectedArticleIds)params.append('id',id);
+-  const [data,queueData]=await Promise.all([api('/api/articles?'+params),api('/api/queue')]);queueOrder=queueData.articles||[];window.currentArticles=data.articles||[];dateFilter.replaceChildren(new Option('全部日期',''));for(const day of data.available_dates||[])dateFilter.add(new Option(day,day));dateFilter.value=[...dateFilter.options].some(option=>option.value===selectedDate)?selectedDate:'';articlesNode.replaceChildren();
+-  if(!data.articles.length){selectedArticleIds=[];const empty=document.createElement('div');empty.className='panel empty';empty.textContent=readFilter==='unread'?'当前筛选结果中没有未读文章。可以调整日期、订阅源或搜索条件。':'没有找到文章。可以更新订阅源，或调整搜索词。';articlesNode.append(empty);updateTopicSelection();renderEpubSelection();updateNewsletterSelection();return}
++  const [data,queueData]=await Promise.all([api('/api/articles?'+params),api('/api/queue')]);if(requestVersion!==articleRequestVersion)return;queueOrder=queueData.articles||[];window.currentArticles=data.articles||[];dateFilter.replaceChildren(new Option('全部日期',''));for(const day of data.available_dates||[])dateFilter.add(new Option(day,day));dateFilter.value=[...dateFilter.options].some(option=>option.value===selectedDate)?selectedDate:'';articlesNode.replaceChildren();
++  if(!data.articles.length){selectedArticleIds=[];const empty=document.createElement('div');empty.className='panel empty';const message=document.createElement('p');message.textContent=readFilter==='unread'?'当前筛选结果中没有未读文章。可以调整日期、订阅源或搜索条件。':'没有找到文章。可以更新订阅源，或调整搜索词。';const conditions=[`关键词：${searchNode.value.trim()||'不限'}`,`订阅源：${selectedFeed?(articleFeeds.get(selectedFeed)?.title||selectedFeed):'全部'}`,`阅读状态：${readFilter==='read'?'已读':readFilter==='unread'?'未读':'全部'}`];if(readWeek&&readFilter==='read')conditions.push(`已读统计周：${readWeek}`);if(selectedDate)conditions.push(`日期：${selectedDate}`);const selectedTag=document.querySelector('#tagFilter').value;if(selectedTag)conditions.push(`标签：${selectedTag}`);if(articleFavoriteFilter.value)conditions.push('收藏：仅收藏');const condition=document.createElement('p');condition.textContent='当前筛选条件：'+conditions.join(' · ')+'。';const clearButton=document.createElement('button');clearButton.type='button';clearButton.className='secondary';clearButton.textContent='清除全部筛选';clearButton.addEventListener('click',clearArticleFilters);empty.append(message,condition,clearButton);articlesNode.append(empty);updateTopicSelection();renderEpubSelection();updateNewsletterSelection();return}
+   for(const article of data.articles){
+    const card=document.createElement('article');card.className='panel article';card.dataset.articleId=article.id;const title=document.createElement('h2');const href=safeOriginalUrl(article.link);
+    if(href){const link=document.createElement('a');link.href=href;link.target='_blank';link.rel='noopener noreferrer';link.textContent=article.title||'（无标题）';title.append(link)}else title.textContent=article.title||'（无标题）';
+    const meta=document.createElement('div');meta.className='meta';meta.textContent=[article.feed_title,article.published||article.fetched_at].filter(Boolean).join(' · ');
+    const tags=document.createElement('div');for(const tag of Array.isArray(article.tags)?article.tags:[]){const label=document.createElement('span');label.className='topic-label';label.textContent=tag;tags.append(label)}
+    if(selectedEpubArticles.has(article.id))selectedEpubArticles.set(article.id,article);const duplicate=makeDuplicateDetails(article);const body=document.createElement('p');body.className='summary';body.textContent=article.summary||article.content||'';
+-   const detail=document.createElement('details');detail.className='article-detail';const detailSummary=document.createElement('summary');detailSummary.textContent='文章详情';detail.append(detailSummary);if(duplicate)detail.append(duplicate);const navigateArticle=async(id)=>{const target=[...articlesNode.querySelectorAll('.article')].find(item=>item.dataset.articleId===String(id));if(!target)return;for(const openDetail of articlesNode.querySelectorAll('.article > details.article-detail[open]'))openDetail.open=false;const targetDetail=target.querySelector(':scope > details.article-detail');if(!targetDetail)return;targetDetail.open=true;targetDetail.scrollIntoView({behavior:'smooth',block:'start'})};const navigateQueue=async(id,finished=false)=>{activeQueueArticleId=id;queueFinished=finished;showView('queue',false);await loadQueue();queueReaderNode.scrollIntoView({behavior:'smooth',block:'start'})};detail.append(makeFulltextReader(article,{articles:window.currentArticles,onNavigate:navigateArticle,queueItems:article.in_queue?queueOrder:[],onQueueNavigate:navigateQueue}),makeQueueForm(article));addOriginalLink(detail,article);
++   const detail=document.createElement('details');detail.className='article-detail';const detailSummary=document.createElement('summary');detailSummary.textContent='打开文章阅读（文章详情）';detail.append(detailSummary);if(duplicate)detail.append(duplicate);const navigateArticle=async(id)=>{const target=[...articlesNode.querySelectorAll('.article')].find(item=>item.dataset.articleId===String(id));if(!target)return;for(const openDetail of articlesNode.querySelectorAll('.article > details.article-detail[open]'))openDetail.open=false;const targetDetail=target.querySelector(':scope > details.article-detail');if(!targetDetail)return;targetDetail.open=true;targetDetail.scrollIntoView({behavior:'smooth',block:'start'})};const navigateQueue=async(id,finished=false)=>{activeQueueArticleId=id;queueFinished=finished;showView('queue',false);await loadQueue();queueReaderNode.scrollIntoView({behavior:'smooth',block:'start'})};detail.append(makeFulltextReader(article,{articles:window.currentArticles,onNavigate:navigateArticle,queueItems:article.in_queue?queueOrder:[],onQueueNavigate:navigateQueue}),makeQueueForm(article));addOriginalLink(detail,article);
+    const readStatus=document.createElement('span');readStatus.className='article-read-status';readStatus.textContent=article.read_at?'已读':'未读';
+    const readStatusButton=document.createElement('button');readStatusButton.type='button';readStatusButton.className='secondary read-status-toggle';readStatusButton.dataset.action='read-status';readStatusButton.dataset.articleId=article.id;readStatusButton.dataset.readAction=article.read_at?'unread':'read';readStatusButton.textContent=article.read_at?'标记未读':'标记已读';
+    const favoriteButton=document.createElement('button');favoriteButton.type='button';favoriteButton.className='secondary favorite-toggle';favoriteButton.dataset.action='favorite';favoriteButton.dataset.articleId=article.id;favoriteButton.textContent=article.is_favorite?'取消收藏':'收藏';favoriteButton.setAttribute('aria-pressed',String(Boolean(article.is_favorite)));
+@@ -913,7 +972,7 @@ async function loadArticles(){
+   }
+   if(selectedArticleIds.length){articlesNode.querySelector('.article')?.scrollIntoView({behavior:'smooth',block:'start'});selectedArticleIds=[]}
+   updateTopicSelection();renderEpubSelection();updateNewsletterSelection();
+- }catch(error){say(error.message)}
++ }catch(error){if(requestVersion===articleRequestVersion)say(error.message)}
+ }
+ async function openHighlight(articleId,item={}){
+  const id=String(articleId||'');if(!id){say('摘录没有关联文章。');return}
+@@ -1128,6 +1187,8 @@ async function loadUnreadDigest(){
+  }catch(error){status.textContent='未读清单加载失败：'+error.message}
+ }
+ function showView(view,load=true){
++ currentView=view;
++ if(view==='articles')syncReadingUrl();
+  const views=[['digest','digestView','digestTab'],['unreadDigest','unreadDigestView','unreadDigestTab'],['articles','articleView','articlesTab'],['readingStats','readingStatsView','readingStatsTab'],['queue','queueView','queueTab'],['highlights','highlightsView','highlightsTab'],['topics','topicView','topicsTab'],['topicDigest','topicDigestView','topicDigestTab'],['rules','rulesView','rulesTab'],['keywordWatch','keywordWatchView','keywordWatchTab'],['keywordRules','keywordRulesView','keywordRulesTab'],['health','healthView','healthTab']];
+  for(const [name,section,tab] of views){
+   const active=view===name;document.querySelector('#'+section).hidden=!(active||(name==='articles'&&view==='newsletter'));
+@@ -1166,7 +1227,7 @@ document.querySelector('#opmlConfirm').onclick=async event=>{const button=event.
+ document.addEventListener('submit',async event=>{if(!event.target.matches('.queue-action'))return;event.preventDefault();const form=event.target;const button=form.querySelector('button[type="submit"]');const articleId=form.dataset.articleId;const topic=form.elements.topic.value.trim()||'未分类';const wasQueued=form.dataset.inQueue==='true';button.disabled=true;try{await api('/api/queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:articleId,topic})});say(wasQueued?'阅读清单主题已更新。':'文章已加入稍后阅读。');await loadArticles();if(!document.querySelector('#queueView').hidden)await loadQueue()}catch(error){say('加入失败：'+error.message)}finally{button.disabled=false}});
+ document.addEventListener('click',async event=>{const button=event.target.closest('button[data-queue-action]');if(!button)return;const action=button.dataset.queueAction,articleId=button.dataset.articleId;button.disabled=true;try{if(action==='start'){activeQueueArticleId=articleId;queueFinished=false;await loadQueue();queueReaderNode.scrollIntoView({behavior:'smooth',block:'start'});return}if(action==='remove'){await api('/api/queue?article_id='+encodeURIComponent(articleId),{method:'DELETE'});if(activeQueueArticleId===articleId){activeQueueArticleId='';queueFinished=false}say('文章已移出稍后阅读。')}else{let position;if(action==='position'){const input=button.closest('.queue-action')?.querySelector('.queue-position-input');if(!input||!input.checkValidity()){input?.reportValidity();return}position=Number(input.value)}else position=Number(button.dataset.position)+(action==='up'?-1:1);await api('/api/queue/reorder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:articleId,position})});say('阅读队列顺序已保存。')}await loadArticles();if(!document.querySelector('#queueView').hidden)await loadQueue()}catch(error){say(error.message)}finally{button.disabled=false}});
+ queueArticlesNode.addEventListener('click',async event=>{const mergeButton=event.target.closest('button[data-action="merge-duplicates"]');if(mergeButton){await mergeDuplicateArticle(mergeButton);return}const button=event.target.closest('button[data-action]');if(!button)return;button.disabled=true;try{const action=button.dataset.action;const url=action==='read'?'/api/queue/read':'/api/queue?article_id='+encodeURIComponent(button.dataset.articleId);await api(url,{method:action==='read'?'POST':'DELETE',...(action==='read'?{headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:button.dataset.articleId})}:{})});say(action==='read'?'文章已标记为已读。':'文章已移出稍后阅读。');await loadQueue()}catch(error){say(error.message)}finally{button.disabled=false}});
+-searchNode.addEventListener('input',()=>{clearTimeout(window.searchTimer);window.searchTimer=setTimeout(loadArticles,180)});document.querySelector('#clearBtn').onclick=()=>{selectedFeed='';searchNode.value='';articleFavoriteFilter.value='';document.querySelector('#tagFilter').value='';document.querySelector('#articleDateFilter').value='';document.querySelector('#articleReadFilter').value='';document.querySelector('#articleReadWeek').value='';document.querySelector('#articleSort').value='newest';resetNewsletterPreview();loadFeeds();loadArticles()};
++searchNode.addEventListener('input',()=>{articleRequestVersion++;syncReadingUrl();clearTimeout(window.searchTimer);window.searchTimer=setTimeout(loadArticles,180)});document.querySelector('#clearArticleFilters').addEventListener('click',clearArticleFilters);document.querySelector('#copyReadingLink').addEventListener('click',copyReadingLink);readingLinkField.addEventListener('focus',()=>readingLinkField.select());
+ document.querySelector('#newsletterTab').onclick=()=>showView('newsletter');document.querySelector('#digestTab').onclick=()=>showView('digest');document.querySelector('#articlesTab').onclick=()=>showView('articles');document.querySelector('#savedSearchesTab').onclick=async()=>{showView('articles');const button=document.querySelector('#savedSearchesTab');button.classList.add('active');button.classList.remove('secondary');document.querySelector('#articlesTab').classList.remove('active');document.querySelector('#articlesTab').classList.add('secondary');await loadSavedSearches();document.querySelector('#savedSearchesPanel').scrollIntoView({behavior:'smooth',block:'start'})};document.querySelector('#readingStatsTab').onclick=()=>showView('readingStats');document.querySelector('#queueTab').onclick=()=>showView('queue');document.querySelector('#highlightsTab').onclick=()=>showView('highlights');document.querySelector('#topicsTab').onclick=()=>showView('topics');document.querySelector('#healthTab').onclick=()=>showView('health');document.querySelector('#healthReload').onclick=loadFeedHealth;
+ document.querySelector('#healthFilter').addEventListener('change',loadFeedHealth);
+ healthFeedsNode.addEventListener('click',event=>{const button=event.target.closest('button[data-redirect-feed-id],button[data-retry-feed-id]');if(!button)return;if(button.hasAttribute('data-redirect-feed-id'))confirmFeedUrl(button);else retryFeed(button)});
+@@ -1176,6 +1237,8 @@ updateTopicSelection();
+ updateNewsletterSelection();
+ updateTagRuleForm();
+ updateKeywordRuleForm();
++restoreReadingState();
++window.addEventListener('popstate',()=>{if(currentView==='articles'&&restoreReadingState(true))loadArticles()});
+ loadTags();
+ loadFeeds().then(()=>Promise.all([loadArticles(),loadDigest()])).catch(error=>say(error.message));
+ </script>
+diff --git a/scripts/smoke_topic_reading.py b/scripts/smoke_topic_reading.py
+new file mode 100644
+index 0000000..2f9d3af
+--- /dev/null
++++ b/scripts/smoke_topic_reading.py
+@@ -0,0 +1,290 @@
++#!/usr/bin/env python3
++"""通过本地 RSS 验证网页专题匹配、阅读状态与重启持久化。"""
++
++from __future__ import annotations
++
++from contextlib import ExitStack
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++import json
++from pathlib import Path
++import sys
++import tempfile
++import threading
++from urllib.parse import quote
++from xml.etree import ElementTree
++
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++
++from feedloom.smoke import _free_port, _request, _start_web, _stop_web, _wait_for_web
++
++
++def require(condition: bool, message: str) -> None:
++    if not condition:
++        raise RuntimeError(message)
++
++
++def request_json(base_url: str, path: str, method: str = "GET", payload: dict | None = None) -> dict:
++    response = _request(base_url + path, method, payload)
++    try:
++        return json.loads(response.decode("utf-8"))
++    except (UnicodeDecodeError, json.JSONDecodeError) as error:
++        raise RuntimeError(f"{method} {path} returned invalid JSON: {error}") from error
++
++
++def topic_articles(base_url: str, search: dict) -> list[dict]:
++    search_id = quote(search["id"], safe="")
++    articles = request_json(base_url, f"/api/saved-searches/{search_id}/articles").get("articles")
++    require(isinstance(articles, list), f"Saved topic {search.get('name')!r} returned no article list")
++    return articles
++
++
++def titles(articles: list[dict]) -> set[str]:
++    return {article["title"] for article in articles}
++
++
++def make_feed_server(feed_title: str, initial_entries: list[tuple[str, str, str]]):
++    state = {"entries": list(initial_entries)}
++
++    class FeedHandler(BaseHTTPRequestHandler):
++        def do_GET(self) -> None:
++            if self.path != "/feed.xml":
++                self.send_error(404)
++                return
++            root = ElementTree.Element("rss", {"version": "2.0"})
++            channel = ElementTree.SubElement(root, "channel")
++            ElementTree.SubElement(channel, "title").text = feed_title
++            ElementTree.SubElement(channel, "link").text = (
++                f"http://127.0.0.1:{self.server.server_port}/"
++            )
++            for slug, title, summary in state["entries"]:
++                item = ElementTree.SubElement(channel, "item")
++                ElementTree.SubElement(item, "title").text = title
++                ElementTree.SubElement(item, "link").text = (
++                    f"http://127.0.0.1:{self.server.server_port}/articles/{slug}"
++                )
++                ElementTree.SubElement(item, "description").text = summary
++            document = ElementTree.tostring(root, encoding="utf-8", xml_declaration=True)
++            self.send_response(200)
++            self.send_header("Content-Type", "application/rss+xml; charset=utf-8")
++            self.send_header("Content-Length", str(len(document)))
++            self.end_headers()
++            self.wfile.write(document)
++
++        def log_message(self, *_args: object) -> None:
++            pass
++
++    server = ThreadingHTTPServer(("127.0.0.1", 0), FeedHandler)
++    server.daemon_threads = True
++    thread = threading.Thread(target=server.serve_forever, daemon=True)
++    thread.start()
++    return server, thread, state
++
++
++def stop_feed_server(server: ThreadingHTTPServer, thread: threading.Thread) -> None:
++    server.shutdown()
++    server.server_close()
++    thread.join(timeout=5)
++
++
++def main() -> int:
++    feed_servers = []
++    try:
++        server_a, thread_a, state_a = make_feed_server(
++            "本地来源 A",
++            [
++                ("climate-outlook", "Climate outlook", "Regional temperatures"),
++                ("solar-launch", "Solar panel launch", "Climate-friendly generation"),
++                ("solar-storage", "Solar storage guide", "Battery systems"),
++            ],
++        )
++        server_b, thread_b, _state_b = make_feed_server(
++            "本地来源 B",
++            [
++                ("climate-budget", "Climate budget report", "Solar investment"),
++                ("community-calendar", "Community calendar", "Local events"),
++            ],
++        )
++        feed_servers.extend(((server_a, thread_a), (server_b, thread_b)))
++
++        with (
++            tempfile.TemporaryDirectory(prefix="feedloom-topic-reading-") as directory,
++            ExitStack() as cleanup,
++        ):
++            for server, thread in feed_servers:
++                cleanup.callback(stop_feed_server, server, thread)
++
++            database = Path(directory) / "feedloom.json"
++            port = _free_port()
++            base_url = f"http://127.0.0.1:{port}"
++
++            def boot_web():
++                process = _start_web(database, port)
++                cleanup.callback(_stop_web, process)
++                _wait_for_web(process, base_url)
++                return process
++
++            web_process = boot_web()
++
++            opml = ElementTree.Element("opml", {"version": "2.0"})
++            body = ElementTree.SubElement(opml, "body")
++            for title, server in (("本地来源 A", server_a), ("本地来源 B", server_b)):
++                ElementTree.SubElement(
++                    body,
++                    "outline",
++                    {
++                        "type": "rss",
++                        "text": title,
++                        "xmlUrl": f"http://127.0.0.1:{server.server_port}/feed.xml",
++                    },
++                )
++            preview = request_json(
++                base_url,
++                "/api/opml/preview",
++                "POST",
++                {"xml": ElementTree.tostring(opml, encoding="unicode")},
++            )
++            require(len(preview.get("feeds", [])) == 2, "OPML preview did not return both local feeds")
++            imported = request_json(
++                base_url, "/api/opml/import", "POST", {"feeds": preview["feeds"]}
++            )
++            require(imported.get("added") == 2, f"Expected two imported feeds, got {imported}")
++
++            feed_by_url = {
++                feed["url"]: feed for feed in request_json(base_url, "/api/feeds")["feeds"]
++            }
++            feed_a = feed_by_url[f"http://127.0.0.1:{server_a.server_port}/feed.xml"]
++            feed_b = feed_by_url[f"http://127.0.0.1:{server_b.server_port}/feed.xml"]
++
++            first_refresh = request_json(base_url, "/api/refresh", "POST", {})
++            require(first_refresh.get("new_articles") == 5, f"Expected five initial articles, got {first_refresh}")
++            require(not first_refresh.get("errors"), f"Initial refresh had errors: {first_refresh['errors']}")
++
++            any_a = request_json(
++                base_url,
++                "/api/saved-searches",
++                "POST",
++                {
++                    "name": "任一关键词 · 来源 A",
++                    "keywords": ["climate", "solar"],
++                    "keyword_mode": "any",
++                    "feed_ids": [feed_a["id"]],
++                },
++            )["search"]
++            all_a = request_json(
++                base_url,
++                "/api/saved-searches",
++                "POST",
++                {
++                    "name": "全部关键词 · 来源 A",
++                    "keywords": ["climate", "solar"],
++                    "keyword_mode": "all",
++                    "feed_ids": [feed_a["id"]],
++                },
++            )["search"]
++            all_b = request_json(
++                base_url,
++                "/api/saved-searches",
++                "POST",
++                {
++                    "name": "全部关键词 · 来源 B",
++                    "keywords": ["climate", "solar"],
++                    "keyword_mode": "all",
++                    "feed_ids": [feed_b["id"]],
++                },
++            )["search"]
++
++            require(
++                titles(topic_articles(base_url, any_a))
++                == {"Climate outlook", "Solar panel launch", "Solar storage guide"},
++                "Any-keyword matching or source-A scoping returned unexpected articles",
++            )
++            all_a_results = topic_articles(base_url, all_a)
++            require(titles(all_a_results) == {"Solar panel launch"}, "All-keyword matching failed for source A")
++            require(
++                all_a_results[0].get("match_evidence")
++                == [
++                    {"keyword": "climate", "locations": ["summary"]},
++                    {"keyword": "solar", "locations": ["title"]},
++                ],
++                f"Unexpected source-A match evidence: {all_a_results[0].get('match_evidence')}",
++            )
++            all_b_results = topic_articles(base_url, all_b)
++            require(titles(all_b_results) == {"Climate budget report"}, "Source-B scope was not applied")
++            require(
++                all_b_results[0].get("match_evidence")
++                == [
++                    {"keyword": "climate", "locations": ["title"]},
++                    {"keyword": "solar", "locations": ["summary"]},
++                ],
++                f"Unexpected source-B match evidence: {all_b_results[0].get('match_evidence')}",
++            )
++
++            state_a["entries"].append(
++                ("climate-solar-grid", "Climate solar grid update", "New battery generation")
++            )
++            second_refresh = request_json(base_url, "/api/refresh", "POST", {})
++            require(second_refresh.get("new_articles") == 1, f"Expected one new article, got {second_refresh}")
++            require(not second_refresh.get("errors"), f"Second refresh had errors: {second_refresh['errors']}")
++            refreshed_articles = topic_articles(base_url, all_a)
++            require(
++                "Climate solar grid update" in titles(refreshed_articles),
++                "A newly fetched matching article did not enter the saved topic",
++            )
++            new_article = next(
++                article for article in refreshed_articles if article["title"] == "Climate solar grid update"
++            )
++
++            request_json(base_url, "/api/digest/read", "POST", {"article_id": new_article["id"]})
++            favorite = request_json(
++                base_url,
++                f"/api/articles/{quote(new_article['id'], safe='')}/favorite",
++                "POST",
++            )
++            require(favorite.get("is_favorite") is True, f"Could not favorite the new article: {favorite}")
++            persisted_article = next(
++                article
++                for article in topic_articles(base_url, all_a)
++                if article["id"] == new_article["id"]
++            )
++            require(bool(persisted_article.get("read_at")), "Read state was not returned after marking read")
++            require(persisted_article.get("is_favorite") is True, "Favorite state was not returned after toggling")
++
++            _stop_web(web_process)
++            boot_web()
++
++            persisted_searches = request_json(base_url, "/api/saved-searches").get("searches", [])
++            persisted_by_name = {search["name"]: search for search in persisted_searches}
++            require(len(persisted_by_name) == 3, "Saved topics did not persist across web restart")
++            persisted_all_a = persisted_by_name["全部关键词 · 来源 A"]
++            require(
++                persisted_all_a.get("keywords") == ["climate", "solar"]
++                and persisted_all_a.get("keyword_mode") == "all"
++                and persisted_all_a.get("feed_ids") == [feed_a["id"]],
++                f"Saved topic rules did not persist: {persisted_all_a}",
++            )
++            restarted_article = next(
++                article
++                for article in topic_articles(base_url, persisted_all_a)
++                if article["id"] == new_article["id"]
++            )
++            require(bool(restarted_article.get("read_at")), "Read state did not persist across web restart")
++            require(restarted_article.get("is_favorite") is True, "Favorite state did not persist across web restart")
++
++    except Exception:
++        raise
++    finally:
++        for server, thread in feed_servers:
++            if not thread.is_alive():
++                continue
++            server.shutdown()
++            server.server_close()
++            thread.join(timeout=5)
++
++    print("Topic reading smoke passed: OPML, matching, scope, refresh, evidence, read/favorite, restart.")
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/scripts/smoke_topic_reading.sh b/scripts/smoke_topic_reading.sh
+index 4a47538..0bb0500 100755
+--- a/scripts/smoke_topic_reading.sh
++++ b/scripts/smoke_topic_reading.sh
+@@ -372,8 +372,46 @@ try:
+         require(bool(restarted_article["read_at"]), "Read state did not persist across web restart")
+         require(restarted_article["is_favorite"] is True, "Favorite state did not persist across web restart")
+         page.reload(wait_until="domcontentloaded")
++
++        page.locator("#topicDigestTab").click()
++        page.locator("#topicDigestKeyword").fill("Climate solar grid update")
++        page.locator("#topicDigestForm button[type='submit']").click()
++        topic_link = page.get_by_role("link", name="Climate solar grid update", exact=True)
++        topic_link.wait_for(state="visible")
++        topic_original_url = f"http://127.0.0.1:{server_a.server_port}/articles/climate-solar-grid"
++        require(
++            topic_link.get_attribute("href") == topic_original_url,
++            "Keyword briefing title did not link to the original article",
++        )
++        require(
++            topic_link.get_attribute("target") == "_blank",
++            "Keyword briefing link did not open a new tab",
++        )
++        require(
++            topic_link.get_attribute("rel") == "noopener noreferrer",
++            "Keyword briefing link is missing safe new-tab rel attributes",
++        )
++
++        def fulfill_topic_article(route) -> None:
++            route.fulfill(status=200, content_type="text/html", body="<title>Original article</title>")
++
++        page.context.route(topic_original_url, fulfill_topic_article)
++        popup = None
++        try:
++            with page.expect_popup() as popup_info:
++                topic_link.click()
++            popup = popup_info.value
++            popup.wait_for_load_state("domcontentloaded")
++            require(popup.url == topic_original_url, "Keyword briefing link opened the wrong article")
++        finally:
++            page.context.unroute(topic_original_url)
++            if popup is not None:
++                popup.close()
+         require_browser_clean(browser_errors)
+-        print("Topic reading smoke passed: OPML, matching, scope, refresh, evidence, read/favorite, restart, browser.")
++        print(
++            "Topic reading smoke passed: OPML, matching, scope, refresh, evidence, read/favorite, "
++            "restart, browser, and keyword briefing original link."
++        )
+ finally:
+     try:
+         if browser is not None:
+diff --git a/scripts/smoke_topic_reading_links.py b/scripts/smoke_topic_reading_links.py
+new file mode 100644
+index 0000000..6dd333f
+--- /dev/null
++++ b/scripts/smoke_topic_reading_links.py
+@@ -0,0 +1,484 @@
++#!/usr/bin/env python3
++"""用真实本地 RSS、正式网页入口与已有 Chromium 验证专题阅读链接。"""
++
++from __future__ import annotations
++
++import argparse
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++import importlib.util
++import json
++import os
++from pathlib import Path
++import shutil
++import socket
++import subprocess
++import sys
++import tempfile
++import threading
++import time
++import traceback
++from urllib.error import HTTPError, URLError
++from urllib.parse import parse_qs, urlsplit
++from urllib.request import Request, urlopen
++from xml.etree import ElementTree
++
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++sys.dont_write_bytecode = True
++
++SOURCE_A = "专题阅读 · 城市观察"
++SOURCE_B = "专题阅读 · 流域周刊"
++TITLE_MATCH = "气候观察：城市韧性"
++SUMMARY_MATCH = "屋顶花园研究"
++FULLTEXT_MATCH = "海岸湿地研究"
++READ_MATCH = "气候观察：已读资料"
++OTHER_MATCH = "气候观察：流域协作"
++UNRELATED_A = "周末书单"
++UNRELATED_B = "社区音乐日历"
++SAVED_FULLTEXT = "已保存的离线全文：气候变化中的海盐实验，记录湿地保护的长期成果。"
++ALL_TITLES = {TITLE_MATCH, SUMMARY_MATCH, FULLTEXT_MATCH, READ_MATCH, OTHER_MATCH, UNRELATED_A, UNRELATED_B}
++MATCHING_TITLES = {TITLE_MATCH, SUMMARY_MATCH, FULLTEXT_MATCH, READ_MATCH, OTHER_MATCH}
++UNREAD_SOURCE_A = {TITLE_MATCH, SUMMARY_MATCH, FULLTEXT_MATCH}
++
++
++def require(condition: bool, message: str) -> None:
++    if not condition:
++        raise RuntimeError(message)
++
++
++def write_json(path: Path, payload: object) -> None:
++    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
++
++
++def bootstrap_playwright(artifacts: Path) -> int | None:
++    try:
++        available = importlib.util.find_spec("playwright.sync_api") is not None
++    except ModuleNotFoundError:
++        available = False
++    if available:
++        return None
++    require(not os.environ.get("FEEDLOOM_LINKS_SMOKE_BOOTSTRAPPED"), "临时虚拟环境中仍缺少 Playwright，请查看 bootstrap.log。")
++    environment = dict(os.environ, FEEDLOOM_LINKS_SMOKE_BOOTSTRAPPED="1")
++    virtualenv = artifacts / "python-venv"
++    print("未安装 Playwright Python 包，正在 TMPDIR 中创建临时虚拟环境；不会下载浏览器。", flush=True)
++    with (artifacts / "bootstrap.log").open("a", encoding="utf-8") as log:
++        for command in (
++            [sys.executable, "-m", "venv", str(virtualenv)],
++            [str(virtualenv / "bin" / "python"), "-m", "pip", "install", "--no-input", "--no-cache-dir", "playwright"],
++        ):
++            result = subprocess.run(command, cwd=artifacts, env=environment, stdout=log, stderr=subprocess.STDOUT)
++            require(result.returncode == 0, "Playwright Python 依赖自举失败，请查看 bootstrap.log；本脚本不会安装 Chromium。")
++    return subprocess.call(
++        [str(virtualenv / "bin" / "python"), str(Path(__file__).resolve()), "--artifacts-dir", str(artifacts)],
++        cwd=ROOT,
++        env=environment,
++    )
++
++
++def existing_chromium(playwright) -> Path:
++    explicit = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE")
++    if explicit:
++        executable = Path(explicit).expanduser().resolve()
++        require(executable.is_file() and os.access(executable, os.X_OK), f"指定的已有 Chromium 不可执行：{executable}")
++        return executable
++    expected = Path(playwright.chromium.executable_path)
++    if expected.is_file():
++        return expected
++    roots = [Path.home() / ".cache" / "ms-playwright"]
++    for variable in ("PLAYWRIGHT_BROWSERS_PATH", "FEEDLOOM_ORIGINAL_XDG_CACHE_HOME"):
++        value = os.environ.get(variable)
++        if value and value != "0":
++            roots.append(Path(value) / "ms-playwright" if variable.endswith("CACHE_HOME") else Path(value))
++    candidates = [candidate for root in roots for candidate in root.glob("chromium-*/chrome-linux*/chrome")]
++    candidates.sort(key=lambda candidate: candidate.stat().st_mtime, reverse=True)
++    for candidate in candidates:
++        if os.access(candidate, os.X_OK):
++            return candidate
++    for name in ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable"):
++        executable = shutil.which(name)
++        if executable:
++            return Path(executable)
++    raise RuntimeError("没有找到已有 Chromium。请设置 PLAYWRIGHT_CHROMIUM_EXECUTABLE 指向现有浏览器，或在 CI 中预先准备 Chromium；本脚本绝不下载浏览器。")
++
++
++def fixture_server(artifacts: Path, name: str, title: str, entries: list[dict]):
++    requests: list[dict] = []
++    fixture = artifacts / f"{name}.xml"
++    article_paths = {"/articles/" + entry["slug"]: entry for entry in entries}
++
++    class SourceHandler(BaseHTTPRequestHandler):
++        def do_GET(self) -> None:
++            requests.append({"method": "GET", "path": self.path})
++            if self.path == "/feed.xml":
++                document = fixture.read_bytes()
++                content_type = "application/rss+xml; charset=utf-8"
++            elif self.path in article_paths:
++                entry = article_paths[self.path]
++                document = (
++                    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
++                    '<link rel="icon" href="data:,"><title>真实本地原文</title></head><body>'
++                    f'<article><h1>{entry["title"]}</h1><p>这是通过本地 HTTP 服务实际打开的原文页面。</p>'
++                    "<p>未保存的远端暗号：极地浮标。</p></article></body></html>"
++                ).encode("utf-8")
++                content_type = "text/html; charset=utf-8"
++            elif self.path == "/favicon.ico":
++                self.send_response(204)
++                self.end_headers()
++                return
++            else:
++                self.send_error(404)
++                return
++            self.send_response(200)
++            self.send_header("Content-Type", content_type)
++            self.send_header("Content-Length", str(len(document)))
++            self.end_headers()
++            self.wfile.write(document)
++
++        def log_message(self, *_arguments: object) -> None:
++            pass
++
++    server = ThreadingHTTPServer(("127.0.0.1", 0), SourceHandler)
++    server.daemon_threads = True
++    origin = f"http://127.0.0.1:{server.server_port}"
++    rss = ElementTree.Element("rss", {"version": "2.0"})
++    channel = ElementTree.SubElement(rss, "channel")
++    ElementTree.SubElement(channel, "title").text = title
++    ElementTree.SubElement(channel, "link").text = origin + "/"
++    for index, entry in enumerate(entries, start=1):
++        item = ElementTree.SubElement(channel, "item")
++        ElementTree.SubElement(item, "title").text = entry["title"]
++        ElementTree.SubElement(item, "description").text = entry["summary"]
++        ElementTree.SubElement(item, "link").text = origin + "/articles/" + entry["slug"]
++        ElementTree.SubElement(item, "pubDate").text = f"{index:02d} Dec 2026 10:00:00 GMT"
++    fixture.write_bytes(ElementTree.tostring(rss, encoding="utf-8", xml_declaration=True))
++    thread = threading.Thread(target=server.serve_forever, daemon=True)
++    thread.start()
++    return server, thread, requests
++
++
++def request_json(base_url: str, path: str, method: str = "GET", payload: dict | None = None) -> dict:
++    document = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
++    headers = {"Content-Type": "application/json"} if document is not None else {}
++    request = Request(base_url + path, data=document, headers=headers, method=method)
++    try:
++        with urlopen(request, timeout=15) as response:
++            return json.loads(response.read().decode("utf-8"))
++    except HTTPError as error:
++        raise RuntimeError(f"{method} {path} 返回 HTTP {error.code}：{error.read().decode('utf-8', errors='replace')}") from error
++
++
++def start_web(database: Path, artifacts: Path):
++    with socket.socket() as connection:
++        connection.bind(("127.0.0.1", 0))
++        port = connection.getsockname()[1]
++    log_path = artifacts / "web.log"
++    log = log_path.open("a", encoding="utf-8")
++    command = [sys.executable, "-u", "-m", "feedloom", "--db", str(database), "web", "--host", "127.0.0.1", "--port", str(port)]
++    process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
++    return process, log, f"http://127.0.0.1:{port}"
++
++
++def wait_for_web(process, base_url: str) -> None:
++    deadline = time.monotonic() + 20
++    while time.monotonic() < deadline:
++        require(process.poll() is None, f"正式网页进程提前退出：{process.returncode}，请查看 web.log。")
++        try:
++            require(isinstance(request_json(base_url, "/api/feeds").get("feeds"), list), "网页就绪响应无效。")
++            return
++        except (URLError, OSError):
++            time.sleep(0.1)
++    raise RuntimeError("正式网页服务未能及时启动，请查看 web.log。")
++
++
++def state_snapshot(articles: list[dict]) -> dict:
++    return {
++        article["id"]: {
++            "title": article["title"],
++            "feed_id": article["feed_id"],
++            "read_at": article.get("read_at", ""),
++            "is_favorite": bool(article.get("is_favorite", False)),
++            "fulltext_fetched_at": article.get("fulltext_fetched_at", ""),
++            "fulltext_text": article.get("fulltext_text", ""),
++        }
++        for article in articles
++    }
++
++
++def assert_filters(page, query: str = "", feed: str = "", read: str = "", source: str = "") -> None:
++    parameters = parse_qs(urlsplit(page.url).query)
++    for key, expected in (("q", query), ("feed", feed), ("read", read)):
++        require(parameters.get(key, [""]) == [expected], f"URL 中的 {key} 未还原：{page.url}")
++    require(page.locator("#search").input_value() == query, "搜索输入框未还原。")
++    require(page.locator("#articleReadFilter").input_value() == read, "已读筛选未还原。")
++    require(page.locator("#articleView").is_visible(), "阅读链接没有自动进入文章列表。")
++    selected_source = page.locator("#feeds .feed.active").inner_text()
++    require((source in selected_source) if feed else selected_source == "全部文章", f"订阅源选中态未还原：{selected_source}")
++
++
++def assert_results(page, expected: set[str], label: str, evidence: dict) -> None:
++    page.wait_for_function(
++        "expected => !document.querySelector('#articleView').hidden && "
++        "JSON.stringify([...document.querySelectorAll('#articles .article h2')].map(node => node.textContent.trim()).sort()) === JSON.stringify([...expected].sort())",
++        arg=sorted(expected),
++    )
++    if not expected:
++        page.locator("#articles .empty").wait_for(state="visible")
++    page.wait_for_load_state("networkidle")
++    actual = page.locator("#articles .article").evaluate_all(
++        "cards => cards.map(card => ({id: card.dataset.articleId, title: card.querySelector('h2').textContent.trim()}))"
++    )
++    require({article["title"] for article in actual} == expected, f"{label} 的实际结果集不符：{actual}")
++    expected_ids = {evidence["article_ids"][title] for title in expected}
++    require({article["id"] for article in actual} == expected_ids, f"{label} 的实际文章 ID 不符：{actual}")
++    evidence["stages"].append({"stage": label, "url": page.url, "articles": actual})
++
++
++def run_smoke(artifacts: Path, evidence: dict) -> None:
++    from playwright.sync_api import sync_playwright
++
++    from feedloom.store import Store
++
++    servers = []
++    process = None
++    web_log = None
++    browser = None
++    database = artifacts / "feedloom.json"
++    fixture_entries = (
++        ("source-a", SOURCE_A, [
++            {"slug": "urban", "title": TITLE_MATCH, "summary": "城市适应能力的长期观察。"},
++            {"slug": "garden", "title": SUMMARY_MATCH, "summary": "绿色屋顶如何应对气候变化。"},
++            {"slug": "wetland", "title": FULLTEXT_MATCH, "summary": "本文仅提供简短的湿地研究摘要。"},
++            {"slug": "archive", "title": READ_MATCH, "summary": "已经读过的历史资料。"},
++            {"slug": "books", "title": UNRELATED_A, "summary": "文学与历史的新书推荐。"},
++        ]),
++        ("source-b", SOURCE_B, [
++            {"slug": "river", "title": OTHER_MATCH, "summary": "跨地区合作的调查记录。"},
++            {"slug": "music", "title": UNRELATED_B, "summary": "本周的室内乐与合唱安排。"},
++        ]),
++    )
++    try:
++        opml = ElementTree.Element("opml", {"version": "2.0"})
++        body = ElementTree.SubElement(opml, "body")
++        for name, title, entries in fixture_entries:
++            server, thread, requests = fixture_server(artifacts, name, title, entries)
++            servers.append((server, thread, requests))
++            evidence["source_requests"][name] = requests
++            ElementTree.SubElement(body, "outline", {"type": "rss", "text": title, "xmlUrl": f"http://127.0.0.1:{server.server_port}/feed.xml"})
++        opml_xml = ElementTree.tostring(opml, encoding="unicode")
++        (artifacts / "subscriptions.opml").write_text(opml_xml, encoding="utf-8")
++        process, web_log, base_url = start_web(database, artifacts)
++        evidence["base_url"] = base_url
++        wait_for_web(process, base_url)
++        preview = request_json(base_url, "/api/opml/preview", "POST", {"xml": opml_xml})
++        require(len(preview.get("feeds", [])) == 2, f"OPML 未预览两个真实 RSS：{preview}")
++        imported = request_json(base_url, "/api/opml/import", "POST", {"feeds": preview["feeds"]})
++        require(imported.get("added") == 2, f"OPML 未导入两个真实 RSS：{imported}")
++
++        with sync_playwright() as playwright:
++            executable = existing_chromium(playwright)
++            evidence["chromium"] = str(executable)
++            browser = playwright.chromium.launch(headless=True, executable_path=str(executable))
++            context = browser.new_context(viewport={"width": 1440, "height": 1100}, permissions=["clipboard-read", "clipboard-write"])
++            context.set_default_timeout(15000)
++            context.add_init_script("document.addEventListener('DOMContentLoaded',()=>{const icon=document.createElement('link');icon.rel='icon';icon.href='data:,';document.head.append(icon)},{once:true})")
++
++            def capture_page(page) -> None:
++                page.on("pageerror", lambda error: evidence["browser_errors"]["pageerror"].append(str(error)))
++                page.on("console", lambda message: evidence["browser_errors"]["console.error"].append(message.text) if message.type == "error" else None)
++
++            context.on("page", capture_page)
++            context.on("request", lambda request: evidence["browser_requests"].append({"method": request.method, "url": request.url}))
++            context.on("response", lambda response: evidence["browser_errors"]["http_5xx"].append(f"HTTP {response.status} {response.url}") if response.status >= 500 else None)
++            page = context.new_page()
++            page.goto(base_url + "/", wait_until="networkidle")
++            page.locator("#articlesTab").click()
++            with page.expect_response(lambda response: urlsplit(response.url).path == "/api/refresh" and response.request.method == "POST") as refresh_response:
++                page.locator("#refreshBtn").click()
++            refreshed = refresh_response.value.json()
++            require(refreshed.get("new_articles") == 7 and not refreshed.get("errors"), f"正式网页刷新未抓取七篇文章：{refreshed}")
++            page.wait_for_function("!document.querySelector('#refreshBtn').disabled && document.querySelectorAll('#articles .article').length === 7")
++            page.wait_for_load_state("networkidle")
++            evidence["official_refresh"] = refreshed
++            baseline_requests = {name: list(requests) for name, requests in evidence["source_requests"].items()}
++            require(all(requests == [{"method": "GET", "path": "/feed.xml"}] for requests in baseline_requests.values()), f"刷新时意外访问了原文：{baseline_requests}")
++            evidence["source_requests_after_refresh"] = baseline_requests
++
++            store = Store(database)
++            articles = store.articles(limit=None, include_muted=True)
++            by_title = {article["title"]: article for article in articles}
++            require(set(by_title) == ALL_TITLES, f"真实 RSS 样本不完整：{set(by_title)}")
++            evidence["article_ids"] = {title: article["id"] for title, article in by_title.items()}
++            feed_id = by_title[TITLE_MATCH]["feed_id"]
++            require(store.mark_article_read(by_title[READ_MATCH]["id"]), "无法预置已读样本。")
++            require(store.set_article_favorite(by_title[SUMMARY_MATCH]["id"], True), "无法预置收藏样本。")
++            store.save_fulltext(by_title[FULLTEXT_MATCH]["id"], FULLTEXT_MATCH, f"<p>{SAVED_FULLTEXT}</p>", SAVED_FULLTEXT)
++            before = state_snapshot(Store(database).articles(limit=None, include_muted=True))
++            original_database = database.read_bytes()
++            write_json(artifacts / "states-before.json", before)
++            evidence["states_before"] = before
++            interaction_start = len(evidence["browser_requests"])
++
++            page.reload(wait_until="networkidle")
++            page.locator("#articlesTab").click()
++            assert_results(page, ALL_TITLES, "全部真实订阅文章", evidence)
++            for keyword, expected, label in (
++                ("城市韧性", {TITLE_MATCH}, "中文标题命中"),
++                ("绿色屋顶", {SUMMARY_MATCH}, "中文摘要命中"),
++                ("海盐实验", {FULLTEXT_MATCH}, "已保存全文命中"),
++                ("极地浮标", set(), "未保存的远端全文不得被搜索抓取"),
++                ("气候", MATCHING_TITLES, "跨来源主题搜索"),
++            ):
++                page.locator("#search").fill(keyword)
++                assert_results(page, expected, label, evidence)
++                assert_filters(page, query=keyword)
++
++            page.locator("#feeds .feed").filter(has_text=SOURCE_A).click()
++            assert_results(page, UNREAD_SOURCE_A | {READ_MATCH}, "主题与来源组合", evidence)
++            assert_filters(page, query="气候", feed=feed_id, source=SOURCE_A)
++            page.locator("#articleReadFilter").select_option("read")
++            assert_results(page, {READ_MATCH}, "主题与来源及已读组合", evidence)
++            assert_filters(page, query="气候", feed=feed_id, read="read", source=SOURCE_A)
++            page.locator("#articleReadFilter").select_option("unread")
++            assert_results(page, UNREAD_SOURCE_A, "主题与来源及未读组合", evidence)
++            assert_filters(page, query="气候", feed=feed_id, read="unread", source=SOURCE_A)
++
++            page.locator("#copyReadingLink").click()
++            page.wait_for_function("document.querySelector('#readingLinkStatus').textContent.includes('已复制')")
++            copied_url = page.evaluate("navigator.clipboard.readText()")
++            require(copied_url == page.url, f"复制的阅读链接与当前筛选 URL 不一致：{copied_url} != {page.url}")
++            evidence["copied_url"] = copied_url
++            (artifacts / "copied-reading-link.txt").write_text(copied_url + "\n", encoding="utf-8")
++            page.screenshot(path=str(artifacts / "01-filtered-reading-link.png"), full_page=True)
++            page.reload(wait_until="networkidle")
++            assert_results(page, UNREAD_SOURCE_A, "刷新后恢复阅读链接", evidence)
++            assert_filters(page, query="气候", feed=feed_id, read="unread", source=SOURCE_A)
++
++            reopened = context.new_page()
++            reopened.goto(copied_url, wait_until="networkidle")
++            assert_results(reopened, UNREAD_SOURCE_A, "新页面重开复制链接", evidence)
++            assert_filters(reopened, query="气候", feed=feed_id, read="unread", source=SOURCE_A)
++            reopened.screenshot(path=str(artifacts / "02-reopened-reading-link.png"), full_page=True)
++            reopened.goto(base_url + "/", wait_until="networkidle")
++            reopened.go_back(wait_until="networkidle")
++            assert_results(reopened, UNREAD_SOURCE_A, "浏览器后退恢复阅读链接", evidence)
++            assert_filters(reopened, query="气候", feed=feed_id, read="unread", source=SOURCE_A)
++
++            card = reopened.locator(f'#articles .article[data-article-id="{by_title[FULLTEXT_MATCH]["id"]}"]')
++            card.locator(":scope > details.article-detail > summary").click()
++            require(card.locator("details.article-detail").get_attribute("open") is not None, "站内阅读器没有打开。")
++            card.get_by_role("button", name="阅读提取全文", exact=True).click()
++            require(card.locator(".fulltext-body:visible").inner_text() == SAVED_FULLTEXT, "阅读器没有显示已保存的全文。")
++            reopened.screenshot(path=str(artifacts / "03-saved-fulltext-reader.png"), full_page=True)
++            card.get_by_role("button", name="返回文章列表", exact=True).click()
++            require(card.locator("details.article-detail").get_attribute("open") is None, "返回列表没有关闭站内阅读器。")
++            assert_results(reopened, UNREAD_SOURCE_A, "站内阅读返回后保留筛选", evidence)
++            assert_filters(reopened, query="气候", feed=feed_id, read="unread", source=SOURCE_A)
++
++            card.locator(":scope > details.article-detail > summary").click()
++            with reopened.expect_popup() as popup_event:
++                card.locator("a.detail-link").click()
++            popup = popup_event.value
++            popup.wait_for_load_state("networkidle")
++            require(popup.url == by_title[FULLTEXT_MATCH]["link"], f"原文没有通过真实链接打开：{popup.url}")
++            require(popup.locator("h1").inner_text() == FULLTEXT_MATCH, "真实原文的标题不正确。")
++            popup.screenshot(path=str(artifacts / "04-real-original-page.png"), full_page=True)
++            evidence["original_page_url"] = popup.url
++            popup.close()
++            reopened.bring_to_front()
++            card.get_by_role("button", name="返回文章列表", exact=True).click()
++            assert_results(reopened, UNREAD_SOURCE_A, "关闭原文标签返回后保留筛选", evidence)
++            assert_filters(reopened, query="气候", feed=feed_id, read="unread", source=SOURCE_A)
++
++            reopened.locator("#search").fill("不存在的中文专题")
++            assert_results(reopened, set(), "无结果解释", evidence)
++            empty_text = reopened.locator("#articles .empty").inner_text()
++            require("没有" in empty_text and any(word in empty_text for word in ("调整", "清除", "筛选", "搜索")), f"无结果页面缺少解释和恢复提示：{empty_text}")
++            evidence["empty_result_explanation"] = empty_text
++            reopened.screenshot(path=str(artifacts / "05-empty-results.png"), full_page=True)
++            reopened.locator("#clearArticleFilters").click()
++            assert_results(reopened, ALL_TITLES, "清除专题筛选恢复全部结果", evidence)
++            assert_filters(reopened)
++            reopened.screenshot(path=str(artifacts / "06-cleared-filters.png"), full_page=True)
++
++            after = state_snapshot(Store(database).articles(limit=None, include_muted=True))
++            write_json(artifacts / "states-after.json", after)
++            evidence["states_after"] = after
++            require(after == before, "搜索、复制、站内阅读或打开原文改变了逐 ID 阅读/收藏/全文状态。")
++            require(database.read_bytes() == original_database, "只读浏览流程意外修改了数据库。")
++            interaction_requests = evidence["browser_requests"][interaction_start:]
++            mutations = [request for request in interaction_requests if request["method"] not in ("GET", "HEAD", "OPTIONS")]
++            fulltext_requests = [request for request in interaction_requests if "/fulltext" in urlsplit(request["url"]).path]
++            require(not mutations, f"只读浏览触发了写入请求：{mutations}")
++            require(not fulltext_requests, f"搜索或阅读触发了全文抓取：{fulltext_requests}")
++            for name, requests in evidence["source_requests"].items():
++                expected = baseline_requests[name] + ([{"method": "GET", "path": "/articles/wetland"}] if name == "source-a" else [])
++                require(requests == expected, f"搜索或筛选触发额外 RSS/原文抓取：{name}: {requests}")
++            evidence["readonly_checks"] = {"article_states_unchanged": True, "database_bytes_unchanged": True, "mutation_requests": mutations, "fulltext_requests": fulltext_requests}
++            require(not any(evidence["browser_errors"].values()), f"浏览器错误不为零：{evidence['browser_errors']}")
++            context.close()
++            browser.close()
++            browser = None
++    finally:
++        if browser is not None:
++            try:
++                for context in browser.contexts:
++                    for index, page in enumerate(context.pages):
++                        if not page.is_closed():
++                            page.screenshot(path=str(artifacts / f"failure-page-{index}.png"), full_page=True, timeout=5000)
++                browser.close()
++            except Exception:
++                pass
++        if process is not None and process.poll() is None:
++            process.terminate()
++            try:
++                process.wait(timeout=5)
++            except subprocess.TimeoutExpired:
++                process.kill()
++                process.wait(timeout=5)
++        if web_log is not None:
++            web_log.close()
++        for server, thread, _requests in servers:
++            server.shutdown()
++            server.server_close()
++            thread.join(timeout=3)
++
++
++def main() -> int:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--artifacts-dir", type=Path, help="TMPDIR 下保留证据的目录（默认自动创建）")
++    arguments = parser.parse_args()
++    temporary_root = Path(os.environ.get("TMPDIR") or tempfile.gettempdir()).resolve()
++    temporary_root.mkdir(parents=True, exist_ok=True)
++    artifacts = arguments.artifacts_dir.resolve() if arguments.artifacts_dir else Path(tempfile.mkdtemp(prefix="feedloom-topic-reading-links-", dir=temporary_root))
++    require(artifacts.is_relative_to(temporary_root), f"证据目录必须位于 TMPDIR 下：{temporary_root}")
++    artifacts.mkdir(parents=True, exist_ok=True)
++    if os.environ.get("XDG_CACHE_HOME") and not os.environ.get("FEEDLOOM_ORIGINAL_XDG_CACHE_HOME"):
++        os.environ["FEEDLOOM_ORIGINAL_XDG_CACHE_HOME"] = os.environ["XDG_CACHE_HOME"]
++    os.environ.update({"PYTHONDONTWRITEBYTECODE": "1", "PIP_CACHE_DIR": str(artifacts / "cache" / "pip"), "XDG_CACHE_HOME": str(artifacts / "cache"), "TMPDIR": str(temporary_root)})
++    evidence = {"status": "running", "artifacts": str(artifacts), "stages": [], "source_requests": {}, "browser_requests": [], "browser_errors": {"console.error": [], "pageerror": [], "http_5xx": []}}
++    print(f"专题阅读链接烟测证据目录：{artifacts}", flush=True)
++    try:
++        bootstrapped = bootstrap_playwright(artifacts)
++        if bootstrapped is not None:
++            return bootstrapped
++        run_smoke(artifacts, evidence)
++        evidence["status"] = "passed"
++        print("专题阅读链接烟测通过：真实 RSS、中文匹配、组合筛选、复制/刷新/重开/后退、站内与原文返回、只读状态及零浏览器错误。", flush=True)
++        return 0
++    except Exception as error:
++        evidence["status"] = "failed"
++        evidence["error"] = str(error)
++        (artifacts / "failure.txt").write_text(traceback.format_exc(), encoding="utf-8")
++        print(f"专题阅读链接烟测失败：{error}", file=sys.stderr, flush=True)
++        return 1
++    finally:
++        if evidence["status"] != "running":
++            write_json(artifacts / "results.json", evidence)
++            print(f"结果：{artifacts / 'results.json'}", flush=True)
++            print(f"数据库：{artifacts / 'feedloom.json'}；网页日志：{artifacts / 'web.log'}", flush=True)
++            print(f"截图：{artifacts}/*.png；逐 ID 状态：{artifacts}/states-*.json", flush=True)
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/tests/test_topic_reading_links.py b/tests/test_topic_reading_links.py
+new file mode 100644
+index 0000000..bd03416
+--- /dev/null
++++ b/tests/test_topic_reading_links.py
+@@ -0,0 +1,246 @@
++from __future__ import annotations
++
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++import json
++from pathlib import Path
++from tempfile import TemporaryDirectory
++import threading
++import unittest
++from urllib.parse import urlencode
++
++from feedloom.smoke import _free_port, _request, _start_web, _stop_web, _wait_for_web
++from feedloom.store import Store
++
++
++class TopicReadingLinksTest(unittest.TestCase):
++    def setUp(self) -> None:
++        directory = TemporaryDirectory(prefix="feedloom-topic-links-")
++        self.addCleanup(directory.cleanup)
++        self.database = Path(directory.name) / "feedloom.json"
++        self.store = Store(self.database)
++        self.first_feed = self.store.add_feed(
++            "https://example.com/systems.xml", "系统设计专栏"
++        )
++        self.second_feed = self.store.add_feed(
++            "https://example.org/weekly.xml", "技术周刊"
++        )
++        self.store.save_feed(
++            self.first_feed["id"],
++            self.first_feed["title"],
++            "https://example.com/",
++            [
++                {
++                    "title": "分布式系统实践",
++                    "link": "https://example.com/systems",
++                    "read_at": "2026-03-04T05:06:07+00:00",
++                },
++                {
++                    "title": "缓存实践",
++                    "summary": "讨论分布式缓存的可用性。",
++                    "link": "https://example.com/cache",
++                },
++                {
++                    "title": "事件流设计",
++                    "summary": "消息消费的基础知识。",
++                    "content": "<p>订阅正文介绍幂等处理的实现。</p>",
++                    "link": "https://example.com/events",
++                },
++                {
++                    "title": "编译器入门",
++                    "link": "https://example.com/compiler",
++                },
++            ],
++        )
++        self.store.save_feed(
++            self.second_feed["id"],
++            self.second_feed["title"],
++            "https://example.org/",
++            [
++                {
++                    "title": "事务故障恢复",
++                    "summary": "介绍分布式事务的恢复流程。",
++                    "link": "https://example.org/transactions",
++                    "read_at": "2026-02-01T10:20:30+00:00",
++                },
++                {
++                    "title": "长文笔记",
++                    "summary": "订阅只提供简短摘要。",
++                    "link": "https://example.org/long-read",
++                },
++                {
++                    "title": "园艺记录",
++                    "link": "https://example.org/gardening",
++                },
++            ],
++        )
++        self.article_ids = {
++            article["title"]: article["id"]
++            for article in self.store.articles(limit=None)
++        }
++        self.store.save_fulltext(
++            self.article_ids["长文笔记"],
++            "长文笔记",
++            "<p>离线正文讨论因果一致性。</p>",
++            "离线正文讨论因果一致性。",
++        )
++        self.store.set_article_favorite(self.article_ids["分布式系统实践"], True)
++        self.store.set_article_favorite(self.article_ids["园艺记录"], True)
++        self.store.add_to_queue(
++            self.article_ids["缓存实践"], "系统设计", "下次阅读时比较缓存方案。"
++        )
++        self.store.add_to_queue(
++            self.article_ids["分布式系统实践"], "可靠性", "保留原有阅读笔记。"
++        )
++
++    def _start_server(self) -> str:
++        port = _free_port()
++        base_url = f"http://127.0.0.1:{port}"
++        process = _start_web(self.database, port)
++        self.addCleanup(_stop_web, process)
++        _wait_for_web(process, base_url)
++        return base_url
++
++    def _search(self, base_url: str, **parameters: str) -> list[dict]:
++        query = urlencode(parameters)
++        return json.loads(_request(f"{base_url}/api/articles?{query}"))["articles"]
++
++    def test_chinese_query_spans_feeds_and_combines_with_feed_and_read(self) -> None:
++        base_url = self._start_server()
++        cases = [
++            ({"q": "分布式"}, {"分布式系统实践", "缓存实践", "事务故障恢复"}),
++            ({"q": "分布式", "read": "read"}, {"分布式系统实践", "事务故障恢复"}),
++            ({"q": "分布式", "read": "unread"}, {"缓存实践"}),
++            (
++                {"q": "分布式", "feed": self.first_feed["id"]},
++                {"分布式系统实践", "缓存实践"},
++            ),
++            (
++                {"q": "分布式", "feed": self.first_feed["id"], "read": "read"},
++                {"分布式系统实践"},
++            ),
++            (
++                {"q": "分布式", "feed": self.first_feed["id"], "read": "unread"},
++                {"缓存实践"},
++            ),
++            (
++                {"q": "分布式", "feed": self.second_feed["id"], "read": "read"},
++                {"事务故障恢复"},
++            ),
++            (
++                {"q": "分布式", "feed": self.second_feed["id"], "read": "unread"},
++                set(),
++            ),
++            ({"q": "不存在的主题"}, set()),
++        ]
++        for parameters, titles in cases:
++            with self.subTest(parameters=parameters):
++                articles = self._search(base_url, **parameters)
++                self.assertEqual(
++                    {article["id"] for article in articles},
++                    {self.article_ids[title] for title in titles},
++                )
++
++    def test_search_includes_saved_feed_content_and_fulltext(self) -> None:
++        base_url = self._start_server()
++        for keyword, title in (
++            ("幂等处理", "事件流设计"),
++            ("因果一致性", "长文笔记"),
++        ):
++            with self.subTest(keyword=keyword):
++                original = self.store.get_article(self.article_ids[title])
++                self.assertNotIn(keyword, original["title"])
++                self.assertNotIn(keyword, original["summary"])
++                articles = self._search(base_url, q=keyword, read="unread")
++                self.assertEqual(
++                    [article["id"] for article in articles], [self.article_ids[title]]
++                )
++
++    def test_search_does_not_fetch_unsaved_remote_fulltext(self) -> None:
++        requested_paths: list[str] = []
++
++        class SourceHandler(BaseHTTPRequestHandler):
++            def do_GET(self) -> None:
++                requested_paths.append(self.path)
++                body = "<html><body><article>远端隐藏主题</article></body></html>".encode(
++                    "utf-8"
++                )
++                self.send_response(200)
++                self.send_header("Content-Type", "text/html; charset=utf-8")
++                self.send_header("Content-Length", str(len(body)))
++                self.end_headers()
++                self.wfile.write(body)
++
++            def log_message(self, format_string: str, *arguments: object) -> None:
++                pass
++
++        source = ThreadingHTTPServer(("127.0.0.1", 0), SourceHandler)
++        source_thread = threading.Thread(target=source.serve_forever, daemon=True)
++        source_thread.start()
++        self.addCleanup(source.server_close)
++        self.addCleanup(source_thread.join, 5)
++        self.addCleanup(source.shutdown)
++        origin = f"http://127.0.0.1:{source.server_port}"
++        feed = self.store.add_feed(origin + "/feed.xml", "本地来源")
++        self.store.save_feed(
++            feed["id"],
++            feed["title"],
++            origin,
++            [
++                {
++                    "title": "尚未缓存的文章",
++                    "summary": "仅保存订阅摘要。",
++                    "link": origin + "/article",
++                }
++            ],
++        )
++        article_id = self.store.articles(feed_id=feed["id"])[0]["id"]
++        original_bytes = self.database.read_bytes()
++        base_url = self._start_server()
++
++        for attempt in range(3):
++            with self.subTest(attempt=attempt):
++                self.assertEqual(
++                    self._search(base_url, q="远端隐藏主题", feed=feed["id"]), []
++                )
++                articles = self._search(
++                    base_url, q="尚未缓存", feed=feed["id"], read="unread"
++                )
++                self.assertEqual([article["id"] for article in articles], [article_id])
++                self.assertFalse(articles[0].get("fulltext_text"))
++                self.assertEqual(requested_paths, [])
++                self.assertEqual(self.database.read_bytes(), original_bytes)
++        self.assertNotIn("fulltext_fetched_at", Store(self.database).get_article(article_id))
++
++    def test_repeated_queries_preserve_original_read_favorite_queue_and_store(self) -> None:
++        original_bytes = self.database.read_bytes()
++        original_articles = json.loads(original_bytes)["articles"]
++        original_queue = self.store.list_queue()
++        base_url = self._start_server()
++        cases = [
++            {"q": "分布式"},
++            {"q": "分布式", "feed": self.first_feed["id"], "read": "read"},
++            {"q": "分布式", "feed": self.first_feed["id"], "read": "unread"},
++            {"q": "因果一致性", "feed": self.second_feed["id"]},
++            {"q": "园艺记录"},
++            {"q": "不存在的主题"},
++        ]
++
++        for attempt in range(3):
++            for parameters in cases:
++                with self.subTest(attempt=attempt, parameters=parameters):
++                    for article in self._search(base_url, **parameters):
++                        original = original_articles[article["id"]]
++                        self.assertEqual(article["read_at"], original.get("read_at", ""))
++                        self.assertEqual(article["is_favorite"], original["is_favorite"])
++                    self.assertEqual(self.database.read_bytes(), original_bytes)
++
++        restored = Store(self.database)
++        self.assertEqual(restored.list_queue(), original_queue)
++        self.assertEqual(
++            restored.get_article(self.article_ids["分布式系统实践"])["read_at"],
++            "2026-03-04T05:06:07+00:00",
++        )
++
++
++if __name__ == "__main__":
++    unittest.main()

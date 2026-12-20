@@ -298,6 +298,7 @@ def run_smoke(artifacts: Path, evidence: dict) -> None:
             page.wait_for_function("!document.querySelector('#refreshBtn').disabled && document.querySelectorAll('#articles .article').length === 7")
             page.wait_for_load_state("networkidle")
             evidence["official_refresh"] = refreshed
+            page.screenshot(path=str(artifacts / "00-official-refresh-multiple-sources.png"), full_page=True)
             baseline_requests = {name: list(requests) for name, requests in evidence["source_requests"].items()}
             require(all(requests == [{"method": "GET", "path": "/feed.xml"}] for requests in baseline_requests.values()), f"刷新时意外访问了原文：{baseline_requests}")
             evidence["source_requests_after_refresh"] = baseline_requests
@@ -307,6 +308,8 @@ def run_smoke(artifacts: Path, evidence: dict) -> None:
             by_title = {article["title"]: article for article in articles}
             require(set(by_title) == ALL_TITLES, f"真实 RSS 样本不完整：{set(by_title)}")
             evidence["article_ids"] = {title: article["id"] for title, article in by_title.items()}
+            evidence["article_sources"] = {title: article["feed_id"] for title, article in by_title.items()}
+            require(len(set(evidence["article_sources"].values())) == 2, "正式刷新结果没有覆盖两个独立订阅来源。")
             feed_id = by_title[TITLE_MATCH]["feed_id"]
             require(store.mark_article_read(by_title[READ_MATCH]["id"]), "无法预置已读样本。")
             require(store.set_article_favorite(by_title[SUMMARY_MATCH]["id"], True), "无法预置收藏样本。")
@@ -345,6 +348,26 @@ def run_smoke(artifacts: Path, evidence: dict) -> None:
             page.wait_for_function("document.querySelector('#readingLinkStatus').textContent.includes('已复制')")
             copied_url = page.evaluate("navigator.clipboard.readText()")
             require(copied_url == page.url, f"复制的阅读链接与当前筛选 URL 不一致：{copied_url} != {page.url}")
+            copied_parts = urlsplit(copied_url)
+            copied_parameters = parse_qs(copied_parts.query)
+            require(not copied_parts.username and not copied_parts.password, "复制的阅读链接包含 URL 用户名或密码。")
+            require(copied_parts.path == "/" and not copied_parts.fragment, f"复制的阅读链接包含非筛选路径或片段：{copied_url}")
+            require(set(copied_parameters) == {"q", "feed", "read"}, f"复制的阅读链接包含非筛选参数：{copied_parameters}")
+            require(copied_parameters == {"q": ["气候"], "feed": [feed_id], "read": ["unread"]}, f"复制的筛选参数与当前条件不符：{copied_parameters}")
+            require(
+                not any(value in copied_url for value in (SAVED_FULLTEXT, "城市适应能力的长期观察。", "未保存的远端暗号：极地浮标。")),
+                "复制的阅读链接包含文章正文或原文内容。",
+            )
+            require(
+                not any(f"127.0.0.1:{server.server_port}/feed.xml" in copied_url for server, _thread, _requests in servers),
+                "复制的阅读链接包含订阅源地址。",
+            )
+            evidence["link_safety"] = {
+                "url_userinfo": False,
+                "query_keys": sorted(copied_parameters),
+                "contains_subscription_url": False,
+                "contains_article_body": False,
+            }
             evidence["copied_url"] = copied_url
             (artifacts / "copied-reading-link.txt").write_text(copied_url + "\n", encoding="utf-8")
             page.screenshot(path=str(artifacts / "01-filtered-reading-link.png"), full_page=True)
@@ -387,17 +410,18 @@ def run_smoke(artifacts: Path, evidence: dict) -> None:
             card.get_by_role("button", name="返回文章列表", exact=True).click()
             assert_results(reopened, UNREAD_SOURCE_A, "关闭原文标签返回后保留筛选", evidence)
             assert_filters(reopened, query="气候", feed=feed_id, read="unread", source=SOURCE_A)
+            reopened.screenshot(path=str(artifacts / "05-reading-returned-to-unread-list.png"), full_page=True)
 
             reopened.locator("#search").fill("不存在的中文专题")
             assert_results(reopened, set(), "无结果解释", evidence)
             empty_text = reopened.locator("#articles .empty").inner_text()
             require("没有" in empty_text and any(word in empty_text for word in ("调整", "清除", "筛选", "搜索")), f"无结果页面缺少解释和恢复提示：{empty_text}")
             evidence["empty_result_explanation"] = empty_text
-            reopened.screenshot(path=str(artifacts / "05-empty-results.png"), full_page=True)
+            reopened.screenshot(path=str(artifacts / "06-empty-results.png"), full_page=True)
             reopened.locator("#clearArticleFilters").click()
             assert_results(reopened, ALL_TITLES, "清除专题筛选恢复全部结果", evidence)
             assert_filters(reopened)
-            reopened.screenshot(path=str(artifacts / "06-cleared-filters.png"), full_page=True)
+            reopened.screenshot(path=str(artifacts / "07-cleared-filters.png"), full_page=True)
 
             after = state_snapshot(Store(database).articles(limit=None, include_muted=True))
             write_json(artifacts / "states-after.json", after)
