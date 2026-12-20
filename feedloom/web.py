@@ -350,12 +350,13 @@ function restoreReadingState(resetWhenEmpty=false){
  syncReadingUrl();
  return true;
 }
-function clearArticleFilters(){
+async function clearArticleFilters(){
  selectedFeed='';searchNode.value='';articleFavoriteFilter.value='';
  document.querySelector('#tagFilter').value='';document.querySelector('#articleDateFilter').value='';
  document.querySelector('#articleReadFilter').value='';document.querySelector('#articleReadWeek').value='';
  document.querySelector('#articleSort').value='newest';readingLinkStatusNode.textContent='';readingLinkFallback.hidden=true;
- resetNewsletterPreview();syncReadingUrl();loadArticles();
+ resetNewsletterPreview();syncReadingUrl();
+ try{await loadFeeds();await loadArticles()}catch(error){say('清除筛选失败：'+error.message)}
 }
 async function copyReadingLink(){
  const link=readingLinkUrl().href;

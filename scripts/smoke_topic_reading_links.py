@@ -281,8 +281,6 @@ def run_smoke(artifacts: Path, evidence: dict) -> None:
             browser = playwright.chromium.launch(headless=True, executable_path=str(executable))
             context = browser.new_context(viewport={"width": 1440, "height": 1100}, permissions=["clipboard-read", "clipboard-write"])
             context.set_default_timeout(15000)
-            context.add_init_script("document.addEventListener('DOMContentLoaded',()=>{const icon=document.createElement('link');icon.rel='icon';icon.href='data:,';document.head.append(icon)},{once:true})")
-
             def capture_page(page) -> None:
                 page.on("pageerror", lambda error: evidence["browser_errors"]["pageerror"].append(str(error)))
                 page.on("console", lambda message: evidence["browser_errors"]["console.error"].append(message.text) if message.type == "error" else None)
