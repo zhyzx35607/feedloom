@@ -6,7 +6,7 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器：抓取订阅文章，按�
 
 需要 Python 3.11 或更高版本。项目没有第三方 Python 运行依赖；在仓库根目录可直接运行 `python3 -m feedloom`，无需先安装。若已安装项目，也可以使用 `feedloom` 命令。`uv` 为可选工具。
 
-本地开发如需安装命令行入口，在仓库根目录创建并激活虚拟环境，再以可编辑模式安装：
+如需安装命令行入口，在仓库根目录创建并激活虚拟环境，再以可编辑模式安装：
 
 ```sh
 python3 -m venv "${TMPDIR:-/tmp}/feedloom-venv"
@@ -14,15 +14,23 @@ python3 -m venv "${TMPDIR:-/tmp}/feedloom-venv"
 python3 -m pip install -e .
 ```
 
-### 用本地样例启动
+已有订阅数据时，在仓库根目录运行以下命令启动网页应用：
 
-在仓库根目录打开两个终端。终端一启动样例 RSS 服务并保持运行：
+```sh
+python3 -m feedloom web
+```
+
+在浏览器打开 <http://127.0.0.1:8000>。网页应用会使用默认本地数据库；也可通过 `FEEDLOOM_DB` 环境变量或 `--db <路径>` 指定其他数据库。
+
+### 添加本地样例订阅
+
+首次体验时，在仓库根目录打开两个终端。终端一启动随仓库提供的样例 RSS 服务并保持运行：
 
 ```sh
 python3 -m http.server --bind 127.0.0.1 --directory examples 8766
 ```
 
-终端二创建独立的演示数据库，添加样例订阅、抓取文章并启动网页应用：
+终端二创建独立的演示数据库，添加样例订阅、更新文章并启动网页应用：
 
 ```sh
 feedloom_demo_dir=$(mktemp -d)
@@ -30,12 +38,11 @@ export FEEDLOOM_DB="$feedloom_demo_dir/feedloom.json"
 feed_url=http://127.0.0.1:8766/sample-feed.xml
 python3 -m feedloom add "$feed_url"
 python3 -m feedloom update
-python3 -m feedloom health list
-python3 -m feedloom health retry "$feed_url"
+python3 -m feedloom articles --status unread
 python3 -m feedloom web
 ```
 
-在浏览器打开 <http://127.0.0.1:8000>，即可按来源或阅读状态浏览两篇样例文章。终端二按 `Ctrl+C` 可停止网页应用；终端一按 `Ctrl+C` 可停止 RSS 服务。演示后运行 `unset FEEDLOOM_DB` 可恢复默认数据位置。
+`articles` 会列出文章及其 ID；网页则可按来源、关键词和阅读状态筛选并打开文章。样例只有两篇文章，抓取后即可浏览。终端二按 `Ctrl+C` 停止网页应用，终端一按 `Ctrl+C` 停止 RSS 服务；演示后运行 `unset FEEDLOOM_DB` 可恢复默认数据位置。
 
 ## 筛选文章并加入队列
 
