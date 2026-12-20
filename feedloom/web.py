@@ -1221,6 +1221,9 @@ def serve(
 
         def do_GET(self) -> None:  # noqa: N802 - stdlib HTTP handler interface
             parsed = urlparse(self.path)
+            if parsed.path == "/favicon.ico":
+                self._send(204, b"", "image/x-icon")
+                return
             if parsed.path == "/":
                 self._send(200, _PAGE.encode("utf-8"), "text/html; charset=utf-8")
                 return

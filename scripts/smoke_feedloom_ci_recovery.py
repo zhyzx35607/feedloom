@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -47,6 +48,10 @@ def main() -> int:
     result_details: dict[str, object] = {}
     cleanup_status = {
         "web_process": "not_started",
+        "browser": "not_started",
+        "browser_profile_directory": "not_created",
+        "playwright": "not_started",
+        "temporary_root_descriptor": "not_opened",
         "fixture_server": "not_started",
         "fixture_thread": "not_started",
         "temporary_directory": "not_created",
@@ -57,6 +62,23 @@ def main() -> int:
     fixture_thread: threading.Thread | None = None
     web_process: subprocess.Popen | None = None
     temporary_directory: tempfile.TemporaryDirectory | None = None
+    browser_profile_directory: tempfile.TemporaryDirectory | None = None
+    playwright_context = None
+    browser_context = None
+    browser_temporary_environment: dict[str, str | None] | None = None
+    browser_original_tempfile_directory: str | None = None
+    temporary_root_fd: int | None = None
+    browser_errors: dict[str, list[str]] = {
+        "console": [],
+        "page": [],
+        "http_5xx": [],
+    }
+    browser_error_counts = {
+        "console_errors": 0,
+        "page_errors": 0,
+        "http_5xx_responses": 0,
+    }
+    screenshot_status: dict[str, str] = {"status": "not_requested"}
 
     article_html = (
         "<!doctype html><html><head><meta charset=\"utf-8\"><title>"
@@ -106,7 +128,9 @@ def main() -> int:
         feed_url = f"http://127.0.0.1:{fixture_port}/feed.xml"
         article_link = f"http://127.0.0.1:{fixture_port}{ARTICLE_LINK_PATH}"
 
-        temporary_directory = tempfile.TemporaryDirectory(prefix="feedloom-ci-recovery-")
+        temporary_root = Path(os.environ.get("TMPDIR") or tempfile.gettempdir()).expanduser().resolve()
+        temporary_root.mkdir(parents=True, exist_ok=True)
+        temporary_directory = tempfile.TemporaryDirectory(prefix="fl-", dir=str(temporary_root))
         database = Path(temporary_directory.name) / "feedloom.json"
         web_port = _free_port()
         base_url = f"http://127.0.0.1:{web_port}"
@@ -178,19 +202,154 @@ def main() -> int:
         require(article.get("feed_title") == FEED_TITLE, "文章接口未返回所属订阅源标题")
         require(article.get("summary") == ARTICLE_SUMMARY, "文章接口未保留 RSS 摘要")
 
-        extraction = json.loads(
-            _request(
-                base_url + f"/api/articles/{article['id']}/fulltext",
-                "POST",
-                {},
-            ).decode("utf-8")
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError as exc:
+            raise RuntimeError("此烟测需要安装 Playwright Python 包并配置 Chromium。") from exc
+
+        temporary_root_fd = os.open(temporary_root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        cleanup_status["temporary_root_descriptor"] = "open"
+        browser_tempdir = f"/proc/{os.getpid()}/fd/{temporary_root_fd}"
+        browser_temporary_environment = {
+            name: os.environ.get(name)
+            for name in (
+                "TMPDIR",
+                "TEMP",
+                "TMP",
+                "XDG_CONFIG_HOME",
+                "XDG_CACHE_HOME",
+                "XDG_DATA_HOME",
+                "XDG_STATE_HOME",
+            )
+        }
+        browser_original_tempfile_directory = tempfile.tempdir
+        for name in browser_temporary_environment:
+            os.environ[name] = browser_tempdir
+        for name in (
+            "XDG_CONFIG_HOME",
+            "XDG_CACHE_HOME",
+            "XDG_DATA_HOME",
+            "XDG_STATE_HOME",
+        ):
+            xdg_directory = Path(temporary_directory.name) / name.lower()
+            xdg_directory.mkdir()
+            os.environ[name] = str(xdg_directory)
+        tempfile.tempdir = None
+        playwright_context = sync_playwright().start()
+        executable = Path(
+            os.environ.get(
+                "PLAYWRIGHT_CHROMIUM_EXECUTABLE",
+                playwright_context.chromium.executable_path,
+            )
         )
-        require(extraction.get("ok") is True, f"全文提取失败：{extraction.get('message')}")
-        saved = extraction.get("article") or {}
-        require(saved.get("fulltext_title") == FULLTEXT_TITLE, "提取后的正文标题与预期不符")
-        require(FULLTEXT_MARKER in saved.get("fulltext_text", ""), "提取后的正文缺少预期内容")
-        require(AD_MARKER not in saved.get("fulltext_text", ""), "广告区块错误地进入正文")
+        require(executable.is_file(), f"找不到 Chromium 可执行文件：{executable}")
+        browser_profile_directory = tempfile.TemporaryDirectory(
+            prefix="fl-", dir=str(temporary_root)
+        )
+        browser_context = playwright_context.chromium.launch_persistent_context(
+            browser_profile_directory.name,
+            headless=True,
+            executable_path=str(executable),
+            viewport={"width": 1365, "height": 1000},
+        )
+        page = browser_context.new_page()
+        page.on(
+            "console",
+            lambda message: browser_errors["console"].append(
+                f"{message.text} ({message.location.get('url', '')})"
+            )
+            if message.type == "error"
+            else None,
+        )
+        page.on("pageerror", lambda error: browser_errors["page"].append(str(error)))
+        page.on(
+            "response",
+            lambda response: browser_errors["http_5xx"].append(
+                f"{response.status} {response.url}"
+            )
+            if response.status >= 500
+            else None,
+        )
+        page.goto(base_url + "/", wait_until="networkidle")
+        page.locator("#articlesTab").click()
+        page.wait_for_function(
+            "title => [...document.querySelectorAll('#articles .article')].some(card => "
+            "card.querySelector('h2')?.textContent?.trim() === title)",
+            arg=ARTICLE_TITLE,
+        )
+        article_card = page.locator("#articles .article").filter(has_text=ARTICLE_TITLE)
+        require(article_card.count() == 1, "用户界面中未显示唯一的导入文章卡片")
+        rendered_title = article_card.locator("h2").inner_text().strip()
+        require(rendered_title == ARTICLE_TITLE, "用户界面中显示的文章标题与预期不符")
+        rendered_source = article_card.locator(".meta").inner_text().strip()
+        require(FEED_TITLE in rendered_source, "用户界面中未显示所属订阅源")
+
+        detail = article_card.locator("details.article-detail").first
+        detail.locator("summary").click()
+        subscription_body = detail.locator(".full-content")
+        require(subscription_body.is_visible(), "展开文章详情后订阅正文未显示")
+        rendered_summary = subscription_body.inner_text().strip()
+        require(ARTICLE_SUMMARY in rendered_summary, "用户界面中未显示原 RSS 摘要")
+
+        fetch_button = detail.get_by_role("button", name="获取全文", exact=True)
+        require(fetch_button.is_enabled(), "用户界面中的全文获取按钮不可用")
+        with page.expect_response(
+            lambda response: response.url.endswith(
+                f"/api/articles/{article['id']}/fulltext"
+            )
+            and response.request.method == "POST"
+        ) as extraction_response:
+            fetch_button.click()
+        response = extraction_response.value
+        require(response.ok, f"用户界面全文提取 API 返回 HTTP {response.status}")
+        page.wait_for_function(
+            "marker => [...document.querySelectorAll('#articles details.article-detail .fulltext-body')]"
+            ".some(body => body.innerText.includes(marker))",
+            arg=FULLTEXT_MARKER,
+        )
+        detail.get_by_role("button", name="阅读提取全文", exact=True).click()
+        fulltext_body = detail.locator(".fulltext-body")
+        require(fulltext_body.is_visible(), "用户界面中提取后的正文未显示")
+        rendered_fulltext = fulltext_body.inner_text()
+        rendered_fulltext_title = detail.locator(".fulltext-pane h3").inner_text().strip()
+        require(rendered_fulltext_title == FULLTEXT_TITLE, "用户界面中显示的提取正文标题与预期不符")
+        require(FULLTEXT_MARKER in rendered_fulltext, "用户界面中显示的提取正文缺少预期内容")
+        require(AD_MARKER not in rendered_fulltext, "广告区块错误地显示在用户界面正文中")
+
+        saved_articles = json.loads(_request(base_url + "/api/articles").decode("utf-8")).get(
+            "articles", []
+        )
+        saved = next(
+            (
+                saved_article
+                for saved_article in saved_articles
+                if saved_article.get("id") == article["id"]
+            ),
+            None,
+        )
+        require(saved is not None, "全文提取后 API 中找不到原文章")
+        require(saved.get("fulltext_title") == FULLTEXT_TITLE, "API 未保存预期的提取正文标题")
+        require(FULLTEXT_MARKER in saved.get("fulltext_text", ""), "API 未保存预期的提取正文内容")
+        require(AD_MARKER not in saved.get("fulltext_text", ""), "API 保存的正文中包含广告区块")
         require(saved.get("summary") == ARTICLE_SUMMARY, "提取全文后原 RSS 摘要未保留")
+
+        browser_error_counts = {
+            "console_errors": len(browser_errors["console"]),
+            "page_errors": len(browser_errors["page"]),
+            "http_5xx_responses": len(browser_errors["http_5xx"]),
+        }
+        require(
+            not any(browser_error_counts.values()),
+            "浏览器错误检查失败："
+            + json.dumps(browser_errors, ensure_ascii=False, sort_keys=True),
+        )
+
+        screenshot_value = os.environ.get("FEEDLOOM_CI_RECOVERY_SCREENSHOT")
+        if screenshot_value:
+            screenshot_path = Path(screenshot_value).expanduser().resolve()
+            screenshot_path.parent.mkdir(parents=True, exist_ok=True)
+            page.screenshot(path=str(screenshot_path), full_page=True)
+            screenshot_status = {"status": "captured", "path": str(screenshot_path)}
 
         with request_lock:
             request_counts = dict(fixture_requests)
@@ -219,6 +378,14 @@ def main() -> int:
                 "fulltext_title": saved["fulltext_title"],
                 "fulltext_characters": len(saved["fulltext_text"]),
                 "summary_preserved": True,
+                "extraction_trigger": "browser_ui",
+            },
+            "rendered_article_view": {
+                "title": rendered_title,
+                "source": FEED_TITLE,
+                "summary_visible": True,
+                "fulltext_title": rendered_fulltext_title,
+                "fulltext_marker_visible": True,
             },
             "fixture_requests": request_counts,
         }
@@ -226,6 +393,46 @@ def main() -> int:
         failure = f"{type(exc).__name__}: {exc}"
     finally:
         cleanup_errors: list[str] = cleanup_status["errors"]
+        if browser_context is not None:
+            try:
+                browser_context.close()
+                cleanup_status["browser"] = "closed"
+            except Exception as exc:
+                cleanup_errors.append(f"browser: {exc}")
+                cleanup_status["browser"] = "failed"
+
+        if browser_profile_directory is not None:
+            try:
+                browser_profile_directory.cleanup()
+                cleanup_status["browser_profile_directory"] = "removed"
+            except Exception as exc:
+                cleanup_errors.append(f"browser profile directory: {exc}")
+                cleanup_status["browser_profile_directory"] = "failed"
+
+        if playwright_context is not None:
+            try:
+                playwright_context.stop()
+                cleanup_status["playwright"] = "stopped"
+            except Exception as exc:
+                cleanup_errors.append(f"Playwright: {exc}")
+                cleanup_status["playwright"] = "failed"
+
+        if browser_temporary_environment is not None:
+            for name, value in browser_temporary_environment.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+            tempfile.tempdir = browser_original_tempfile_directory
+
+        if temporary_root_fd is not None:
+            try:
+                os.close(temporary_root_fd)
+                cleanup_status["temporary_root_descriptor"] = "closed"
+            except OSError as exc:
+                cleanup_errors.append(f"temporary root descriptor: {exc}")
+                cleanup_status["temporary_root_descriptor"] = "failed"
+
         if web_process is not None:
             try:
                 was_running = web_process.poll() is None
@@ -262,6 +469,12 @@ def main() -> int:
                 cleanup_errors.append(f"temporary directory: {exc}")
                 cleanup_status["temporary_directory"] = "failed"
 
+        browser_error_counts = {
+            "console_errors": len(browser_errors["console"]),
+            "page_errors": len(browser_errors["page"]),
+            "http_5xx_responses": len(browser_errors["http_5xx"]),
+        }
+
     cleanup_outcome = "failed" if cleanup_status["errors"] else "passed"
     passed = failure is None and cleanup_outcome == "passed"
     output = {
@@ -270,6 +483,8 @@ def main() -> int:
         "exit_code": 0 if passed else 1,
         "cleanup_outcome": cleanup_outcome,
         "cleanup": cleanup_status,
+        "screenshot": screenshot_status,
+        "browser_error_counts": browser_error_counts,
         **result_details,
     }
     if failure is not None:
