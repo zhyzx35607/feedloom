@@ -372,8 +372,46 @@ try:
         require(bool(restarted_article["read_at"]), "Read state did not persist across web restart")
         require(restarted_article["is_favorite"] is True, "Favorite state did not persist across web restart")
         page.reload(wait_until="domcontentloaded")
+
+        page.locator("#topicDigestTab").click()
+        page.locator("#topicDigestKeyword").fill("Climate solar grid update")
+        page.locator("#topicDigestForm button[type='submit']").click()
+        topic_link = page.get_by_role("link", name="Climate solar grid update", exact=True)
+        topic_link.wait_for(state="visible")
+        topic_original_url = f"http://127.0.0.1:{server_a.server_port}/articles/climate-solar-grid"
+        require(
+            topic_link.get_attribute("href") == topic_original_url,
+            "Keyword briefing title did not link to the original article",
+        )
+        require(
+            topic_link.get_attribute("target") == "_blank",
+            "Keyword briefing link did not open a new tab",
+        )
+        require(
+            topic_link.get_attribute("rel") == "noopener noreferrer",
+            "Keyword briefing link is missing safe new-tab rel attributes",
+        )
+
+        def fulfill_topic_article(route) -> None:
+            route.fulfill(status=200, content_type="text/html", body="<title>Original article</title>")
+
+        page.context.route(topic_original_url, fulfill_topic_article)
+        popup = None
+        try:
+            with page.expect_popup() as popup_info:
+                topic_link.click()
+            popup = popup_info.value
+            popup.wait_for_load_state("domcontentloaded")
+            require(popup.url == topic_original_url, "Keyword briefing link opened the wrong article")
+        finally:
+            page.context.unroute(topic_original_url)
+            if popup is not None:
+                popup.close()
         require_browser_clean(browser_errors)
-        print("Topic reading smoke passed: OPML, matching, scope, refresh, evidence, read/favorite, restart, browser.")
+        print(
+            "Topic reading smoke passed: OPML, matching, scope, refresh, evidence, read/favorite, "
+            "restart, browser, and keyword briefing original link."
+        )
 finally:
     try:
         if browser is not None:

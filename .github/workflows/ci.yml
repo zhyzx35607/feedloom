@@ -41,6 +41,14 @@ jobs:
         run: python3 scripts/smoke_feed_health_retry.py
       - name: 运行关键词专题简报端到端冒烟验证
         run: python3 scripts/smoke_topic_digest.py
+      - name: 运行专题阅读真实入口端到端冒烟验证
+        run: python3 scripts/smoke_topic_reading.py
+      - name: 安装专题阅读链接冒烟所需的浏览器依赖
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: 运行专题阅读链接端到端冒烟验证
+        run: python3 scripts/smoke_topic_reading_links.py
       - name: 运行每日阅读简报端到端冒烟验证
         run: python3 scripts/smoke_daily_reading_digest.py
       - name: 运行功能测试
