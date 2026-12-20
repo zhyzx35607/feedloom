@@ -52,8 +52,7 @@ def url_identity(url: str) -> str:
     return f"{parts.scheme.casefold()}://{parts.netloc.casefold()}{parts.path}?{parts.query}#{parts.fragment}"
 
 
-def inspect_opml(source: str | bytes) -> dict[str, object]:
-    """Parse OPML and report unique feeds, repeated addresses, and invalid entries."""
+def _inspect_opml(source: str | bytes) -> dict[str, object]:
     try:
         root = ElementTree.fromstring(source)
     except ElementTree.ParseError as exc:
@@ -66,6 +65,7 @@ def inspect_opml(source: str | bytes) -> dict[str, object]:
         raise ValueError("OPML 文件缺少订阅清单内容")
 
     feeds: list[dict[str, str]] = []
+    entries: list[dict[str, object]] = []
     seen: set[str] = set()
     duplicates = 0
     invalid = 0
@@ -90,9 +90,34 @@ def inspect_opml(source: str | bytes) -> dict[str, object]:
             if url:
                 if not valid_feed_url(url):
                     invalid += 1
+                    entries.append(
+                        {
+                            "url": url,
+                            "title": title or url,
+                            "category": " / ".join(categories),
+                            "site_url": _attribute(node, "htmlUrl"),
+                            "type": feed_type,
+                            "valid": False,
+                            "duplicate": False,
+                            "error": "订阅地址无效，仅支持 HTTP 或 HTTPS 地址",
+                        }
+                    )
                 else:
                     identity = url_identity(url)
-                    if identity in seen:
+                    duplicate = identity in seen
+                    entries.append(
+                        {
+                            "url": url,
+                            "title": title or url,
+                            "category": " / ".join(categories),
+                            "site_url": _attribute(node, "htmlUrl"),
+                            "type": feed_type,
+                            "valid": True,
+                            "duplicate": duplicate,
+                            "error": "",
+                        }
+                    )
+                    if duplicate:
                         duplicates += 1
                     else:
                         seen.add(identity)
@@ -109,10 +134,28 @@ def inspect_opml(source: str | bytes) -> dict[str, object]:
                 feed_type in {"rss", "atom", "rdf", "json"} and not list(node)
             ):
                 invalid += 1
+                entries.append(
+                    {
+                        "url": "",
+                        "title": title or "（无标题）",
+                        "category": " / ".join(categories),
+                        "site_url": _attribute(node, "htmlUrl"),
+                        "type": feed_type,
+                        "valid": False,
+                        "duplicate": False,
+                        "error": "缺少订阅地址",
+                    }
+                )
             visit(list(node), categories)
 
     visit(list(body), ())
-    return {"feeds": feeds, "duplicates": duplicates, "invalid": invalid}
+    return {"feeds": feeds, "entries": entries, "duplicates": duplicates, "invalid": invalid}
+
+
+def inspect_opml(source: str | bytes) -> dict[str, object]:
+    """Parse OPML and report unique feeds, repeated addresses, and invalid entries."""
+    result = _inspect_opml(source)
+    return {key: result[key] for key in ("feeds", "duplicates", "invalid")}
 
 
 def parse_opml(source: str | bytes) -> list[dict[str, str]]:
@@ -189,8 +232,8 @@ def preview_opml(
 def preview_opml_report(
     source: str | bytes, existing_feeds: Iterable[Mapping[str, object]]
 ) -> dict[str, object]:
-    """Return an import preview with aggregate duplicate and invalid counts."""
-    result = inspect_opml(source)
+    """Return an import preview with feed entries and aggregate counts."""
+    result = _inspect_opml(source)
     existing_urls = {
         url_identity(str(feed.get("url", "")))
         for feed in existing_feeds
@@ -199,6 +242,13 @@ def preview_opml_report(
     result["feeds"] = [
         {**feed, "exists": url_identity(feed["url"]) in existing_urls}
         for feed in result["feeds"]
+    ]
+    result["entries"] = [
+        {
+            **entry,
+            "exists": bool(entry["valid"] and url_identity(str(entry["url"])) in existing_urls),
+        }
+        for entry in result["entries"]
     ]
     return result
 

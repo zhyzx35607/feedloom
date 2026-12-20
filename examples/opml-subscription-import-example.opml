@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>订阅导入示例</title>
+  </head>
+  <body>
+    <outline text="阅读" title="阅读">
+      <outline text="科技与科学" title="科技与科学">
+        <outline type="rss" text="技术观察" title="技术观察"
+          xmlUrl="https://example.com/technology.xml"
+          htmlUrl="https://example.com/technology" />
+        <outline text="科学动态" title="科学动态">
+          <outline type="rss" text="研究简讯" title="研究简讯"
+            xmlUrl="https://example.org/research.xml"
+            htmlUrl="https://example.org/research" />
+        </outline>
+      </outline>
+      <outline text="生活与文化" title="生活与文化">
+        <outline type="rss" text="城市笔记" title="城市笔记"
+          xmlUrl="https://example.com/city-notes.xml"
+          htmlUrl="https://example.com/city-notes" />
+      </outline>
+    </outline>
+  </body>
+</opml>
