@@ -1,0 +1,81 @@
+{
+  "feeds": {
+    "1334890e0d82": {
+      "id": "1334890e0d82",
+      "url": "http://127.0.0.1:37389/feeds/existing.xml",
+      "title": "本地既有订阅",
+      "category": "原有订阅",
+      "site_url": "http://127.0.0.1:37389/sites/existing.xml",
+      "type": "rss",
+      "added_at": "2026-12-20T14:47:19+00:00",
+      "updated_at": "2026-12-20T14:47:19+00:00",
+      "last_fetched_at": "2026-12-20T14:47:19+00:00",
+      "last_success_at": "2026-12-20T14:47:19+00:00",
+      "last_success_article_count": 1,
+      "last_attempt_status": "success",
+      "last_error": "",
+      "consecutive_failures": 0,
+      "redirect_candidate_url": ""
+    },
+    "a25de84baf62": {
+      "id": "a25de84baf62",
+      "url": "http://127.0.0.1:37389/feeds/new-a.xml",
+      "title": "新来源 A",
+      "category": "科技 / 人工智能",
+      "site_url": "",
+      "type": "rss",
+      "added_at": "2026-12-20T14:47:46+00:00",
+      "updated_at": "",
+      "last_fetched_at": "",
+      "last_success_at": "",
+      "last_success_article_count": 0,
+      "last_attempt_status": "",
+      "last_error": "",
+      "consecutive_failures": 0
+    },
+    "b726308e7bb3": {
+      "id": "b726308e7bb3",
+      "url": "http://127.0.0.1:37389/feeds/new-b.xml",
+      "title": "新来源 B",
+      "category": "文化",
+      "site_url": "",
+      "type": "atom",
+      "added_at": "2026-12-20T14:47:46+00:00",
+      "updated_at": "",
+      "last_fetched_at": "",
+      "last_success_at": "",
+      "last_success_article_count": 0,
+      "last_attempt_status": "",
+      "last_error": "",
+      "consecutive_failures": 0
+    }
+  },
+  "articles": {
+    "1bdd120b6c4208ab7aa0": {
+      "title": "OPML 导入烟测：既有已读文章",
+      "link": "http://127.0.0.1:37389/articles/existing-article",
+      "summary": "这篇文章在 OPML 导入前已经标记为已读。",
+      "published": "Sun, 20 Dec 2026 12:00:00 +0000",
+      "id": "1bdd120b6c4208ab7aa0",
+      "feed_id": "1334890e0d82",
+      "fetched_at": "2026-12-20T14:47:19+00:00",
+      "author": "",
+      "keyword_rule_ids": [],
+      "keyword_rule_matches": [],
+      "tags": [],
+      "is_favorite": false,
+      "read_at": "2026-12-20T14:47:19+00:00"
+    }
+  },
+  "reading_queue": {},
+  "reading_calendar": {},
+  "topic_briefings": {},
+  "tag_rules": {},
+  "keyword_rules": {},
+  "mute_rules": {},
+  "mute_exceptions": {},
+  "highlights": {},
+  "bilingual_readings": {},
+  "saved_searches": {},
+  "article_summary_generations": {}
+}

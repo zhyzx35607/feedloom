@@ -1,0 +1,14 @@
+验证日期：2026-12-20T14:47:16+00:00
+命令：unshare --net + strace + python3 scripts/smoke_opml_subscription_import.py
+network namespace interfaces:
+lo               UNKNOWN        127.0.0.1/8 ::1/128
+IPv4 routes:
+IPv6 routes:
+产物保留在：/data/factory-workspaces/auto-20261220-feedloom-opml-subscription-migration/.factory-verify/opml-import-round2-rerun
+通过：浏览器通过文件选择器预览、取消并确认导入嵌套中文 OPML。
+通过：取消前后数据库 SHA-256 相同；导入阶段未请求 RSS/Atom 源或外部页面。
+通过：真实本地 RSS/Atom 刷新新增两篇文章，既有已读时间保持不变。
+通过：网页打开并标记新文章已读；订阅数为 3，文章数为 3。
+截图、日志和状态快照：/data/factory-workspaces/auto-20261220-feedloom-opml-subscription-migration/.factory-verify/opml-import-round2-rerun
+应用日志：/data/factory-workspaces/auto-20261220-feedloom-opml-subscription-migration/.factory-verify/opml-import-round2-rerun/web.log
+EXIT_CODE=0

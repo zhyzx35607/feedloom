@@ -1,0 +1,52 @@
+{
+  "http_status": 200,
+  "updated": 3,
+  "articles": 3,
+  "new_articles": 2,
+  "new_article_ids": [
+    "2e444bb9d6885aaf1633",
+    "5063b2fa5af6ef90cdaa"
+  ],
+  "new_keyword_watch_articles": 0,
+  "new_keyword_watch_article_ids": [],
+  "feeds": [
+    {
+      "id": "a25de84baf62",
+      "title": "本地新订阅 A",
+      "articles": 1,
+      "new_articles": 1,
+      "new_article_ids": [
+        "2e444bb9d6885aaf1633"
+      ],
+      "new_keyword_watch_articles": 0,
+      "new_keyword_watch_article_ids": [],
+      "last_fetched_at": "2026-12-20T14:47:50+00:00",
+      "last_success_article_count": 1
+    },
+    {
+      "id": "b726308e7bb3",
+      "title": "本地新订阅 B",
+      "articles": 1,
+      "new_articles": 1,
+      "new_article_ids": [
+        "5063b2fa5af6ef90cdaa"
+      ],
+      "new_keyword_watch_articles": 0,
+      "new_keyword_watch_article_ids": [],
+      "last_fetched_at": "2026-12-20T14:47:50+00:00",
+      "last_success_article_count": 1
+    },
+    {
+      "id": "1334890e0d82",
+      "title": "本地既有订阅",
+      "articles": 1,
+      "new_articles": 0,
+      "new_article_ids": [],
+      "new_keyword_watch_articles": 0,
+      "new_keyword_watch_article_ids": [],
+      "last_fetched_at": "2026-12-20T14:47:50+00:00",
+      "last_success_article_count": 1
+    }
+  ],
+  "errors": []
+}
