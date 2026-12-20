@@ -65,6 +65,16 @@ python3 -m feedloom queue remove <文章ID>
 
 `queue list` 会显示非空阅读笔记；可用 `queue note <文章ID> ""` 清除笔记。再次加入已有队列文章时，省略 `--note` 会保留原笔记。
 
+### 按关键词跨来源阅读
+
+在「订阅文章」中选择全部订阅源，再输入中文或其他关键词，即可跨订阅查找本地已保存的标题、摘要、订阅正文和已抓取全文，也会匹配合并来源标题。选择某个来源可缩小范围，并可叠加已读或未读筛选。需要新文章时，先点击「更新订阅源」。
+
+点击「复制阅读链接」可保存当前关键词 `q`、订阅源 ID `feed` 和阅读状态 `read`。例如 `http://127.0.0.1:8000/?q=气候&read=unread` 会打开全部来源中匹配「气候」的未读文章。省略 `feed` 时使用全部来源，省略 `read` 时使用全部阅读状态，`read` 可取 `read` 或 `unread`。剪贴板不可用时，可从页面显示的文本框手动复制。
+
+在使用同一数据库的应用地址重新打开链接，即可恢复这三项条件。链接只携带筛选条件，文章仍取自该应用的本地数据库。日期、已读统计周、标签、收藏和排序需要重新选择。点击「清除全部筛选」可恢复全部来源和默认排序。
+
+从结果列表进入站内阅读后，点击「返回文章列表」会恢复进入前的完整筛选和排序。点击标题或「查看原文」会在新标签页请求来源文章，关闭该页即可回到原来的阅读器。搜索、筛选、复制链接、重开链接及普通阅读返回均按只读方式执行。已读、收藏和队列通过对应操作显式更改，全文抓取也需显式点击。
+
 ### 屏蔽关键词
 
 在网页的「关键词屏蔽」中可创建规则、设置适用订阅源，并在保存前预览受影响文章。关键词会匹配标题、摘要及本地已有的正文或已抓取全文；屏蔽规则不会为了匹配而额外抓取原文。当前规则不提供字段选择。规则命中后，文章会从普通文章列表和每日摘要中隐藏，但不会删除文章或改变已读状态；可在「已隐藏文章」中查看命中的规则并恢复显示。
@@ -339,6 +349,24 @@ python3 scripts/smoke_saved_reading_list.py
 python3 scripts/smoke_daily_reading_digest.py
 python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
 ```
+
+专题阅读链接的 API 测试和浏览器回放可分别运行以下命令。
+
+```sh
+python3 -m unittest discover -s tests -p 'test_topic_reading_links.py' -v
+python3 scripts/smoke_topic_reading_links.py
+```
+
+浏览器回放使用临时 RSS 服务、独立数据库和真实网页入口，验证中文跨来源匹配、组合筛选、链接复制与重开、站内及原文返回，并核对只读状态和浏览器错误。截图、逐文章状态、数据库、日志和 `results.json` 保留在 `$TMPDIR` 下，终端会打印具体产物目录。
+
+脚本复用已有 Chromium，缺少 Playwright Python 包时会在产物目录创建临时虚拟环境并安装该包。可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定缓存浏览器，例如已有以下版本时可运行。
+
+```sh
+PLAYWRIGHT_CHROMIUM_EXECUTABLE=/root/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell \
+  python3 scripts/smoke_topic_reading_links.py
+```
+
+将路径替换为本机已有缓存的位置和版本。长 `TMPDIR` 路径导致完整 Chromium 的 UNIX socket 路径过长时，可使用上述 headless shell。当前 CI 通过功能测试发现并执行 API 测试，浏览器回放由上述命令手动运行。
 
 要独立验证网页 OPML 导入与抓取链路，可运行：
 
