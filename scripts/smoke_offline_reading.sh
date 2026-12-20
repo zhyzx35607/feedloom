@@ -31,17 +31,17 @@ from feedloom.store import Store
 
 ROOT = Path(sys.argv[1])
 ARTIFACTS = Path(tempfile.mkdtemp(prefix="feedloom-offline-reading-", dir=os.environ["TMPDIR"]))
-PACK_TITLE = "慢慢读 · Offline field notes"
-FULL_TITLE = "Offline full-text field notes"
-SUMMARY_TITLE = "Offline summary dispatch"
-SENTINEL_TITLE = "Unselected sentinel article"
+PACK_TITLE = "通勤阅读 · 离线简报（2026）"
+FULL_TITLE = "离线正文：中文标题 & 标点「优先」"
+SUMMARY_TITLE = "仅有摘要的文章：不是全文（已明确标注）"
+SENTINEL_TITLE = "未选择文章：不得出现在阅读包"
 FULL_PARAGRAPHS = [
-    "SAVED_FULLTEXT_FIRST: the saved field notes remain readable without a server.",
-    "SAVED_FULLTEXT_SECOND: the second paragraph survives the missing illustration.",
+    "已保存正文第一段：早高峰通勤时可离线阅读；A & B 仍应显示为文本。",
+    "已保存正文第二段：特殊字符「中文」— 以及标点（？，！）都可保留。",
 ]
-FULL_SUMMARY = "REPLACED_FEED_SUMMARY: this must not replace the saved full text."
-SUMMARY_TEXT = "SUMMARY_ONLY_BODY: this dispatch is explicitly a subscription summary."
-SENTINEL_TEXT = "UNSELECTED_SENTINEL_BODY: never include this article in the reading pack."
+FULL_SUMMARY = "重新抓取 RSS 的摘要内容不应覆盖已保存全文。"
+SUMMARY_TEXT = "仅保存的订阅摘要：这是可读内容，但不是全文。"
+SENTINEL_TEXT = "未选哨兵正文：该文章不应导出。"
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aB9sAAAAASUVORK5CYII="
 )
