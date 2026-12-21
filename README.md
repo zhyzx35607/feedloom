@@ -429,6 +429,37 @@ python3 scripts/smoke_ci_recovery.py
 
 该回放复用下面的独立冒烟脚本，不替代或跳过功能测试。网页阅读部分需要已安装的 Playwright Python 包和可用的 Chromium；可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指向已有浏览器。
 
+### 主题阅读视图恢复验证
+
+本次修复先复核了公开的失败记录：
+
+- Issue：[#106](https://github.com/zhyzx35607/feedloom/issues/106)
+- 失败 PR：[#105](https://github.com/zhyzx35607/feedloom/pull/105)
+- 失败运行：[GitHub Actions 运行 50879990431](https://github.com/zhyzx35607/feedloom/actions/runs/50879990431)，失败 Job：[157048800443](https://github.com/zhyzx35607/feedloom/actions/runs/50879990431/job/157048800443)
+- 对应提交：`67200116a947c4ebc8348778d41c578b92d08f22`
+- 原始命令：`python3 scripts/smoke_feedloom_topic_view.py`
+- 首个有效异常：`FATAL: chrome/browser/process_singleton_posix.cc:315] Socket path too long`
+
+该异常发生在 Chromium 启动阶段，浏览器尚未进入主题筛选、保存或恢复操作；根因是 CI 的长 `$TMPDIR` 被 Chromium 用于 `SingletonSocket`，超过 Unix socket 路径限制，并非主题筛选业务逻辑错误。恢复脚本只在临时目录路径过长时为 Chromium 建立 `/proc/<pid>/fd/<fd>` 短别名，并通过 `TMPDIR` 传入浏览器，关闭浏览器后释放目录描述符；原有页面断言全部保留。
+
+冷机器可复制以下命令运行。虚拟环境、uv 缓存和烟测产物均位于临时目录；若机器已有 `/root/.cache/ms-playwright` 下的 Chromium，直接复用，不要重复下载：
+
+```sh
+export TMPDIR="$(mktemp -d)"
+export UV_PROJECT_ENVIRONMENT="$TMPDIR/feedloom-venv"
+export UV_CACHE_DIR="$TMPDIR/uv-cache"
+export PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright
+uv venv "$UV_PROJECT_ENVIRONMENT"
+uv pip install --python "$UV_PROJECT_ENVIRONMENT/bin/python" -e . playwright
+uv run python scripts/smoke_feedloom_topic_view_recovery.py
+```
+
+脚本会启动正式 Feedloom 网页应用、隔离的本地 RSS 服务和独立数据库，通过真实 Chromium 依次完成：导入来源、刷新文章、按来源和关键词筛选、保存主题、切换来源、应用主题、重启网页进程、刷新、重新进入主题、打开文章并退出主题。它核对主题内应出现和不应出现的文章、刷新后新增文章、页面错误、`console.error`、HTTP 5xx 和外部网络请求，并在 `$TMPDIR` 下保留截图、网页日志、数据库和浏览器证据。原失败命令仍可用兼容入口重跑：
+
+```sh
+python3 scripts/smoke_feedloom_topic_view.py
+```
+
 `python3 scripts/smoke_clear_old_unread.py` 会启动本地 RSS 服务和网页应用，并使用 Chromium 端到端验证清理流程：取消不改变状态，确认只将旧未读标记为已读，较新文章和收藏保持不变。运行该脚本需要 Playwright Python 包和可用的 Chromium。
 
 下一篇未读阅读页的冒烟脚本验证从筛选后的文章列表进入阅读、按列表排序继续阅读、末篇提示，以及返回原文章列表。
@@ -438,7 +469,7 @@ Markdown 清单脚本通过真实 CLI 和网页入口验证本地 RSS、队列�
 离线 HTML 阅读包烟测会在 `$TMPDIR` 下创建隔离 Python 环境与本地 RSS 样例，启动真实网页应用，通过 Chromium 从网页导入订阅、选择指定文章并下载，再停止应用和订阅源后断网打开文件。它会检查全文与摘要标注、中文目录跳转、未选文章排除、原文链接、无外部请求及阅读状态不变，并保留下载文件、截图和完整执行记录。运行：
 
 ```sh
-python scripts/smoke_feedloom_offline_reading.py
+python3 scripts/smoke_feedloom_offline_reading.py
 ```
 
 脚本复用已有的 Playwright Chromium，不会下载浏览器；若浏览器位于其他位置，可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定可执行文件。所有临时产物均保留在 `$TMPDIR` 下。

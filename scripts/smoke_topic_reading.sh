@@ -26,11 +26,25 @@ from playwright.sync_api import sync_playwright
 
 
 ROOT = Path(sys.argv[1])
+MAX_BROWSER_TMPDIR_BYTES = 48
 
 
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise RuntimeError(message)
+
+
+def configure_browser_tmpdir() -> tuple[int | None, str]:
+    current_tmpdir = Path(os.environ.get("TMPDIR") or tempfile.gettempdir()).expanduser().resolve()
+    if sys.platform != "linux" or len(os.fsencode(current_tmpdir)) <= MAX_BROWSER_TMPDIR_BYTES:
+        return None, str(current_tmpdir)
+
+    descriptor = os.open(current_tmpdir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    alias = f"/proc/{os.getpid()}/fd/{descriptor}"
+    if len(os.fsencode(alias)) > MAX_BROWSER_TMPDIR_BYTES or not Path(alias).is_dir():
+        os.close(descriptor)
+        raise RuntimeError("无法为 Chromium 创建指向 TMPDIR 的短路径别名。")
+    return descriptor, alias
 
 
 def make_feed_server(feed_title: str, initial_entries: list[tuple[str, str, str]]):
@@ -180,6 +194,7 @@ playwright_manager = None
 playwright = None
 browser = None
 page = None
+browser_tmpdir_fd, browser_tmpdir = configure_browser_tmpdir()
 browser_errors = {"pageerror": [], "console.error": [], "http_5xx": []}
 try:
     server_a, thread_a, state_a = make_feed_server(
@@ -227,7 +242,10 @@ try:
         )
         playwright_manager = sync_playwright()
         playwright = playwright_manager.start()
-        browser = playwright.chromium.launch(headless=True)
+        browser = playwright.chromium.launch(
+            headless=True,
+            env={**os.environ, "TMPDIR": browser_tmpdir},
+        )
         page = browser.new_page()
         capture_browser_errors(page, browser_errors)
         page.goto(base_url + "/", wait_until="domcontentloaded")
@@ -388,4 +406,6 @@ finally:
                 server.shutdown()
                 server.server_close()
                 thread.join(timeout=2)
+            if browser_tmpdir_fd is not None:
+                os.close(browser_tmpdir_fd)
 PY
