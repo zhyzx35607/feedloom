@@ -38,6 +38,25 @@ python3 -m feedloom web
 
 在浏览器打开 <http://127.0.0.1:8000>，即可按来源或阅读状态浏览两篇样例文章。终端二按 `Ctrl+C` 可停止网页应用；终端一按 `Ctrl+C` 可停止 RSS 服务。演示后运行 `unset FEEDLOOM_DB` 可恢复默认数据位置。
 
+### 保存主题阅读视图
+
+`examples/topic_reading/` 提供两份为演示编写的简体中文 RSS 和对应 OPML 清单。订阅地址只使用本机回环地址；文章原文链接是 `example.com` 占位地址，不指向真实文章。可用独立数据库导入并抓取示例文章：
+
+```sh
+# 终端一：在仓库根目录启动本地 RSS 服务，并保持运行
+python3 -m http.server --bind 127.0.0.1 --directory examples/topic_reading 8767
+
+# 终端二：创建隔离数据库，预览并导入订阅，再抓取文章
+topic_demo_dir=$(mktemp -d)
+export FEEDLOOM_DB="$topic_demo_dir/feedloom.json"
+python3 -m feedloom opml preview examples/topic_reading/subscriptions.opml
+python3 -m feedloom opml import examples/topic_reading/subscriptions.opml --confirm
+python3 -m feedloom update
+python3 -m feedloom web
+```
+
+在浏览器打开 <http://127.0.0.1:8000>。进入「订阅文章」，选择「阅读方法示例」来源并搜索「主题」，再点「保存为主题视图」并填写名称，即可保存当前筛选条件。以后可从「已保存主题视图」选择该视图重新打开；退出视图时点「退出主题视图」，即可回到普通文章筛选。订阅文章更新后，当前主题视图会按新抓取并保存在本地的文章重新匹配；匹配过程不访问外部网站。重新启动网页时继续使用同一个 `FEEDLOOM_DB`，即可再次打开已保存的视图。演示结束后在终端二运行 `unset FEEDLOOM_DB`；终端一按 `Ctrl+C` 停止 RSS 服务。
+
 ### 下载并离线阅读所选文章
 
 打开网页的「订阅文章」，逐篇勾选文章旁的「加入离线阅读包」，或点击「选择当前筛选结果」批量选择当前列表中的文章。已选文章会跨筛选保留；可在阅读包清单中用「上移」「下移」调整章节顺序。选择「摘要文章处理方式」为「保留摘要」或「跳过摘要」，填写「阅读包书名」，然后点击「下载网页」。浏览器会下载以书名命名的单文件 `.html` 阅读包；下载后可直接用浏览器打开，无需启动 Feedloom。

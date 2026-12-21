@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>数字生活示例</title>
+    <link>https://example.com/digital-life/</link>
+    <description>为 Feedloom 主题阅读演示编写的公开示例文章。</description>
+    <language>zh-CN</language>
+    <item>
+      <title>为本地资料设计一份可靠的备份清单</title>
+      <link>https://example.com/digital-life/local-backup-checklist</link>
+      <guid>https://example.com/digital-life/local-backup-checklist</guid>
+      <description>明确备份内容、保存位置和恢复步骤，能让本地资料更容易维护。</description>
+      <content:encoded><![CDATA[<p>备份清单可以从三个问题开始：哪些资料无法重新获取，副本保存在哪里，多久验证一次恢复流程。回答这些问题后，再选择适合自己的工具和频率。</p><p>至少保留一份与日常设备分开的副本，并定期抽查文件能否打开。只确认任务显示成功，不等于已经验证资料可以恢复。</p><p>清单应当随着资料变化而更新；不使用的路径和旧设备也要从记录中移除。</p>]]></content:encoded>
+      <pubDate>Sun, 20 Dec 2026 08:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>离线阅读界面怎样说明内容边界</title>
+      <link>https://example.com/digital-life/offline-reading-boundaries</link>
+      <guid>https://example.com/digital-life/offline-reading-boundaries</guid>
+      <description>把已保存正文、订阅摘要和外部链接分别标清楚，能帮助读者判断离线副本包含什么。</description>
+      <content:encoded><![CDATA[<p>“可以离线打开”不代表所有内容都已保存。文章正文、订阅摘要、图片和原文链接可能有不同的保存状态，界面应该清楚说明差异。</p><p>对缺失的图片或正文，可以保留文章标题与来源，并提示哪些部分需要联网查看。这样的提示比显示空白区域更能帮助读者决定下一步。</p><p>说明内容边界也有助于避免把一份阅读副本误认为完整归档。</p>]]></content:encoded>
+      <pubDate>Sat, 19 Dec 2026 08:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>让搜索摘要更容易追溯到原文</title>
+      <link>https://example.com/digital-life/search-summary-provenance</link>
+      <guid>https://example.com/digital-life/search-summary-provenance</guid>
+      <description>搜索结果保留来源、日期与原文入口，才能让简短摘要回到完整语境中。</description>
+      <content:encoded><![CDATA[<p>摘要能加快浏览，但它通常省略了限定条件和上下文。保存摘要时，同时保留文章标题、来源和发布日期，可以让未来的读者辨认内容来自哪里。</p><p>打开原文后，再核对摘要中的关键表述。遇到来源更新或链接失效时，标题和来源信息也能帮助重新查找。</p><p>摘要适合做入口，不应替代必要的原文核对。</p>]]></content:encoded>
+      <pubDate>Fri, 18 Dec 2026 08:00:00 +0000</pubDate>
+    </item>
+  </channel>
+</rss>
