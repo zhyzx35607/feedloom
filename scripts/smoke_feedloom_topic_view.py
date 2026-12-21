@@ -225,10 +225,11 @@ def select_topic_view(page, name: str) -> None:
             named_control.first.click()
         else:
             page.get_by_text(name, exact=True).click()
+    page.locator("#applyTopicView").click()
     page.wait_for_function(
-        "name => { const element = document.querySelector('#activeTopicView'); "
+        "name => { const element = document.querySelector('#topicViewStatus'); "
         "if (!element) return false; const text = element.value || element.innerText || "
-        "element.textContent || ''; return text.includes(name) && !element.hidden; }",
+        "element.textContent || ''; return text.includes(name); }",
         arg=name,
     )
 
@@ -378,6 +379,14 @@ def run_smoke(artifacts: Path) -> None:
                     arg=TOPIC_VIEW_NAME,
                 )
                 capture_screenshot(page, artifacts / "topic-view-saved.png")
+
+                page.locator("#feeds .feed").filter(has_text=FEED_B_TITLE).first.click()
+                page.locator("#search").fill("")
+                require_article_titles(
+                    page,
+                    {INITIAL_SOURCE_MISMATCH_TITLE, INITIAL_NEITHER_MATCH_TITLE},
+                    "应用主题视图前应切换到来源 B 且清空关键词",
+                )
                 select_topic_view(page, TOPIC_VIEW_NAME)
                 require_article_titles(
                     page,
@@ -397,13 +406,35 @@ def run_smoke(artifacts: Path) -> None:
                     arg=TOPIC_VIEW_NAME,
                 )
                 require(TOPIC_VIEW_NAME in saved_views_text(page), "网页进程重启后未保留已保存的主题视图名称")
+                page.locator("#feeds .feed").filter(has_text=FEED_B_TITLE).first.click()
+                page.locator("#search").fill("")
+                require_article_titles(
+                    page,
+                    {INITIAL_SOURCE_MISMATCH_TITLE, INITIAL_NEITHER_MATCH_TITLE},
+                    "网页进程重启后应可先切换到来源 B 的两篇文章",
+                )
                 select_topic_view(page, TOPIC_VIEW_NAME)
                 require_article_titles(
                     page,
                     {INITIAL_MATCH_TITLE},
-                    "网页进程重启后应恢复已保存的两个筛选条件",
+                    "网页进程重启后应能重新打开已保存的两个筛选条件",
                 )
                 capture_screenshot(page, artifacts / "topic-view-after-restart.png")
+
+                page.locator("#exitTopicView").click()
+                require_article_titles(
+                    page,
+                    {INITIAL_SOURCE_MISMATCH_TITLE, INITIAL_NEITHER_MATCH_TITLE},
+                    "退出主题视图后应恢复进入前的来源 B 筛选快照",
+                )
+                capture_screenshot(page, artifacts / "topic-view-exited.png")
+
+                select_topic_view(page, TOPIC_VIEW_NAME)
+                require_article_titles(
+                    page,
+                    {INITIAL_MATCH_TITLE},
+                    "再次应用主题视图后应恢复来源 A 和关键词条件",
+                )
 
                 feed_a_state["entries"].extend(
                     [
@@ -438,17 +469,13 @@ def run_smoke(artifacts: Path) -> None:
                 require_article_titles(
                     page,
                     {
-                        INITIAL_MATCH_TITLE,
                         INITIAL_SOURCE_MISMATCH_TITLE,
-                        INITIAL_KEYWORD_MISMATCH_TITLE,
                         INITIAL_NEITHER_MATCH_TITLE,
-                        NEW_MATCH_TITLE,
                         NEW_SOURCE_MISMATCH_TITLE,
-                        NEW_KEYWORD_MISMATCH_TITLE,
                     },
-                    "退出主题视图后应恢复完整文章列表",
+                    "刷新后退出主题视图应恢复来源 B 筛选快照并包含新文章",
                 )
-                capture_screenshot(page, artifacts / "topic-view-exited.png")
+                capture_screenshot(page, artifacts / "topic-view-exited-after-refresh.png")
 
                 require(
                     all(
@@ -469,8 +496,8 @@ def run_smoke(artifacts: Path) -> None:
                     browser.close()
 
         print("通过：已通过浏览器界面导入并刷新本地 RSS 来源。", flush=True)
-        print("通过：已保存来源和关键词条件，并在网页进程实际重启后恢复。", flush=True)
-        print("通过：刷新后主题视图仅保留匹配文章；退出后恢复全部文章。", flush=True)
+        print("通过：已保存来源和关键词条件；网页进程重启后仍可从列表重新应用。", flush=True)
+        print("通过：刷新后主题视图仅保留匹配文章；退出后恢复来源 B 的筛选快照。", flush=True)
         print(f"截图、数据库和日志：{artifacts}", flush=True)
         print(f"应用日志：{log_path}", flush=True)
     except Exception:

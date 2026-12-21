@@ -25,6 +25,8 @@ jobs:
           python3 -m playwright install --with-deps chromium
       - name: 运行本地端到端冒烟验证
         run: python3 -m feedloom smoke
+      - name: 运行主题阅读视图真实浏览器冒烟验证
+        run: python3 scripts/smoke_feedloom_topic_view.py
       - name: 运行 OPML 真实浏览器下载端到端冒烟验证
         run: python3 scripts/smoke_feedloom_opml_export.py
       - name: 运行稍后阅读真实入口端到端冒烟验证
