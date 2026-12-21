@@ -10,8 +10,8 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from .briefing import briefing_articles, generate_briefing
 from .feeds import refresh
-from .opml_portability import preview_opml_report, valid_feed_url
-from .opml_transfer import export_opml, import_selected, preview_opml
+from .opml_portability import export_opml_report, preview_opml_report, valid_feed_url
+from .opml_transfer import import_selected, preview_opml
 from .daily_digest import generate_digest
 from .unread_digest import export_unread_digest_markdown, generate_unread_digest
 from .epub_reading_pack import article_reading_status, export_from_store
@@ -245,7 +245,7 @@ main.mutedArticles-mode{grid-template-columns:minmax(0,1fr)}
 </style>
 </head>
 <body>
-<header><div><h1>Feedloom 阅读简报</h1><p>把订阅源里的新文章整理到一处</p></div><div class="actions"><input id="opmlFile" type="file" accept=".opml,.xml,text/xml,application/xml" hidden><a class="download" href="/calendar">阅读日历</a><button class="secondary" id="keyboardHelpBtn" type="button" aria-haspopup="dialog">键盘快捷键</button><button class="secondary" id="opmlImportBtn" type="button">导入 OPML</button><label class="opml-export-group">导出范围<select id="opmlExportGroup" aria-label="选择 OPML 导出分组"><option value="">全部订阅</option></select></label><a class="download" id="opmlExportLink" href="/subscriptions.opml" download="feedloom-subscriptions.opml">导出 OPML</a><button class="secondary" id="digestGenerateBtn">生成每日摘要</button><button id="refreshBtn">更新订阅源</button></div></header>
+<header><div><h1>Feedloom 阅读简报</h1><p>把订阅源里的新文章整理到一处</p></div><div class="actions"><input id="opmlFile" type="file" accept=".opml,.xml,text/xml,application/xml" hidden><a class="download" href="/calendar">阅读日历</a><button class="secondary" id="keyboardHelpBtn" type="button" aria-haspopup="dialog">键盘快捷键</button><button class="secondary" id="opmlImportBtn" type="button">导入 OPML</button><label class="opml-export-group">导出范围<select id="opmlExportGroup" aria-label="选择 OPML 导出分组"><option value="">全部订阅</option></select></label><a class="download" id="opmlExportLink" href="/subscriptions.opml" download="feedloom-subscriptions.opml">导出 OPML</a><p class="notice" id="opmlExportStatus" role="status" aria-live="polite"></p><button class="secondary" id="digestGenerateBtn">生成每日摘要</button><button id="refreshBtn">更新订阅源</button></div></header>
 <dialog class="keyboard-help" id="keyboardHelpDialog" aria-labelledby="keyboardHelpTitle"><div class="keyboard-help-content"><h2 id="keyboardHelpTitle">键盘快捷键</h2><p>打开文章阅读后使用这些按键连续处理文章。输入框或选中文本时不会触发阅读命令。</p><dl class="keyboard-help-list"><dt>J</dt><dd>下一篇文章</dd><dt>K</dt><dd>上一篇文章</dd><dt>M</dt><dd>标记已读并继续</dd><dt>S</dt><dd>收藏或取消收藏当前文章</dd><dt>L</dt><dd>加入或移出稍后阅读队列</dd><dt>?</dt><dd>打开或关闭此提示</dd></dl><div class="keyboard-help-actions"><button class="secondary" id="keyboardHelpClose" type="button">关闭</button></div></div></dialog>
 <dialog class="old-unread-dialog" id="oldUnreadDialog" aria-labelledby="oldUnreadTitle"><div class="old-unread-content"><h2 id="oldUnreadTitle">清理旧未读</h2><label class="old-unread-date">截止日期<input id="oldUnreadCutoff" type="date"></label><p class="old-unread-status" id="oldUnreadStatus" aria-live="polite">先选择截止日期并预览符合条件的文章。</p><p class="old-unread-summary" id="oldUnreadSummary" hidden></p><div class="old-unread-list" id="oldUnreadList"></div><div class="old-unread-actions"><button class="secondary" id="oldUnreadClose" type="button">关闭</button><button class="secondary" id="oldUnreadPreview" type="button">预览旧未读</button><button id="oldUnreadConfirm" type="button" disabled>标记所选为已读</button></div></div></dialog>
 <main class="digest-mode">
@@ -1180,6 +1180,61 @@ loadTags();
 loadFeeds().then(()=>Promise.all([loadArticles(),loadDigest()])).catch(error=>say(error.message));
 </script>
 </body></html>"""
+
+
+def _opml_export_report_payload(store: Store, group: str | None = None) -> dict[str, object]:
+    """Return the OPML export report with stable web API aliases.
+
+    The portability helper owns filtering and XML generation.  The aliases in
+    this payload keep the browser and the smoke script independent of the
+    internal report naming while preserving the complete report for callers
+    that need the detailed exclusion entries.
+    """
+    report = dict(export_opml_report(store, group=group))
+
+    def count_from(*values: object) -> int:
+        for value in values:
+            try:
+                count = int(value)  # type: ignore[arg-type]
+            except (TypeError, ValueError):
+                continue
+            if count >= 0:
+                return count
+        return 0
+
+    included_count = count_from(
+        report.get("included_count"),
+        report.get("exported"),
+        report.get("count"),
+        report.get("feeds"),
+    )
+    excluded_entries = report.get("excluded_credentials", [])
+    if not isinstance(excluded_entries, list):
+        excluded_entries = list(excluded_entries) if isinstance(excluded_entries, tuple) else []
+    excluded_count = count_from(
+        report.get("excluded_credentials_count"),
+        report.get("excluded_count"),
+        len(excluded_entries),
+    )
+    payload = {
+        **report,
+        "group": group,
+        "included_count": included_count,
+        "excluded_credentials_count": excluded_count,
+        "excluded_credentials": excluded_entries,
+        "feeds": included_count,
+        "count": included_count,
+        "excluded_count": excluded_count,
+        "excluded": excluded_entries,
+        "empty": bool(report.get("empty", included_count == 0)),
+    }
+    message = payload.get("message")
+    if not isinstance(message, str) or not message.strip():
+        message = "当前分组没有可导出订阅。" if included_count == 0 else f"可导出 {included_count} 个订阅。"
+        if excluded_count:
+            message += f"排除 {excluded_count} 个包含凭据的订阅。"
+    payload["message"] = message
+    return payload
 
 
 def serve(
