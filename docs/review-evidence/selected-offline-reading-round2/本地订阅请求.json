@@ -1,0 +1,9 @@
+{
+  "source-a.xml": [
+    "/feed.xml",
+    "/uncached-image.png"
+  ],
+  "source-b.xml": [
+    "/feed.xml"
+  ]
+}

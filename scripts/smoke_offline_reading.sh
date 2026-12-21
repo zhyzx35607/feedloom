@@ -38,6 +38,8 @@ PACK_TITLE = "通勤阅读 · 离线简报（2026）"
 FULL_TITLE = "离线正文：中文标题 & 标点「优先」"
 SUMMARY_TITLE = "仅有摘要的文章：不是全文（已明确标注）"
 SENTINEL_TITLE = "未选择文章：不得出现在阅读包"
+SYNTHETIC_CREDENTIAL_CANARY = "FEEDLOOM_SYNTHETIC_CREDENTIAL_CANARY_NOT_A_SECRET"
+MALICIOUS_SCRIPT_MARKER = "__feedloomSubscriptionScriptExecuted"
 FULL_PARAGRAPHS = [
     "已保存正文第一段：早高峰通勤时可离线阅读；A & B 仍应显示为文本。",
     "已保存正文第二段：特殊字符「中文」— 以及标点（？，！）都可保留。",
@@ -72,6 +74,9 @@ def make_feed_server(filename: str, title: str, entries: list[dict]):
             elif self.path == "/uncached-image.png":
                 document = PNG
                 content_type = "image/png"
+            elif self.path == "/malicious.js?credential=" + SYNTHETIC_CREDENTIAL_CANARY:
+                document = f"window.{MALICIOUS_SCRIPT_MARKER} = true;".encode("utf-8")
+                content_type = "application/javascript; charset=utf-8"
             else:
                 self.send_error(404)
                 return
@@ -94,7 +99,9 @@ def make_feed_server(filename: str, title: str, entries: list[dict]):
     for entry in entries:
         item = ElementTree.SubElement(channel, "item")
         for field in ("title", "author", "pubDate", "description"):
-            ElementTree.SubElement(item, field).text = entry[field]
+            value = entry[field].replace("__FEED_ORIGIN__", origin)
+            value = value.replace("__CREDENTIAL_CANARY__", SYNTHETIC_CREDENTIAL_CANARY)
+            ElementTree.SubElement(item, field).text = value
         ElementTree.SubElement(item, "link").text = origin + "/articles/" + entry["slug"]
     fixture.write_bytes(ElementTree.tostring(root, encoding="utf-8", xml_declaration=True))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -210,7 +217,11 @@ try:
         ]),
         ("source-b.xml", "本地来源 B · Dispatches", [
             {"slug": "summary", "title": SUMMARY_TITLE, "author": "Bo Summary",
-             "pubDate": "Mon, 14 Dec 2026 07:30:00 GMT", "description": SUMMARY_TEXT},
+             "pubDate": "Mon, 14 Dec 2026 07:30:00 GMT",
+             "description": (
+                 '<script src="__FEED_ORIGIN__/malicious.js?credential='
+                 '__CREDENTIAL_CANARY__"></script>' + SUMMARY_TEXT
+             )},
         ]),
     ):
         server, thread, requests = make_feed_server(filename, title, entries)
@@ -228,6 +239,7 @@ try:
     require(executable.is_file(), f"找不到 Chromium 可执行文件：{executable}")
     browser = playwright.chromium.launch(headless=True, executable_path=str(executable))
     online = browser.new_context(accept_downloads=True, viewport={"width": 1365, "height": 1000})
+    online.add_init_script(f"window.{MALICIOUS_SCRIPT_MARKER} = false;")
     page = online.new_page()
     capture_browser_errors(page, browser_errors["online"])
     page.route(base_url + "/favicon.ico", lambda route: route.fulfill(status=204, body=""))
@@ -268,8 +280,13 @@ try:
     require(refreshed.get("new_articles") == 3 and not refreshed.get("errors"),
             f"刷新未获取三个测试样本文章：{refreshed}")
     page.wait_for_function("document.querySelector('#notice').textContent.includes('更新完成')")
+    page.wait_for_load_state("networkidle")
+    require(not page.evaluate(f"window.{MALICIOUS_SCRIPT_MARKER}"),
+            "订阅中的恶意脚本在正式应用页面执行了")
+    require(not any(path.startswith("/malicious.js") for paths in feed_request_logs.values()
+                    for path in paths), "正式应用请求了订阅中的恶意脚本")
     require_browser_clean(browser_errors)
-    print("通过：真实界面 OPML 预览、导入及刷新流程已获取两个本地 RSS 源。", flush=True)
+    print("通过：真实界面 OPML 预览、导入及刷新流程已获取两个本地 RSS 源；恶意脚本未请求或执行。", flush=True)
 
     page.goto("about:blank", wait_until="load")
     stop_web(web_process)
@@ -343,6 +360,7 @@ try:
 
     offline = browser.new_context(offline=True, service_workers="block",
                                   viewport={"width": 1365, "height": 1000})
+    offline.add_init_script(f"window.{MALICIOUS_SCRIPT_MARKER} = false;")
     page = offline.new_page()
     capture_browser_errors(page, browser_errors["offline"])
     page.on("request", lambda request: external_requests.append(request.url)
@@ -380,8 +398,12 @@ try:
     html = downloaded_html.read_text(encoding="utf-8")
     for excluded in (SENTINEL_TITLE, SENTINEL_TEXT, FULL_SUMMARY, image_url):
         require(excluded not in html, f"下载的 HTML 包含不应纳入的内容：{excluded}")
+    require(SYNTHETIC_CREDENTIAL_CANARY not in html,
+            "下载的 HTML 泄漏了合成凭据 canary")
     require(page.locator("script, link[rel=stylesheet], iframe, object, embed").count() == 0,
             "离线阅读文档包含可执行内容或外部依赖")
+    require(not page.evaluate(f"window.{MALICIOUS_SCRIPT_MARKER}"),
+            "离线阅读文档执行了订阅中的恶意脚本")
     require(not external_requests, f"离线阅读尝试发起网络请求：{external_requests}")
     page.evaluate("window.scrollTo(0, 0)")
     screenshot = ARTIFACTS / "offline-reading.png"

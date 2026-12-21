@@ -1,0 +1,346 @@
+diff --git a/README.md b/README.md
+index 2be08bc..0865df7 100644
+--- a/README.md
++++ b/README.md
+@@ -6,11 +6,12 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器：抓取订阅文章，按
+ 
+ 需要 Python 3.11 或更高版本。项目没有第三方 Python 运行依赖；在仓库根目录可直接运行 `python3 -m feedloom`，无需先安装。若已安装项目，也可以使用 `feedloom` 命令。`uv` 为可选工具。
+ 
+-本地开发如需安装命令行入口，在仓库根目录创建并激活虚拟环境，再以可编辑模式安装：
++本地开发如需安装命令行入口，先设置临时目录，再在仓库根目录创建并激活虚拟环境，以可编辑模式安装：
+ 
+ ```sh
+-python3 -m venv "${TMPDIR:-/tmp}/feedloom-venv"
+-. "${TMPDIR:-/tmp}/feedloom-venv/bin/activate"
++: "${TMPDIR:?请先设置 TMPDIR}"
++python3 -m venv "$TMPDIR/feedloom-venv"
++. "$TMPDIR/feedloom-venv/bin/activate"
+ python3 -m pip install -e .
+ ```
+ 
+@@ -37,7 +38,13 @@ python3 -m feedloom web
+ 
+ 在浏览器打开 <http://127.0.0.1:8000>，即可按来源或阅读状态浏览两篇样例文章。终端二按 `Ctrl+C` 可停止网页应用；终端一按 `Ctrl+C` 可停止 RSS 服务。演示后运行 `unset FEEDLOOM_DB` 可恢复默认数据位置。
+ 
+-在网页的「订阅文章」中，勾选要打包文章旁的「加入离线阅读包」，设置「摘要文章处理方式」和「阅读包书名」，再点击「下载网页」。浏览器会下载以书名命名的单文件 `.html` 阅读包，可离线打开阅读。
++### 下载并离线阅读所选文章
++
++打开网页的「订阅文章」，逐篇勾选文章旁的「加入离线阅读包」，或点击「选择当前筛选结果」批量选择当前列表中的文章。已选文章会跨筛选保留；可在阅读包清单中用「上移」「下移」调整章节顺序。选择「摘要文章处理方式」为「保留摘要」或「跳过摘要」，填写「阅读包书名」，然后点击「下载网页」。浏览器会下载以书名命名的单文件 `.html` 阅读包；下载后可直接用浏览器打开，无需启动 Feedloom。
++
++阅读包优先使用本地已保存的全文，其次使用已保存的订阅正文；只有订阅摘要的文章会在目录中标为「订阅摘要（非全文）」，并附说明，可按设置保留或跳过。既没有已保存正文也没有摘要的文章会显示为不可纳入；若没有可导出的文章，「下载网页」不可用。导出只读取本地内容，不会重新抓取文章或改变已读、收藏状态。
++
++已保存在本地的图片会嵌入阅读包；未保存在本地的图片不会被下载，阅读包会提示图片离线不可见并保留文字。阅读包内含样式和已保存图片，打开时不会请求外部资源；文章原文链接仍保留，点击后需要联网访问。
+ 
+ ## 筛选文章并加入队列
+ 
+@@ -377,16 +384,13 @@ python3 scripts/smoke_ci_recovery.py
+ 
+ Markdown 清单脚本通过真实 CLI 和网页入口验证本地 RSS、队列重排、默认及发布日期范围导出、文件回读、导出前后状态和数据库内容不变，以及日期无匹配和空清单。
+ 
+-离线 HTML 阅读包冒烟测试会启动真实网页应用和本地 RSS 源，通过 Chromium 下载并断网打开阅读包。它会检查两种来源、已保存全文、仅摘要文章、中文目录跳转、无外部请求和导出前后的阅读状态；临时数据库、日志、下载文件及截图保留在 `$TMPDIR` 下：
++离线 HTML 阅读包烟测会在 `$TMPDIR` 下创建隔离 Python 环境与本地 RSS 样例，启动真实网页应用，通过 Chromium 从网页导入订阅、选择指定文章并下载，再停止应用和订阅源后断网打开文件。它会检查全文与摘要标注、中文目录跳转、未选文章排除、原文链接、无外部请求及阅读状态不变，并保留下载文件、截图和完整执行记录。运行：
+ 
+ ```sh
+-python3 -m venv "${TMPDIR:-/tmp}/feedloom-smoke-venv"
+-. "${TMPDIR:-/tmp}/feedloom-smoke-venv/bin/activate"
+-python3 -m pip install playwright
+-python3 scripts/smoke_offline_reading_brief.py
++python scripts/smoke_feedloom_offline_reading.py
+ ```
+ 
+-脚本复用已有 Chromium；若浏览器不在 Playwright 默认位置，可将 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 设置为其可执行文件路径。脚本会打印下载文件、截图和运行日志的位置。
++脚本复用已有的 Playwright Chromium，不会下载浏览器；若浏览器位于其他位置，可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定可执行文件。所有临时产物均保留在 `$TMPDIR` 下。
+ 
+ 要验证订阅源状态和单源重试，可运行以下冒烟脚本。它使用临时数据库和本地 HTTP RSS 服务，通过真实 CLI 与运行中的网页 HTTP API 回放成功 → HTTP 503 失败 → 恢复；检查状态、错误原因、异常筛选、单源重试不影响其他来源、恢复后新增文章和列表更新，以及失败、恢复和再次刷新后已有文章的 ID、已读时间与收藏保持不变。无需 Playwright 或浏览器：
+ 
+diff --git a/scripts/smoke_feedloom_offline_reading.py b/scripts/smoke_feedloom_offline_reading.py
+new file mode 100644
+index 0000000..55f4eb1
+--- /dev/null
++++ b/scripts/smoke_feedloom_offline_reading.py
+@@ -0,0 +1,184 @@
++#!/usr/bin/env python3
++from __future__ import annotations
++
++import os
++from pathlib import Path
++import re
++import shutil
++import subprocess
++import sys
++import tempfile
++import venv
++
++
++ROOT = Path(__file__).resolve().parents[1]
++SMOKE_SCRIPT = ROOT / "scripts" / "smoke_offline_reading.sh"
++DEFAULT_BROWSER_CACHE = Path("/root/.cache/ms-playwright")
++MAX_BROWSER_TMPDIR_BYTES = 48
++
++
++def choose_tmp_root() -> Path:
++    configured_tmpdir = os.environ.get("TMPDIR")
++    if not configured_tmpdir:
++        raise RuntimeError("请先设置 TMPDIR；所有临时文件必须位于指定目录中。")
++    requested = Path(configured_tmpdir).expanduser()
++    requested.mkdir(parents=True, exist_ok=True)
++    return requested.resolve()
++
++
++def open_chromium_tmp_alias(temporary_root: Path) -> tuple[int, str]:
++    descriptor = os.open(temporary_root, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
++    alias = f"/proc/{os.getpid()}/fd/{descriptor}"
++    if not Path(alias).is_dir():
++        os.close(descriptor)
++        raise RuntimeError("无法通过 /proc 创建指向 TMPDIR 的 Chromium 短路径别名。")
++    if len(os.fsencode(alias)) > MAX_BROWSER_TMPDIR_BYTES:
++        os.close(descriptor)
++        raise RuntimeError(
++            f"Chromium 的 TMPDIR 短路径别名超过 {MAX_BROWSER_TMPDIR_BYTES} 字节：{alias}"
++        )
++    return descriptor, alias
++
++
++def find_chromium(browser_cache: Path) -> Path:
++    override = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE")
++    if override:
++        executable = Path(override).expanduser()
++        if not executable.is_absolute():
++            executable = (Path.cwd() / executable).resolve()
++        if not executable.is_file() or not os.access(executable, os.X_OK):
++            raise RuntimeError(f"PLAYWRIGHT_CHROMIUM_EXECUTABLE 不可执行：{executable}")
++        return executable
++
++    if not browser_cache.is_dir():
++        raise RuntimeError(
++            f"未找到 Playwright 浏览器缓存：{browser_cache}；请单独安装 Chromium，或设置 "
++            "PLAYWRIGHT_CHROMIUM_EXECUTABLE。"
++        )
++
++    candidates: list[tuple[int, Path]] = []
++    for pattern in ("chromium-*/chrome-linux64/chrome", "chromium-*/chrome-linux/chrome"):
++        for executable in browser_cache.glob(pattern):
++            match = re.fullmatch(r"chromium-(\d+)", executable.parents[1].name)
++            if match and executable.is_file() and os.access(executable, os.X_OK):
++                candidates.append((int(match.group(1)), executable.resolve()))
++
++    if not candidates:
++        raise RuntimeError(
++            f"在 {browser_cache} 中未找到已安装的 Playwright Chromium；脚本不会下载浏览器。"
++        )
++    return max(candidates, key=lambda candidate: candidate[0])[1]
++
++
++def run_logged(command: list[str], env: dict[str, str], log_path: Path) -> int:
++    with log_path.open("w", encoding="utf-8") as log:
++        log.write("$ " + " ".join(command) + "\n")
++        log.flush()
++        process = subprocess.Popen(
++            command,
++            cwd=ROOT,
++            env=env,
++            stdout=subprocess.PIPE,
++            stderr=subprocess.STDOUT,
++            text=True,
++            encoding="utf-8",
++            errors="replace",
++            bufsize=1,
++        )
++        assert process.stdout is not None
++        for line in process.stdout:
++            sys.stdout.write(line)
++            sys.stdout.flush()
++            log.write(line)
++            log.flush()
++        return process.wait()
++
++
++def main() -> int:
++    run_directory: Path | None = None
++    temporary_root_descriptor: int | None = None
++    try:
++        temporary_root = choose_tmp_root()
++        temporary_root_descriptor, chromium_tmpdir = open_chromium_tmp_alias(temporary_root)
++        browser_cache = Path(
++            os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or DEFAULT_BROWSER_CACHE
++        ).expanduser().resolve()
++        chromium = find_chromium(browser_cache)
++
++        run_directory = Path(
++            tempfile.mkdtemp(prefix="feedloom-offline-reading-run-", dir=temporary_root)
++        )
++        staged_source = run_directory / "source"
++        staged_source.mkdir()
++        shutil.copy2(ROOT / "pyproject.toml", staged_source / "pyproject.toml")
++        shutil.copy2(ROOT / "README.md", staged_source / "README.md")
++        shutil.copytree(ROOT / "feedloom", staged_source / "feedloom")
++        venv_path = run_directory / "venv"
++        venv.EnvBuilder(with_pip=True).create(venv_path)
++        python = venv_path / "bin" / "python"
++
++        environment = os.environ.copy()
++        environment.update(
++            {
++                "PATH": str(venv_path / "bin") + os.pathsep + os.environ.get("PATH", ""),
++                "VIRTUAL_ENV": str(venv_path),
++                "TMPDIR": chromium_tmpdir,
++                "FEEDLOOM_SMOKE_ARTIFACT_ROOT": str(temporary_root),
++                "PLAYWRIGHT_BROWSERS_PATH": str(browser_cache),
++                "PLAYWRIGHT_CHROMIUM_EXECUTABLE": str(chromium),
++                "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD": "1",
++                "PIP_CACHE_DIR": str(run_directory / "pip-cache"),
++                "PIP_DISABLE_PIP_VERSION_CHECK": "1",
++                "PIP_PROGRESS_BAR": "off",
++            }
++        )
++
++        print(f"隔离 Python 环境：{venv_path}", flush=True)
++        print(f"使用现有 Chromium：{chromium}", flush=True)
++        print("正在安装 Python 依赖；不会下载浏览器。", flush=True)
++        install_status = run_logged(
++            [
++                str(python),
++                "-m",
++                "pip",
++                "install",
++                "--no-input",
++                "playwright",
++                str(staged_source),
++            ],
++            environment,
++            run_directory / "install.log",
++        )
++        if install_status:
++            print(
++                f"Playwright 安装失败；详细记录保留在 {run_directory / 'install.log'}",
++                file=sys.stderr,
++            )
++            return install_status
++
++        print("正在运行真实浏览器离线阅读包烟测。", flush=True)
++        smoke_status = run_logged(
++            ["bash", str(SMOKE_SCRIPT)],
++            environment,
++            run_directory / "smoke.log",
++        )
++        print(f"运行日志保留在：{run_directory}", flush=True)
++        print(f"烟测产物保留在：{temporary_root}", flush=True)
++        if smoke_status:
++            print(
++                f"离线阅读包烟测失败；详细记录保留在 {run_directory / 'smoke.log'}",
++                file=sys.stderr,
++            )
++        return smoke_status
++    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
++        print(f"无法运行离线阅读包烟测：{error}", file=sys.stderr)
++        if run_directory is not None:
++            print(f"部分运行文件保留在：{run_directory}", file=sys.stderr)
++        return 1
++    finally:
++        if temporary_root_descriptor is not None:
++            os.close(temporary_root_descriptor)
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/scripts/smoke_offline_reading.sh b/scripts/smoke_offline_reading.sh
+index 8f4f878..7e5d37e 100755
+--- a/scripts/smoke_offline_reading.sh
++++ b/scripts/smoke_offline_reading.sh
+@@ -3,7 +3,7 @@ set -euo pipefail
+ 
+ ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+ cd "$ROOT"
+-export TMPDIR="${TMPDIR:-/tmp}"
++: "${TMPDIR:?请先设置 TMPDIR；所有临时文件必须位于指定目录中。}"
+ 
+ exec python3 - "$ROOT" <<'PY'
+ from __future__ import annotations
+@@ -30,7 +30,10 @@ from feedloom.store import Store
+ 
+ 
+ ROOT = Path(sys.argv[1])
+-ARTIFACTS = Path(tempfile.mkdtemp(prefix="feedloom-offline-reading-", dir=os.environ["TMPDIR"]))
++ARTIFACT_ROOT = Path(
++    os.environ.get("FEEDLOOM_SMOKE_ARTIFACT_ROOT") or os.environ["TMPDIR"]
++)
++ARTIFACTS = Path(tempfile.mkdtemp(prefix="feedloom-offline-reading-", dir=ARTIFACT_ROOT))
+ PACK_TITLE = "通勤阅读 · 离线简报（2026）"
+ FULL_TITLE = "离线正文：中文标题 & 标点「优先」"
+ SUMMARY_TITLE = "仅有摘要的文章：不是全文（已明确标注）"
+@@ -220,6 +223,16 @@ try:
+     web_process = start_web(database, port, log)
+     wait_for_web(web_process, base_url)
+ 
++    playwright = sync_playwright().start()
++    executable = Path(os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE", playwright.chromium.executable_path))
++    require(executable.is_file(), f"找不到 Chromium 可执行文件：{executable}")
++    browser = playwright.chromium.launch(headless=True, executable_path=str(executable))
++    online = browser.new_context(accept_downloads=True, viewport={"width": 1365, "height": 1000})
++    page = online.new_page()
++    capture_browser_errors(page, browser_errors["online"])
++    page.route(base_url + "/favicon.ico", lambda route: route.fulfill(status=204, body=""))
++    page.goto(base_url + "/", wait_until="networkidle")
++
+     opml = ElementTree.Element("opml", {"version": "2.0"})
+     body = ElementTree.SubElement(opml, "body")
+     for index, (server, _thread, _requests) in enumerate(feed_servers, start=1):
+@@ -228,16 +241,37 @@ try:
+             "xmlUrl": f"http://127.0.0.1:{server.server_port}/feed.xml",
+         })
+     opml_xml = ElementTree.tostring(opml, encoding="unicode")
+-    (ARTIFACTS / "subscriptions.opml").write_text(opml_xml, encoding="utf-8")
+-    preview = request_json(base_url, "/api/opml/preview", "POST", {"xml": opml_xml})
+-    require(len(preview["feeds"]) == 2, f"OPML 预览未返回两个订阅源：{preview}")
+-    imported = request_json(base_url, "/api/opml/import", "POST", {"feeds": preview["feeds"]})
++    opml_path = ARTIFACTS / "subscriptions.opml"
++    opml_path.write_text(opml_xml, encoding="utf-8")
++    with page.expect_file_chooser() as file_chooser_info:
++        page.locator("#opmlImportBtn").click()
++    file_chooser_info.value.set_files(str(opml_path))
++    page.locator("#opmlPanel").wait_for(state="visible")
++    require(page.locator("#opmlList .opml-item").count() == 2,
++            f"OPML 界面预览未显示两个订阅源：{page.locator('#opmlSummary').inner_text()}")
++    require(page.locator("#opmlList input:checked").count() == 2,
++            "OPML 界面未默认选中两个新订阅源")
++    with page.expect_response(lambda response: response.url == base_url + "/api/opml/import"
++                              and response.request.method == "POST") as import_response_info:
++        page.locator("#opmlConfirm").click()
++    import_response = import_response_info.value
++    imported = import_response.json()
++    require(import_response.status == 200, f"界面 OPML 导入返回 HTTP {import_response.status}")
+     require(imported.get("added") == 2, f"OPML 导入未添加两个订阅源：{imported}")
+-    refreshed = request_json(base_url, "/api/refresh", "POST", {})
++    page.wait_for_function("document.querySelector('#notice').textContent.includes('OPML 导入完成')")
++    with page.expect_response(lambda response: response.url == base_url + "/api/refresh"
++                              and response.request.method == "POST") as refresh_response_info:
++        page.locator("#refreshBtn").click()
++    refresh_response = refresh_response_info.value
++    refreshed = refresh_response.json()
++    require(refresh_response.status == 200, f"界面刷新返回 HTTP {refresh_response.status}")
+     require(refreshed.get("new_articles") == 3 and not refreshed.get("errors"),
+             f"刷新未获取三个测试样本文章：{refreshed}")
+-    print("通过：生产 OPML 预览、导入及刷新流程已获取两个本地 RSS 源。", flush=True)
++    page.wait_for_function("document.querySelector('#notice').textContent.includes('更新完成')")
++    require_browser_clean(browser_errors)
++    print("通过：真实界面 OPML 预览、导入及刷新流程已获取两个本地 RSS 源。", flush=True)
+ 
++    page.goto("about:blank", wait_until="load")
+     stop_web(web_process)
+     store = Store(database)
+     by_title = {article["title"]: article for article in store.articles(limit=None)}
+@@ -266,14 +300,6 @@ try:
+     require(statuses[FULL_TITLE] == "全文" and statuses[SUMMARY_TITLE] == "摘要",
+             f"测试样本未覆盖全文优先及摘要回退：{statuses}")
+ 
+-    playwright = sync_playwright().start()
+-    executable = Path(os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE", playwright.chromium.executable_path))
+-    require(executable.is_file(), f"找不到 Chromium 可执行文件：{executable}")
+-    browser = playwright.chromium.launch(headless=True, executable_path=str(executable))
+-    online = browser.new_context(accept_downloads=True, viewport={"width": 1365, "height": 1000})
+-    page = online.new_page()
+-    capture_browser_errors(page, browser_errors["online"])
+-    page.route(base_url + "/favicon.ico", lambda route: route.fulfill(status=204, body=""))
+     page.goto(base_url + "/", wait_until="networkidle")
+     page.locator("#articlesTab").click()
+     for article_id in selected_ids:
