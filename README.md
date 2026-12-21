@@ -268,6 +268,35 @@ FEEDLOOM_DB="$web_demo_dir/feedloom.json" python3 -m feedloom web
 
 打开 <http://127.0.0.1:8000>，点击首页的「导入 OPML」，选择 `examples/opml-subscription-import-example.opml`，检查预览中的标题、分组和勾选项，再点击「确认导入所选订阅」。确认后会打开现有文章列表；由于示例地址是占位域名，刷新时无法获取文章是预期结果，不代表 OPML 导入失败。换成真实订阅地址后，点击「更新订阅源」抓取，并可在「订阅源状态」查看结果或重试。
 
+### 本地中文 OPML 示例
+
+仓库中的 `examples/opml_export/subscriptions.opml` 使用 `http://127.0.0.1:8766/sample-feed.xml`，包含「本地示例 / 中文阅读」嵌套分组和中文订阅标题。先在仓库根目录启动本地 RSS 服务，命令如下。
+
+```sh
+python3 -m http.server --bind 127.0.0.1 --directory examples 8766
+```
+
+在另一个终端使用独立数据库预览、确认导入并抓取本地文章，命令如下。
+
+```sh
+opml_demo_dir=$(mktemp -d)
+export FEEDLOOM_DB="$opml_demo_dir/feedloom.json"
+python3 -m feedloom opml preview examples/opml_export/subscriptions.opml
+python3 -m feedloom opml import examples/opml_export/subscriptions.opml --confirm
+python3 -m feedloom update
+python3 -m feedloom list
+```
+
+导入后的订阅也可按全量或分组再次导出，检查标题、地址和分组层级，命令如下。
+
+```sh
+python3 -m feedloom opml export --output "$opml_demo_dir/exported.opml"
+python3 -m feedloom opml export --group "本地示例 / 中文阅读" \
+  --output "$opml_demo_dir/中文阅读.opml"
+```
+
+导入和导出使用本地文件，`update` 访问该地址获取文章。演示结束后运行 `unset FEEDLOOM_DB` 恢复默认数据库位置。
+
 ### 导入失败或没有文章时
 
 先确认诊断命令与网页进程使用同一个数据库：沿用启动网页时的 `FEEDLOOM_DB`，或在子命令前指定同一个 `--db <路径>`。无需删除数据库或重复导入来重试抓取。

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 from xml.etree import ElementTree
 
 
@@ -41,6 +41,72 @@ def valid_feed_url(url: str) -> bool:
     return parts.scheme.casefold() in {"http", "https"} and bool(parts.hostname) and (
         port is None or 0 < port <= 65535
     )
+
+
+# Query parameter names that commonly carry credentials or bearer tokens.  The
+# comparison below removes separators, so ``api-key`` and ``api_key`` are
+# handled consistently while ordinary parameters such as ``topic`` remain
+# exportable.
+_SENSITIVE_QUERY_KEYS = frozenset(
+    {
+        "token",
+        "accesstoken",
+        "apikey",
+        "auth",
+        "authorization",
+        "password",
+        "passwd",
+        "pwd",
+        "secret",
+        "clientsecret",
+        "refreshtoken",
+        "credential",
+        "credentials",
+        "session",
+        "sessionid",
+        "jwt",
+        "signature",
+        "sig",
+        "key",
+    }
+)
+_SENSITIVE_QUERY_SUFFIXES = (
+    "token",
+    "apikey",
+    "password",
+    "passwd",
+    "secret",
+    "credential",
+    "signature",
+)
+
+
+def _normalized_query_key(key: str) -> str:
+    return "".join(character for character in key.casefold() if character.isalnum())
+
+
+def url_has_credentials(url: str) -> bool:
+    """Return whether *url* contains URL userinfo or a sensitive query key.
+
+    This helper intentionally does not decide whether a URL is otherwise valid.
+    It lets export code omit unsafe addresses without changing the validation
+    contract used when subscriptions are imported or added to a store.
+    """
+    try:
+        parts = urlsplit(url)
+        if parts.username is not None or parts.password is not None:
+            return True
+        for key, _value in parse_qsl(parts.query, keep_blank_values=True):
+            normalized = _normalized_query_key(key)
+            if normalized in _SENSITIVE_QUERY_KEYS or any(
+                normalized.endswith(suffix) for suffix in _SENSITIVE_QUERY_SUFFIXES
+            ):
+                return True
+    except (TypeError, ValueError):
+        # Invalid URLs are reported by valid_feed_url.  Credential detection
+        # should remain a safe predicate and never make export fail.
+        return False
+    return False
 
 
 def url_identity(url: str) -> str:
@@ -166,8 +232,58 @@ def parse_opml(source: str | bytes) -> list[dict[str, str]]:
     return result["feeds"]
 
 
-def to_opml(feeds: Iterable[Mapping[str, object]], title: str = "Feedloom 订阅") -> str:
-    """Create an OPML 2.0 document while preserving titles, URLs, and groups."""
+def _prepare_export_feeds(
+    feeds: Iterable[Mapping[str, object]],
+) -> tuple[list[dict[str, object]], list[dict[str, str]], int, int]:
+    """Filter, normalize, and deduplicate records before OPML serialization.
+
+    The returned values are safe records, credential exclusions, a count of all
+    excluded invalid records, and a count of duplicate valid records.  A shallow
+    copy gives the serializer a trimmed URL without mutating store data.
+    """
+    safe_feeds: list[dict[str, object]] = []
+    excluded_credentials: list[dict[str, str]] = []
+    excluded_invalid = 0
+    duplicates = 0
+    seen: set[str] = set()
+
+    for feed in feeds:
+        raw_value = feed.get("url", "")
+        raw_url = "" if raw_value is None else str(raw_value)
+        url = raw_url.strip()
+        title_value = feed.get("title", "")
+        title = "" if title_value is None else str(title_value).strip()
+        display_title = title or url
+
+        if url_has_credentials(url):
+            excluded_credentials.append(
+                {
+                    "url": raw_url,
+                    "title": display_title,
+                    "reason": "订阅地址包含凭据（用户名、密码或敏感查询参数）",
+                }
+            )
+            excluded_invalid += 1
+            continue
+        if not url or not valid_feed_url(url):
+            excluded_invalid += 1
+            continue
+
+        identity = url_identity(url)
+        if identity in seen:
+            duplicates += 1
+            continue
+        seen.add(identity)
+
+        normalized = dict(feed)
+        normalized["url"] = url
+        safe_feeds.append(normalized)
+
+    return safe_feeds, excluded_credentials, excluded_invalid, duplicates
+
+
+def _serialize_opml(feeds: Iterable[Mapping[str, object]], title: str = "Feedloom 订阅") -> str:
+    """Serialize already-filtered, unique feed records into OPML 2.0."""
     root = ElementTree.Element("opml", {"version": "2.0"})
     head = ElementTree.SubElement(root, "head")
     ElementTree.SubElement(head, "title").text = title
@@ -177,15 +293,8 @@ def to_opml(feeds: Iterable[Mapping[str, object]], title: str = "Feedloom 订阅
     body = ElementTree.SubElement(root, "body")
 
     groups: dict[tuple[str, ...], ElementTree.Element] = {(): body}
-    seen: set[str] = set()
     for feed in feeds:
         url = str(feed.get("url", "")).strip()
-        if not url or not valid_feed_url(url):
-            continue
-        identity = url_identity(url)
-        if identity in seen:
-            continue
-        seen.add(identity)
 
         category = str(feed.get("category", "") or "").strip()
         path = tuple(part.strip() for part in category.split("/") if part.strip())
@@ -212,6 +321,12 @@ def to_opml(feeds: Iterable[Mapping[str, object]], title: str = "Feedloom 订阅
         ElementTree.SubElement(parent, "outline", attributes)
 
     return ElementTree.tostring(root, encoding="unicode", xml_declaration=True)
+
+
+def to_opml(feeds: Iterable[Mapping[str, object]], title: str = "Feedloom 订阅") -> str:
+    """Create an OPML 2.0 document while preserving titles, URLs, and groups."""
+    safe_feeds, _excluded_credentials, _excluded_invalid, _duplicates = _prepare_export_feeds(feeds)
+    return _serialize_opml(safe_feeds, title=title)
 
 
 def preview_opml(
@@ -253,6 +368,27 @@ def preview_opml_report(
     return result
 
 
+def _feeds_in_group(
+    feeds: Iterable[Mapping[str, object]], group: str | None
+) -> list[Mapping[str, object]]:
+    """Return records in *group* and all descendant category paths."""
+    selected = list(feeds)
+    if not group:
+        return selected
+
+    selected_path = tuple(part.strip().casefold() for part in group.split("/") if part.strip())
+
+    def belongs_to_group(feed: Mapping[str, object]) -> bool:
+        path = tuple(
+            part.strip().casefold()
+            for part in str(feed.get("category", "") or "").split("/")
+            if part.strip()
+        )
+        return len(path) >= len(selected_path) and path[: len(selected_path)] == selected_path
+
+    return [feed for feed in selected if belongs_to_group(feed)]
+
+
 def import_selected(store, feeds: Iterable[Mapping[str, object]]) -> dict[str, int]:
     """Add selected preview entries, skipping existing and repeated addresses."""
     selected = []
@@ -282,30 +418,65 @@ def import_selected(store, feeds: Iterable[Mapping[str, object]]) -> dict[str, i
     return {"added": added, "skipped": skipped}
 
 
+def export_opml_report(
+    store,
+    title: str = "Feedloom 订阅清单",
+    group: str | None = None,
+) -> dict[str, object]:
+    """Export subscriptions and report records omitted from the document.
+
+    ``total`` counts records after optional group filtering and before URL
+    validation or deduplication.  ``included_count`` counts unique safe records
+    serialized into ``xml``.  Credential-bearing records are listed in
+    ``excluded_credentials`` with their original URL and a reason.  Invalid
+    records, including credential-bearing ones, contribute to
+    ``excluded_invalid`` and are never serialized or redacted.
+    """
+    feeds = _feeds_in_group(store.feeds(), group)
+    safe_feeds, excluded_credentials, excluded_invalid, duplicates = _prepare_export_feeds(feeds)
+    xml = _serialize_opml(safe_feeds, title=title)
+    included_count = len(safe_feeds)
+    excluded_credentials_count = len(excluded_credentials)
+    if excluded_credentials_count:
+        message = (
+            f"已导出 {included_count} 个订阅，排除 "
+            f"{excluded_credentials_count} 个包含凭据的地址"
+        )
+    elif excluded_invalid:
+        message = f"已导出 {included_count} 个订阅，排除 {excluded_invalid} 个无效地址"
+    else:
+        message = f"已导出 {included_count} 个订阅"
+
+    return {
+        "xml": xml,
+        # ``opml`` is retained as a convenient alias for clients that used the
+        # operation name as the payload key.  ``xml`` is the canonical field.
+        "opml": xml,
+        "total": len(feeds),
+        "included_count": included_count,
+        "exported": included_count,
+        "excluded_credentials_count": excluded_credentials_count,
+        "excluded_credentials": excluded_credentials,
+        "excluded_invalid": excluded_invalid,
+        "duplicates": duplicates,
+        "empty": included_count == 0,
+        "group": group,
+        "message": message,
+    }
+
+
 def export_opml(
     store,
     title: str = "Feedloom 订阅清单",
     group: str | None = None,
 ) -> str:
     """Export all feeds or a category and all of its descendant groups."""
-    feeds = store.feeds()
-    if group:
-        selected_path = tuple(part.strip().casefold() for part in group.split("/") if part.strip())
-
-        def belongs_to_group(feed: Mapping[str, object]) -> bool:
-            path = tuple(
-                part.strip().casefold()
-                for part in str(feed.get("category", "") or "").split("/")
-                if part.strip()
-            )
-            return len(path) >= len(selected_path) and path[: len(selected_path)] == selected_path
-
-        feeds = [feed for feed in feeds if belongs_to_group(feed)]
-    return to_opml(feeds, title=title)
+    return str(export_opml_report(store, title=title, group=group)["xml"])
 
 
 __all__ = [
     "export_opml",
+    "export_opml_report",
     "inspect_opml",
     "import_selected",
     "parse_opml",
@@ -313,5 +484,6 @@ __all__ = [
     "preview_opml_report",
     "to_opml",
     "url_identity",
+    "url_has_credentials",
     "valid_feed_url",
 ]

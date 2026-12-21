@@ -12,13 +12,21 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    env:
+      TMPDIR: /tmp
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: 安装真实浏览器烟测依赖
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
       - name: 运行本地端到端冒烟验证
         run: python3 -m feedloom smoke
+      - name: 运行 OPML 真实浏览器下载端到端冒烟验证
+        run: python3 scripts/smoke_feedloom_opml_export.py
       - name: 运行稍后阅读真实入口端到端冒烟验证
         run: python3 scripts/smoke_reading_queue.py
       - name: 运行阅读清单 Markdown 真实入口冒烟验证
