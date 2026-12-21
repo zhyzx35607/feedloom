@@ -1,0 +1,15 @@
+DATE_UTC=2026-12-21T13:11:35Z
+COMMIT=2e456f77e8d63b038e3615e784babc676d47cdb1
+TMPDIR=/data/factory-tmp/auto-20261221-feedloom-current-e2e-root-repair
+
+===== COMMAND: TMPDIR=/data/factory-tmp/auto-20261221-feedloom-current-e2e-root-repair python3 scripts/smoke_feedloom_opml_export.py =====
+产物保留在：/data/factory-tmp/auto-20261221-feedloom-current-e2e-root-repair/feedloom-opml-export-_ypimbzv
+通过：真实浏览器从网页下载 OPML，并独立核验版本、标题、地址、分组和类型。
+通过：下载前后订阅、文章和数据库 SHA-256 完全一致。
+通过：空库和含凭据地址实例均验证报告、网页提示和排除结果。
+截图、日志和状态快照：/data/factory-tmp/auto-20261221-feedloom-current-e2e-root-repair/feedloom-opml-export-_ypimbzv
+
+===== COMMAND: TMPDIR=/data/factory-tmp/auto-20261221-feedloom-current-e2e-root-repair python3 scripts/smoke_saved_reading_list.py =====
+已读收藏烟测通过：CLI 收藏操作、read_at 持久性、API 状态筛选及 Playwright 浏览器文章筛选均已核对。
+
+LONG_TMPDIR_REPLAY_EXIT_STATUS=0

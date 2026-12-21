@@ -362,19 +362,41 @@ python3 -m feedloom queue --help
 
 订阅、文章和阅读队列保存在本机 JSON 文件中。默认路径为 `${XDG_DATA_HOME:-~/.local/share}/feedloom/feedloom.json`；设置 `FEEDLOOM_DB`，或在子命令前添加全局 `--db <路径>`，可改用其他数据库文件。刷新订阅时，Feedloom 会访问对应的 RSS/Atom 地址。
 
-运行内置冒烟检查验证本地样例；稍后阅读队列还有独立的端到端检查，会使用临时 RSS 服务、网页应用和数据库：
+GitHub Actions 使用 Python 3.12，并按以下顺序安装浏览器依赖、运行冒烟检查、功能测试、语法检查和 JavaScript 测试。网页浏览器冒烟依赖 Playwright 与 Chromium；本地复现 CI 时可运行：
 
 ```sh
+python3 -m pip install playwright
+python3 -m playwright install --with-deps chromium
 python3 -m feedloom smoke
-python3 scripts/smoke_opml_export.py
+python3 scripts/smoke_feedloom_opml_export.py
 python3 scripts/smoke_reading_queue.py
-python3 scripts/smoke_next_unread.py
 python3 scripts/smoke_reading_list_markdown.py
-python3 scripts/smoke_clear_old_unread.py
+python3 scripts/smoke_reading_list.py
+python3 scripts/smoke_saved_articles.py
 python3 scripts/smoke_saved_reading_list.py
+python3 scripts/smoke_opml_transfer.py
+python3 scripts/smoke_feed_import_ci_recovery.py
+python3 scripts/smoke_opml_export.py
+python3 scripts/smoke_unread_articles.py
+python3 scripts/smoke_feed_health_retry.py
+python3 scripts/smoke_topic_digest.py
 python3 scripts/smoke_daily_reading_digest.py
-python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'
+python3 -m unittest discover -s tests -v
+python3 -m compileall -q feedloom tests
+node --test tests/test_keyboard_reading.js tests/test_article_highlights_anchors.js
 ```
+
+独立运行网页浏览器检查时，也可只安装 Playwright Python 包并复用本机已有的 Chromium；若浏览器不在默认位置，可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定可执行文件。
+
+要独立回放网页订阅导入、刷新、文章阅读及离线 HTML 下载，可按 CI 安装真实浏览器依赖后运行新增恢复烟测：
+
+```sh
+python3 -m pip install playwright
+python3 -m playwright install --with-deps chromium
+python3 scripts/smoke_feedloom_current_ci_recovery.py
+```
+
+脚本使用临时 RSS 服务、独立数据库和真实 Chromium；结束时输出网页运行地址及产物目录，并保留文章详情/下载完成截图、实际下载的 `offline-reading.html`、网页日志和状态快照。可传入 `--artifacts-dir <目录>` 指定产物位置。若本机已安装 Playwright 与其兼容的 Chromium，可省略浏览器安装命令。
 
 要独立验证网页 OPML 导入与抓取链路，可运行：
 

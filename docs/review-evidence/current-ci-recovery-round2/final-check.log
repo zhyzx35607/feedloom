@@ -1,0 +1,32 @@
+DATE_UTC=2026-12-21T13:40:33Z
+COMMIT_BEFORE_FINAL_COMMIT=2e456f77e8d63b038e3615e784babc676d47cdb1
+
+===== COMMAND: git diff --check =====
+EXIT_STATUS=0
+
+===== COMMAND: git status --short =====
+ M README.md
+ M scripts/smoke_feedloom_current_ci_recovery.py
+?? docs/review-evidence/current-ci-recovery-round2/
+
+===== COMMAND: sha256sum docs/review-evidence/current-ci-recovery-round2/run-post-fix-20261221T131251Z/offline-reading.html =====
+3be0fee0c5c134f4cc83417455aad070200cd6cdc7caaa1599220973c5495ec0  docs/review-evidence/current-ci-recovery-round2/run-post-fix-20261221T131251Z/offline-reading.html
+
+===== COMMAND: cmp -s docs/review-evidence/current-ci-recovery-round2/run-post-fix-20261221T131251Z/state-before-download.json docs/review-evidence/current-ci-recovery-round2/run-post-fix-20261221T131251Z/state-after-download.json =====
+EXIT_STATUS=0
+
+===== COMMAND: test -s docs/review-evidence/current-ci-recovery-round2/run-post-fix-20261221T131251Z/article-detail.png && test -s docs/review-evidence/current-ci-recovery-round2/run-post-fix-20261221T131251Z/html-downloaded.png && test -s docs/review-evidence/current-ci-recovery-round2/run-post-fix-20261221T131251Z/offline-reading.html =====
+EXIT_STATUS=0
+
+===== COMMAND: high-risk secret scan =====
+rg EXIT_STATUS=1（无命中时的预期返回值）
+SECRET_HIGH_RISK_MATCHES=0
+
+===== AUDIT AND REPLAY RESULTS =====
+NORMALIZED_AST_EQUAL=YES
+ASSERTION_SEMANTICS_REMOVED=0
+ASSERTION_SEMANTICS_ADDED=0
+ASSERTION_WEAKENING_DETECTED=NO
+ALL_CI_COMMANDS_EXIT_STATUS=0
+LONG_TMPDIR_REPLAY_EXIT_STATUS=0
+LOCAL_RECOVERY_REPLAY_EXIT_STATUS=0

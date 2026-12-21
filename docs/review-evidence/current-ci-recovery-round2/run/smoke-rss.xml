@@ -1,0 +1,2 @@
+<?xml version='1.0' encoding='utf-8'?>
+<rss version="2.0"><channel><title>Feedloom 本地恢复烟测订阅</title><link>https://example.invalid/recovery-smoke</link><item><title>本地恢复烟测文章</title><link>https://example.invalid/recovery-smoke/article</link><guid>feedloom-current-ci-recovery-article</guid><description>这段正文由本地 RSS 夹具提供，用于验证离线 HTML 下载内容。</description><pubDate>Sun, 20 Dec 2026 12:00:00 +0000</pubDate></item></channel></rss>

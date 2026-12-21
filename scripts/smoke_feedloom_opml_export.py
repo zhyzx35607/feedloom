@@ -29,6 +29,7 @@ from xml.etree import ElementTree
 
 
 ROOT = Path(__file__).resolve().parents[1]
+MAX_BROWSER_TMPDIR_BYTES = 48
 sys.path.insert(0, str(ROOT))
 
 RSS_TITLE = "烟测本地 RSS"
@@ -42,6 +43,19 @@ ATOM_CATEGORY = "文化"
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise RuntimeError(message)
+
+
+def configure_browser_tmpdir() -> tuple[int | None, str]:
+    current_tmpdir = Path(os.environ.get("TMPDIR") or tempfile.gettempdir()).expanduser().resolve()
+    if sys.platform != "linux" or len(os.fsencode(current_tmpdir)) <= MAX_BROWSER_TMPDIR_BYTES:
+        return None, str(current_tmpdir)
+
+    descriptor = os.open(current_tmpdir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    alias = f"/proc/{os.getpid()}/fd/{descriptor}"
+    if len(os.fsencode(alias)) > MAX_BROWSER_TMPDIR_BYTES or not Path(alias).is_dir():
+        os.close(descriptor)
+        raise RuntimeError("无法为 Chromium 创建指向 TMPDIR 的短路径别名。")
+    return descriptor, alias
 
 
 def write_json(path: Path, payload: object) -> None:
@@ -422,6 +436,7 @@ def run_smoke(artifacts: Path) -> None:
     page = None
     browser_errors = {"pageerror": [], "console.error": [], "http_5xx": []}
     feed_requests: list[str] = []
+    browser_tmpdir_fd, browser_tmpdir = configure_browser_tmpdir()
 
     try:
         feed_server, feed_thread, feed_origin, feed_requests = make_feed_server(artifacts)
@@ -442,6 +457,7 @@ def run_smoke(artifacts: Path) -> None:
                 executable_path=str(executable),
                 env={
                     **os.environ,
+                    "TMPDIR": browser_tmpdir,
                     "HOME": str(browser_home),
                     "XDG_CONFIG_HOME": str(browser_home / ".config"),
                 },
@@ -519,7 +535,9 @@ def run_smoke(artifacts: Path) -> None:
 
         stop_web(web_process)
         web_process = None
-        run_empty_and_credential_scenarios(artifacts, browser_errors, web_log, sync_playwright)
+        run_empty_and_credential_scenarios(
+            artifacts, browser_errors, web_log, sync_playwright, browser_tmpdir
+        )
         require_browser_clean(browser_errors)
         write_json(artifacts / "feed-server-requests.json", feed_requests)
         print("通过：真实浏览器从网页下载 OPML，并独立核验版本、标题、地址、分组和类型。", flush=True)
@@ -540,6 +558,8 @@ def run_smoke(artifacts: Path) -> None:
             feed_server.server_close()
             feed_thread.join(timeout=2)
         web_log.close()
+        if browser_tmpdir_fd is not None:
+            os.close(browser_tmpdir_fd)
 
 
 def seed_credential_database(path: Path, credential_url: str) -> None:
@@ -576,7 +596,13 @@ def seed_credential_database(path: Path, credential_url: str) -> None:
     )
 
 
-def run_empty_and_credential_scenarios(artifacts: Path, browser_errors: dict[str, list[str]], web_log, sync_playwright) -> None:
+def run_empty_and_credential_scenarios(
+    artifacts: Path,
+    browser_errors: dict[str, list[str]],
+    web_log,
+    sync_playwright,
+    browser_tmpdir: str,
+) -> None:
     scenarios = ["empty", "credential"]
     for scenario in scenarios:
         with tempfile.TemporaryDirectory(prefix=f"feedloom-opml-export-{scenario}-") as directory:
@@ -610,7 +636,12 @@ def run_empty_and_credential_scenarios(artifacts: Path, browser_errors: dict[str
                     browser = playwright.chromium.launch(
                         headless=True,
                         executable_path=str(executable),
-                        env={**os.environ, "HOME": str(browser_home), "XDG_CONFIG_HOME": str(browser_home / ".config")},
+                        env={
+                            **os.environ,
+                            "TMPDIR": browser_tmpdir,
+                            "HOME": str(browser_home),
+                            "XDG_CONFIG_HOME": str(browser_home / ".config"),
+                        },
                     )
                     try:
                         context = browser.new_context(viewport={"width": 1365, "height": 1000}, accept_downloads=True)

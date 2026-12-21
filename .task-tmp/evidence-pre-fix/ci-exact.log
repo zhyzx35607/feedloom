@@ -1,0 +1,476 @@
+\n===== COMMAND: python3 -m feedloom smoke =====
+2026-12-21T11:41:16Z
+冒烟验证通过：网页刷新 1 个订阅源并新增 2 篇文章，已打开样例文章并核对订阅内容。OPML 已往返核对，样例文章已入队、标记已读，并在网页应用重启后导出 Markdown。
+EXIT_STATUS=0
+\n===== COMMAND: python3 scripts/smoke_feedloom_opml_export.py =====
+2026-12-21T11:41:37Z
+产物保留在：/data/factory-tmp/auto-20261221-feedloom-current-e2e-root-repair/feedloom-opml-export-qti5ob92
+Traceback (most recent call last):
+  File "/data/factory-workspaces/auto-20261221-feedloom-current-e2e-root-repair/scripts/smoke_feedloom_opml_export.py", line 664, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/data/factory-workspaces/auto-20261221-feedloom-current-e2e-root-repair/scripts/smoke_feedloom_opml_export.py", line 659, in main
+    run_smoke(artifacts)
+  File "/data/factory-workspaces/auto-20261221-feedloom-current-e2e-root-repair/scripts/smoke_feedloom_opml_export.py", line 440, in run_smoke
+    browser = playwright.chromium.launch(
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/lib/python3.12/site-packages/playwright/sync_api/_generated.py", line 4113, in launch
+    self._sync(
+  File "/root/.local/lib/python3.12/site-packages/playwright/_impl/_sync_base.py", line 124, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "/root/.local/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 387, in finish
+    raise e from None
+  File "/root/.local/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 352, in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/lib/python3.12/site-packages/playwright/_impl/utils/zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+  File "/root/.local/lib/python3.12/site-packages/playwright/_impl/browser_type.py", line 176, in launch
+    await self._channel.launch(
+  File "/root/.local/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 398, in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+playwright._impl._errors.TargetClosedError: BrowserType.launch: Target page, context or browser has been closed
+Browser logs:
+
+<launching> /root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --enable-unsafe-swiftshader --edge-skip-compat-layer-relaunch --disable-stack-profiler --disable-infobars --disable-sync --do-not-de-elevate --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/data/factory-tmp/auto-20261221-feedloom-current-e2e-root-repair/playwright_chromiumdev_profile-BI3sew --remote-debugging-pipe --no-startup-window
+<launched> pid=3429645
+[pid=3429645][err] [3429645:3429645:1221/114143.065137:FATAL:chrome/browser/process_singleton_posix.cc:315] Socket path too long: /data/factory-tmp/auto-20261221-feedloom-current-e2e-root-repair/org.chromium.Chromium.Lc2aMN/SingletonSocket.
+[pid=3429645][err] [1221/114143.134272:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+[pid=3429645][err] [1221/114143.134379:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+[pid=3429645][err] Received signal 6
+[pid=3429645][err] #0 0x571149338b83 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x670ab82)
+[pid=3429645][err] #1 0x57114f361ef4 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc733ef3)
+[pid=3429645][err] #2 0x7e599dc45330 (/usr/lib/x86_64-linux-gnu/libc.so.6+0x4532f)
+[pid=3429645][err] #3 0x7e599dc4527e (/usr/lib/x86_64-linux-gnu/libc.so.6+0x4527d)
+[pid=3429645][err] #4 0x7e599dc288ff (/usr/lib/x86_64-linux-gnu/libc.so.6+0x288fe)
+[pid=3429645][err] #5 0x57114f3587e5 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc72a7e4)
+[pid=3429645][err] #6 0x57114f3185cd (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc6ea5cc)
+[pid=3429645][err] #7 0x57114f31851d (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc6ea51c)
+[pid=3429645][err] #8 0x571148266a14 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x5638a13)
+[pid=3429645][err] #9 0x571149b6b529 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x6f3d528)
+[pid=3429645][err] #10 0x5711490f59e6 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x64c79e5)
+[pid=3429645][err] #11 0x5711490f5fbf (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x64c7fbe)
+[pid=3429645][err] #12 0x5711490f5f74 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x64c7f73)
+[pid=3429645][err] #13 0x571149df672d (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x71c872c)
+[pid=3429645][err] #14 0x571149df57c3 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x71c77c2)
+[pid=3429645][err] #15 0x571149482478 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x6854477)
+[pid=3429645][err] #16 0x571148dd881b (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x61aa81a)
+[pid=3429645][err] #17 0x571148dd8f44 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x61aaf43)
+[pid=3429645][err] #18 0x7e599dc2a1ca (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a1c9)
+[pid=3429645][err] #19 0x7e599dc2a28b (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a28a)
+[pid=3429645][err] #20 0x57114a54d54a (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x791f549)
+[pid=3429645][err]   r8: 000037940000867d  r9: 0000000000000001 r10: 0000000000000008 r11: 0000000000000246
+[pid=3429645][err]  r12: 0000000000000006 r13: 0000571000000000 r14: 0000000000000016 r15: 00007fff6e13bf70
+[pid=3429645][err]   di: 000000000034550d  si: 000000000034550d  bp: 00007fff6e13b8f0  bx: 000000000034550d
+[pid=3429645][err]   dx: 0000000000000006  ax: 0000000000000000  cx: 00007e599dc9e8fc  sp: 00007fff6e13b8b0
+[pid=3429645][err]   ip: 00007e599dc9e8fc efl: 0000000000000246 cgf: 002b000000000033 erf: 0000000000000000
+[pid=3429645][err]  trp: 0000000000000000 msk: 0000000000000000 cr2: 0000000000000000
+[pid=3429645][err] [end of stack trace]
+Call log:
+  - <launching> /root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --enable-unsafe-swiftshader --edge-skip-compat-layer-relaunch --disable-stack-profiler --disable-infobars --disable-sync --do-not-de-elevate --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/data/factory-tmp/auto-20261221-feedloom-current-e2e-root-repair/playwright_chromiumdev_profile-BI3sew --remote-debugging-pipe --no-startup-window
+  - <launched> pid=3429645
+  - [pid=3429645][err] [3429645:3429645:1221/114143.065137:FATAL:chrome/browser/process_singleton_posix.cc:315] Socket path too long: /data/factory-tmp/auto-20261221-feedloom-current-e2e-root-repair/org.chromium.Chromium.Lc2aMN/SingletonSocket.
+  - [pid=3429645][err] [1221/114143.134272:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+  - [pid=3429645][err] [1221/114143.134379:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+  - [pid=3429645][err] Received signal 6
+  - [pid=3429645][err] #0 0x571149338b83 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x670ab82)
+  - [pid=3429645][err] #1 0x57114f361ef4 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc733ef3)
+  - [pid=3429645][err] #2 0x7e599dc45330 (/usr/lib/x86_64-linux-gnu/libc.so.6+0x4532f)
+  - [pid=3429645][err] #3 0x7e599dc4527e (/usr/lib/x86_64-linux-gnu/libc.so.6+0x4527d)
+  - [pid=3429645][err] #4 0x7e599dc288ff (/usr/lib/x86_64-linux-gnu/libc.so.6+0x288fe)
+  - [pid=3429645][err] #5 0x57114f3587e5 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc72a7e4)
+  - [pid=3429645][err] #6 0x57114f3185cd (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc6ea5cc)
+  - [pid=3429645][err] #7 0x57114f31851d (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc6ea51c)
+  - [pid=3429645][err] #8 0x571148266a14 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x5638a13)
+  - [pid=3429645][err] #9 0x571149b6b529 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x6f3d528)
+  - [pid=3429645][err] #10 0x5711490f59e6 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x64c79e5)
+  - [pid=3429645][err] #11 0x5711490f5fbf (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x64c7fbe)
+  - [pid=3429645][err] #12 0x5711490f5f74 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x64c7f73)
+  - [pid=3429645][err] #13 0x571149df672d (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x71c872c)
+  - [pid=3429645][err] #14 0x571149df57c3 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x71c77c2)
+  - [pid=3429645][err] #15 0x571149482478 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x6854477)
+  - [pid=3429645][err] #16 0x571148dd881b (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x61aa81a)
+  - [pid=3429645][err] #17 0x571148dd8f44 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x61aaf43)
+  - [pid=3429645][err] #18 0x7e599dc2a1ca (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a1c9)
+  - [pid=3429645][err] #19 0x7e599dc2a28b (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a28a)
+  - [pid=3429645][err] #20 0x57114a54d54a (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x791f549)
+  - [pid=3429645][err]   r8: 000037940000867d  r9: 0000000000000001 r10: 0000000000000008 r11: 0000000000000246
+  - [pid=3429645][err]  r12: 0000000000000006 r13: 0000571000000000 r14: 0000000000000016 r15: 00007fff6e13bf70
+  - [pid=3429645][err]   di: 000000000034550d  si: 000000000034550d  bp: 00007fff6e13b8f0  bx: 000000000034550d
+  - [pid=3429645][err]   dx: 0000000000000006  ax: 0000000000000000  cx: 00007e599dc9e8fc  sp: 00007fff6e13b8b0
+  - [pid=3429645][err]   ip: 00007e599dc9e8fc efl: 0000000000000246 cgf: 002b000000000033 erf: 0000000000000000
+  - [pid=3429645][err]  trp: 0000000000000000 msk: 0000000000000000 cr2: 0000000000000000
+  - [pid=3429645][err] [end of stack trace]
+  - [pid=3429645] <gracefully close start>
+  - [pid=3429645] <kill>
+  - [pid=3429645] <will force kill>
+  - [pid=3429645] <process did exit: exitCode=null, signal=SIGABRT>
+  - [pid=3429645] starting temporary directories cleanup
+  - [pid=3429645] finished temporary directories cleanup
+  - [pid=3429645] <gracefully close end>
+
+EXIT_STATUS=1
+\n===== COMMAND: python3 scripts/smoke_reading_queue.py =====
+2026-12-21T11:41:45Z
+稍后阅读队列冒烟验证通过：加入、筛选、Markdown 导出、删除、排序、连续阅读和重启持久化均已核对。
+EXIT_STATUS=0
+\n===== COMMAND: python3 scripts/smoke_reading_list_markdown.py =====
+2026-12-21T11:41:52Z
+Markdown 阅读清单冒烟验证通过：本地 RSS、队列重排、CLI/网页默认与日期范围导出、文件回读、文章元数据与状态、数据库字节不变、日期无匹配及真正空清单均已核对。
+EXIT_STATUS=0
+\n===== COMMAND: python3 scripts/smoke_reading_list.py =====
+2026-12-21T11:42:00Z
+阅读清单冒烟验证通过：收藏、筛选、重启持久化、移除及文章内容均已核对。
+EXIT_STATUS=0
+\n===== COMMAND: python3 scripts/smoke_saved_articles.py =====
+2026-12-21T11:42:04Z
+收藏文章冒烟验证通过：本地 RSS 抓取、网页与 CLI 收藏/取消、筛选和重启持久化均已核对。
+EXIT_STATUS=0
+\n===== COMMAND: python3 scripts/smoke_saved_reading_list.py =====
+2026-12-21T11:42:11Z
+Traceback (most recent call last):
+  File "/data/factory-workspaces/auto-20261221-feedloom-current-e2e-root-repair/scripts/smoke_saved_reading_list.py", line 297, in <module>
+    run()
+  File "/data/factory-workspaces/auto-20261221-feedloom-current-e2e-root-repair/scripts/smoke_saved_reading_list.py", line 268, in run
+    browser_verified = verify_browser_filters(base_url, read_id, unread_id)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/data/factory-workspaces/auto-20261221-feedloom-current-e2e-root-repair/scripts/smoke_saved_reading_list.py", line 124, in verify_browser_filters
+    browser = playwright_context.chromium.launch(
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/lib/python3.12/site-packages/playwright/sync_api/_generated.py", line 4113, in launch
+    self._sync(
+  File "/root/.local/lib/python3.12/site-packages/playwright/_impl/_sync_base.py", line 124, in _sync
+    return task.result()
+           ^^^^^^^^^^^^^
+  File "/root/.local/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 387, in finish
+    raise e from None
+  File "/root/.local/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 352, in finish
+    result = await zone.run_async(lambda: awaitable)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/root/.local/lib/python3.12/site-packages/playwright/_impl/utils/zones.py", line 58, in run_async
+    return await func()
+           ^^^^^^^^^^^^
+  File "/root/.local/lib/python3.12/site-packages/playwright/_impl/browser_type.py", line 176, in launch
+    await self._channel.launch(
+  File "/root/.local/lib/python3.12/site-packages/playwright/_impl/channel_owner.py", line 398, in _mapped
+    return mapper(await awaitable)
+                  ^^^^^^^^^^^^^^^
+playwright._impl._errors.TargetClosedError: BrowserType.launch: Target page, context or browser has been closed
+Browser logs:
+
+<launching> /root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --enable-unsafe-swiftshader --edge-skip-compat-layer-relaunch --disable-stack-profiler --disable-infobars --disable-sync --do-not-de-elevate --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/data/factory-tmp/auto-20261221-feedloom-current-e2e-root-repair/playwright_chromiumdev_profile-YaofCh --remote-debugging-pipe --no-startup-window
+<launched> pid=3432542
+[pid=3432542][err] [3432542:3432542:1221/114218.949045:FATAL:chrome/browser/process_singleton_posix.cc:315] Socket path too long: /data/factory-tmp/auto-20261221-feedloom-current-e2e-root-repair/org.chromium.Chromium.zxdmYH/SingletonSocket.
+[pid=3432542][err] [1221/114218.975792:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+[pid=3432542][err] [1221/114218.976653:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+[pid=3432542][err] Received signal 6
+[pid=3432542][err] #0 0x63f3c6514b83 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x670ab82)
+[pid=3432542][err] #1 0x63f3cc53def4 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc733ef3)
+[pid=3432542][err] #2 0x730d8bc45330 (/usr/lib/x86_64-linux-gnu/libc.so.6+0x4532f)
+[pid=3432542][err] #3 0x730d8bc4527e (/usr/lib/x86_64-linux-gnu/libc.so.6+0x4527d)
+[pid=3432542][err] #4 0x730d8bc288ff (/usr/lib/x86_64-linux-gnu/libc.so.6+0x288fe)
+[pid=3432542][err] #5 0x63f3cc5347e5 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc72a7e4)
+[pid=3432542][err] #6 0x63f3cc4f45cd (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc6ea5cc)
+[pid=3432542][err] #7 0x63f3cc4f451d (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc6ea51c)
+[pid=3432542][err] #8 0x63f3c5442a14 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x5638a13)
+[pid=3432542][err] #9 0x63f3c6d47529 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x6f3d528)
+[pid=3432542][err] #10 0x63f3c62d19e6 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x64c79e5)
+[pid=3432542][err] #11 0x63f3c62d1fbf (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x64c7fbe)
+[pid=3432542][err] #12 0x63f3c62d1f74 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x64c7f73)
+[pid=3432542][err] #13 0x63f3c6fd272d (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x71c872c)
+[pid=3432542][err] #14 0x63f3c6fd17c3 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x71c77c2)
+[pid=3432542][err] #15 0x63f3c665e478 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x6854477)
+[pid=3432542][err] #16 0x63f3c5fb481b (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x61aa81a)
+[pid=3432542][err] #17 0x63f3c5fb4f44 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x61aaf43)
+[pid=3432542][err] #18 0x730d8bc2a1ca (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a1c9)
+[pid=3432542][err] #19 0x730d8bc2a28b (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a28a)
+[pid=3432542][err] #20 0x63f3c772954a (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x791f549)
+[pid=3432542][err]   r8: 00003eb40000867d  r9: 0000000000000001 r10: 0000000000000008 r11: 0000000000000246
+[pid=3432542][err]  r12: 0000000000000006 r13: 000063f000000000 r14: 0000000000000016 r15: 00007ffd91f43d70
+[pid=3432542][err]   di: 000000000034605e  si: 000000000034605e  bp: 00007ffd91f436f0  bx: 000000000034605e
+[pid=3432542][err]   dx: 0000000000000006  ax: 0000000000000000  cx: 0000730d8bc9e8fc  sp: 00007ffd91f436b0
+[pid=3432542][err]   ip: 0000730d8bc9e8fc efl: 0000000000000246 cgf: 002b000000000033 erf: 0000000000000000
+[pid=3432542][err]  trp: 0000000000000000 msk: 0000000000000000 cr2: 0000000000000000
+[pid=3432542][err] [end of stack trace]
+Call log:
+  - <launching> /root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,AvoidCorsURLLoaderRestartOnRedirect,TcpPortRandomizationWin,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,PreconnectToSearch,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface,SkipListAccountsWithoutGaiaCookies --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --enable-unsafe-swiftshader --edge-skip-compat-layer-relaunch --disable-stack-profiler --disable-infobars --disable-sync --do-not-de-elevate --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=/data/factory-tmp/auto-20261221-feedloom-current-e2e-root-repair/playwright_chromiumdev_profile-YaofCh --remote-debugging-pipe --no-startup-window
+  - <launched> pid=3432542
+  - [pid=3432542][err] [3432542:3432542:1221/114218.949045:FATAL:chrome/browser/process_singleton_posix.cc:315] Socket path too long: /data/factory-tmp/auto-20261221-feedloom-current-e2e-root-repair/org.chromium.Chromium.zxdmYH/SingletonSocket.
+  - [pid=3432542][err] [1221/114218.975792:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+  - [pid=3432542][err] [1221/114218.976653:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+  - [pid=3432542][err] Received signal 6
+  - [pid=3432542][err] #0 0x63f3c6514b83 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x670ab82)
+  - [pid=3432542][err] #1 0x63f3cc53def4 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc733ef3)
+  - [pid=3432542][err] #2 0x730d8bc45330 (/usr/lib/x86_64-linux-gnu/libc.so.6+0x4532f)
+  - [pid=3432542][err] #3 0x730d8bc4527e (/usr/lib/x86_64-linux-gnu/libc.so.6+0x4527d)
+  - [pid=3432542][err] #4 0x730d8bc288ff (/usr/lib/x86_64-linux-gnu/libc.so.6+0x288fe)
+  - [pid=3432542][err] #5 0x63f3cc5347e5 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc72a7e4)
+  - [pid=3432542][err] #6 0x63f3cc4f45cd (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc6ea5cc)
+  - [pid=3432542][err] #7 0x63f3cc4f451d (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0xc6ea51c)
+  - [pid=3432542][err] #8 0x63f3c5442a14 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x5638a13)
+  - [pid=3432542][err] #9 0x63f3c6d47529 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x6f3d528)
+  - [pid=3432542][err] #10 0x63f3c62d19e6 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x64c79e5)
+  - [pid=3432542][err] #11 0x63f3c62d1fbf (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x64c7fbe)
+  - [pid=3432542][err] #12 0x63f3c62d1f74 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x64c7f73)
+  - [pid=3432542][err] #13 0x63f3c6fd272d (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x71c872c)
+  - [pid=3432542][err] #14 0x63f3c6fd17c3 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x71c77c2)
+  - [pid=3432542][err] #15 0x63f3c665e478 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x6854477)
+  - [pid=3432542][err] #16 0x63f3c5fb481b (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x61aa81a)
+  - [pid=3432542][err] #17 0x63f3c5fb4f44 (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x61aaf43)
+  - [pid=3432542][err] #18 0x730d8bc2a1ca (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a1c9)
+  - [pid=3432542][err] #19 0x730d8bc2a28b (/usr/lib/x86_64-linux-gnu/libc.so.6+0x2a28a)
+  - [pid=3432542][err] #20 0x63f3c772954a (/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome+0x791f549)
+  - [pid=3432542][err]   r8: 00003eb40000867d  r9: 0000000000000001 r10: 0000000000000008 r11: 0000000000000246
+  - [pid=3432542][err]  r12: 0000000000000006 r13: 000063f000000000 r14: 0000000000000016 r15: 00007ffd91f43d70
+  - [pid=3432542][err]   di: 000000000034605e  si: 000000000034605e  bp: 00007ffd91f436f0  bx: 000000000034605e
+  - [pid=3432542][err]   dx: 0000000000000006  ax: 0000000000000000  cx: 0000730d8bc9e8fc  sp: 00007ffd91f436b0
+  - [pid=3432542][err]   ip: 0000730d8bc9e8fc efl: 0000000000000246 cgf: 002b000000000033 erf: 0000000000000000
+  - [pid=3432542][err]  trp: 0000000000000000 msk: 0000000000000000 cr2: 0000000000000000
+  - [pid=3432542][err] [end of stack trace]
+  - [pid=3432542] <gracefully close start>
+  - [pid=3432542] <kill>
+  - [pid=3432542] <will force kill>
+  - [pid=3432542] <process did exit: exitCode=null, signal=SIGABRT>
+  - [pid=3432542] starting temporary directories cleanup
+  - [pid=3432542] finished temporary directories cleanup
+  - [pid=3432542] <gracefully close end>
+
+EXIT_STATUS=1
+\n===== COMMAND: python3 scripts/smoke_opml_transfer.py =====
+2026-12-21T11:42:21Z
+OPML round-trip smoke passed: imported 3 grouped subscriptions through web, persisted them across restart, validated web and CLI exports, and re-imported the CLI export into a fresh temporary database.
+EXIT_STATUS=0
+\n===== COMMAND: python3 scripts/smoke_feed_import_ci_recovery.py =====
+2026-12-21T11:42:30Z
+{"article_list": {"count": 1, "endpoint": "/api/articles", "links": ["https://example.test/articles/ci-recovery"], "titles": ["CI 恢复本地验证文章"]}, "feed_fixture": "loopback_http_rss", "formal_import_endpoint": "/api/opml/import", "imported_subscriptions": 1, "isolated_temporary_database": true, "refresh": {"new_articles": 1, "updated_subscriptions": 1}, "result": "passed", "rss_fixture_requests": 1, "web_import_controls": "present"}
+EXIT_STATUS=0
+\n===== COMMAND: python3 scripts/smoke_opml_export.py =====
+2026-12-21T11:42:34Z
+OPML 导出冒烟通过：真实 CLI 与网页入口的全量/分组导出及标题、地址均已验证。
+EXIT_STATUS=0
+\n===== COMMAND: python3 scripts/smoke_unread_articles.py =====
+2026-12-21T11:42:37Z
+未读文章冒烟验证通过：本地 RSS 抓取、网页已读/未读操作与筛选、重启持久化及 CLI 状态筛选均已核对。
+EXIT_STATUS=0
+\n===== COMMAND: python3 scripts/smoke_feed_health_retry.py =====
+2026-12-21T11:42:52Z
+Feed health retry smoke passed: CLI recorded HTTP 503, API retry recovered one new article, and read/favorite state persisted.
+EXIT_STATUS=0
+\n===== COMMAND: python3 scripts/smoke_topic_digest.py =====
+2026-12-21T11:43:06Z
+专题简报烟测通过：本地 RSS 抓取、CLI 与网页 API 均正确筛选并报告无匹配结果。
+EXIT_STATUS=0
+\n===== COMMAND: python3 scripts/smoke_daily_reading_digest.py =====
+2026-12-21T11:43:12Z
+Daily reading digest smoke passed: publication date, source groups, read/unread inclusion, summaries, links, Markdown export, and unchanged state.
+EXIT_STATUS=0
+\n===== COMMAND: python3 -m unittest discover -s tests -v =====
+2026-12-21T11:43:25Z
+test_read_status_filter_and_mutations_survive_restart (test_article_read_status_store.ArticleReadStatusStoreTest.test_read_status_filter_and_mutations_survive_restart) ... ok
+test_read_status_filter_rejects_unknown_values (test_article_read_status_store.ArticleReadStatusStoreTest.test_read_status_filter_rejects_unknown_values) ... ok
+test_article_list_exposes_read_controls_and_filters_status_changes (test_article_read_status_web.ArticleReadStatusWebTest.test_article_list_exposes_read_controls_and_filters_status_changes) ... ok
+test_rss_fulltext_summary_persistence_regeneration_and_failure_fallback (test_article_summaries_smoke.ArticleSummariesSmokeTest.test_rss_fulltext_summary_persistence_regeneration_and_failure_fallback) ... ok
+test_article_commands_mark_read_and_unread (test_articles_cli.ArticlesCliTest.test_article_commands_mark_read_and_unread) ... ok
+test_article_read_command_reports_unknown_id (test_articles_cli.ArticlesCliTest.test_article_read_command_reports_unknown_id) ... ok
+test_articles_can_filter_unread_before_applying_limit (test_articles_cli.ArticlesCliTest.test_articles_can_filter_unread_before_applying_limit) ... ok
+test_preview_apply_idempotence_and_legacy_manual_tags (test_auto_tag_rules.AutoTagRulesTest.test_preview_apply_idempotence_and_legacy_manual_tags) ... ok
+test_source_title_content_and_saved_fulltext_matching (test_auto_tag_rules.AutoTagRulesTest.test_source_title_content_and_saved_fulltext_matching) ... ok
+test_stale_source_edits_and_create_uses_new_identity (test_auto_tag_rules.AutoTagRulesTest.test_stale_source_edits_and_create_uses_new_identity) ... ok
+test_web_rule_preview_refresh_and_tag_filter (test_auto_tag_rules_smoke.AutoTagRulesSmokeTest.test_web_rule_preview_refresh_and_tag_filter) ... ok
+test_generate_save_and_reopen_in_running_app (test_bilingual_reading_smoke.BilingualReadingSmokeTest.test_generate_save_and_reopen_in_running_app) ... ok
+test_import_generate_filter_open_and_mark_read (test_daily_digest_smoke.DailyDigestSmokeTest.test_import_generate_filter_open_and_mark_read) ... ok
+test_all_includes_read_articles_while_default_remains_unread (test_daily_reading_digest.DailyReadingDigestTest.test_all_includes_read_articles_while_default_remains_unread) ... ok
+test_combines_date_source_and_tag_filters_in_all_mode (test_daily_reading_digest.DailyReadingDigestTest.test_combines_date_source_and_tag_filters_in_all_mode) ... ok
+test_empty_all_digest_names_the_selected_date_without_unread_wording (test_daily_reading_digest.DailyReadingDigestTest.test_empty_all_digest_names_the_selected_date_without_unread_wording) ... ok
+test_generating_and_exporting_preserve_article_and_queue_read_state (test_daily_reading_digest.DailyReadingDigestTest.test_generating_and_exporting_preserve_article_and_queue_read_state) ... ok
+test_groups_all_articles_by_source_and_exports_reading_markdown (test_daily_reading_digest.DailyReadingDigestTest.test_groups_all_articles_by_source_and_exports_reading_markdown) ... ok
+test_rejects_invalid_dates_in_both_reading_modes (test_daily_reading_digest.DailyReadingDigestTest.test_rejects_invalid_dates_in_both_reading_modes) ... ok
+test_uses_publication_date_before_falling_back_to_fetch_date (test_daily_reading_digest.DailyReadingDigestTest.test_uses_publication_date_before_falling_back_to_fetch_date) ... ok
+test_import_refresh_list_merge_and_reopen_sources (test_duplicate_articles_smoke.DuplicateArticlesSmokeTest.test_import_refresh_list_merge_and_reopen_sources) ... ok
+test_link_matching_ignores_tracking_parameters (test_duplicate_articles_smoke.DuplicateArticlesSmokeTest.test_link_matching_ignores_tracking_parameters) ... ok
+test_placeholder_and_ambiguous_titles_do_not_merge (test_duplicate_articles_smoke.DuplicateArticlesSmokeTest.test_placeholder_and_ambiguous_titles_do_not_merge) ... ok
+test_title_matching_keeps_semantic_punctuation (test_duplicate_articles_smoke.DuplicateArticlesSmokeTest.test_title_matching_keeps_semantic_punctuation) ... ok
+test_web_retry_preserves_read_and_favorite_states_on_failure_and_success (test_feed_health_retry.FeedHealthRetryTest.test_web_retry_preserves_read_and_favorite_states_on_failure_and_success) ... ok
+test_local_success_and_failure_are_independent_and_persisted (test_feed_refresh_status_smoke.FeedRefreshStatusSmokeTest.test_local_success_and_failure_are_independent_and_persisted) ... ok
+test_legacy_charset_and_navigation_login_notice (test_fulltext_reading.FulltextReadingTest.test_legacy_charset_and_navigation_login_notice) ... ok
+test_public_article_is_cleaned_cached_and_summary_survives_failure (test_fulltext_reading.FulltextReadingTest.test_public_article_is_cleaned_cached_and_summary_survives_failure) ... ok
+test_fetch_fallback_and_offline_reading_after_restart (test_fulltext_reading_smoke.FulltextReadingSmokeTest.test_fetch_fallback_and_offline_reading_after_restart) ... ok
+test_real_refresh_add_edit_disable_and_duplicate_fetch (test_keyword_watch_smoke.KeywordWatchSmokeTest.test_real_refresh_add_edit_disable_and_duplicate_fetch) ... ok
+test_real_web_rule_refresh_watch_and_read (test_keyword_watch_smoke.KeywordWatchSmokeTest.test_real_web_rule_refresh_watch_and_read) ... 127.0.0.1 - - [21/Dec/2026 11:43:56] "GET /sample-feed.xml HTTP/1.1" 200 -
+ok
+test_atom_xhtml_content_is_readable (test_local_workflow.LocalWorkflowTest.test_atom_xhtml_content_is_readable) ... ok
+test_fetch_search_briefing_and_markdown_export (test_local_workflow.LocalWorkflowTest.test_fetch_search_briefing_and_markdown_export) ... ok
+test_body_match_respects_source_scope_and_merged_sources (test_mute_rules.MuteRulesTest.test_body_match_respects_source_scope_and_merged_sources) ... ok
+test_matches_body_without_changing_original_article_data (test_mute_rules.MuteRulesTest.test_matches_body_without_changing_original_article_data) ... ok
+test_matches_case_insensitive_keyword_in_title_or_available_body (test_mute_rules.MuteRulesTest.test_matches_case_insensitive_keyword_in_title_or_available_body) ... ok
+test_remove_deletes_rule_and_shows_its_hidden_articles_again (test_mute_rules_cli.MuteRulesCliTest.test_remove_deletes_rule_and_shows_its_hidden_articles_again) ... ok
+test_remove_help_is_described_in_chinese (test_mute_rules_cli.MuteRulesCliTest.test_remove_help_is_described_in_chinese) ... ok
+test_remove_unknown_rule_reports_chinese_error (test_mute_rules_cli.MuteRulesCliTest.test_remove_unknown_rule_reports_chinese_error) ... ok
+test_source_scoped_rule_preview_refresh_restore_and_restart (test_mute_rules_smoke.MuteRulesSmokeTest.test_source_scoped_rule_preview_refresh_restore_and_restart) ... ok
+test_caps_long_content_fallback_at_320_characters (test_newsletter_export.NewsletterExportTest.test_caps_long_content_fallback_at_320_characters) ... ok
+test_cli_filters_and_exports_selected_articles_as_html_and_text (test_newsletter_export.NewsletterExportTest.test_cli_filters_and_exports_selected_articles_as_html_and_text) ... ok
+test_empty_export_has_an_empty_state (test_newsletter_export.NewsletterExportTest.test_empty_export_has_an_empty_state) ... ok
+test_generates_html_and_plain_text_from_articles (test_newsletter_export.NewsletterExportTest.test_generates_html_and_plain_text_from_articles) ... ok
+test_real_web_filters_articles_previews_and_downloads_newsletter (test_newsletter_export_smoke.NewsletterExportSmokeTest.test_real_web_filters_articles_previews_and_downloads_newsletter) ... ok
+test_generator_rejects_invalid_options_and_empty_content (test_offline_reading.OfflineReadingTest.test_generator_rejects_invalid_options_and_empty_content) ... ok
+test_http_download_validation_and_reading_state (test_offline_reading.OfflineReadingTest.test_http_download_validation_and_reading_state) ... ok
+test_saved_images_are_embedded_and_unavailable_images_are_labelled (test_offline_reading.OfflineReadingTest.test_saved_images_are_embedded_and_unavailable_images_are_labelled) ... ok
+test_skip_policy_and_blank_html_preserve_saved_plain_text (test_offline_reading.OfflineReadingTest.test_skip_policy_and_blank_html_preserve_saved_plain_text) ... ok
+test_store_export_keeps_cross_feed_order_metadata_and_selection (test_offline_reading.OfflineReadingTest.test_store_export_keeps_cross_feed_order_metadata_and_selection) ... ok
+test_untrusted_html_is_escaped_and_has_no_remote_dependencies (test_offline_reading.OfflineReadingTest.test_untrusted_html_is_escaped_and_has_no_remote_dependencies) ... ok
+test_invalid_cutoff_is_rejected (test_old_unread_store.OldUnreadStoreTest.test_invalid_cutoff_is_rejected) ... ok
+test_marking_preserves_favorite_queue_and_schedule_without_duplicate_spread (test_old_unread_store.OldUnreadStoreTest.test_marking_preserves_favorite_queue_and_schedule_without_duplicate_spread) ... ok
+test_preview_uses_inclusive_published_date_with_fetched_fallback_and_feed_scope (test_old_unread_store.OldUnreadStoreTest.test_preview_uses_inclusive_published_date_with_fetched_fallback_and_feed_scope) ... ok
+test_confirm_rechecks_ids_and_preserves_favorite_queue_and_schedule (test_old_unread_web.OldUnreadWebTest.test_confirm_rechecks_ids_and_preserves_favorite_queue_and_schedule) ... ok
+test_preview_and_confirm_reject_invalid_dates_and_unknown_articles (test_old_unread_web.OldUnreadWebTest.test_preview_and_confirm_reject_invalid_dates_and_unknown_articles) ... ok
+test_preview_returns_scoped_inclusive_articles_and_missing_date_count (test_old_unread_web.OldUnreadWebTest.test_preview_returns_scoped_inclusive_articles_and_missing_date_count) ... ok
+test_empty_export_is_valid_opml (test_opml_io.OpmlIoTests.test_empty_export_is_valid_opml) ... ok
+test_empty_export_report_contains_valid_empty_opml (test_opml_io.OpmlIoTests.test_empty_export_report_contains_valid_empty_opml) ... ok
+test_export_does_not_mutate_store_records_or_file (test_opml_io.OpmlIoTests.test_export_does_not_mutate_store_records_or_file) ... ok
+test_export_report_excludes_credentials_with_a_reason (test_opml_io.OpmlIoTests.test_export_report_excludes_credentials_with_a_reason) ... ok
+test_export_then_import_preserves_addresses_and_categories (test_opml_io.OpmlIoTests.test_export_then_import_preserves_addresses_and_categories) ... ok
+test_group_export_includes_all_descendant_categories (test_opml_io.OpmlIoTests.test_group_export_includes_all_descendant_categories) ... ok
+test_import_skips_existing_and_repeated_subscriptions (test_opml_io.OpmlIoTests.test_import_skips_existing_and_repeated_subscriptions) ... ok
+test_inspect_preserves_query_fragment_and_legacy_userinfo_url (test_opml_io.OpmlIoTests.test_inspect_preserves_query_fragment_and_legacy_userinfo_url) ... ok
+test_inspects_feed_without_url_as_invalid (test_opml_io.OpmlIoTests.test_inspects_feed_without_url_as_invalid) ... ok
+test_inspects_mixed_entries_and_keeps_first_valid_feed (test_opml_io.OpmlIoTests.test_inspects_mixed_entries_and_keeps_first_valid_feed) ... ok
+test_keeps_empty_category_when_importing (test_opml_io.OpmlIoTests.test_keeps_empty_category_when_importing) ... ok
+test_parses_feed_details_and_nested_category (test_opml_io.OpmlIoTests.test_parses_feed_details_and_nested_category) ... ok
+test_rejects_invalid_feed_url (test_opml_io.OpmlIoTests.test_rejects_invalid_feed_url) ... ok
+test_to_opml_escapes_xml_text_and_keeps_nested_chinese_groups (test_opml_io.OpmlIoTests.test_to_opml_escapes_xml_text_and_keeps_nested_chinese_groups) ... ok
+test_web_import_refresh_export_and_fresh_store_import (test_opml_transfer_smoke.OpmlTransferSmokeTests.test_web_import_refresh_export_and_fresh_store_import) ... ok
+test_dates_and_missing_articles_are_validated (test_reading_calendar.ReadingCalendarTest.test_dates_and_missing_articles_are_validated) ... ok
+test_duplicate_merge_keeps_one_schedule_and_rejects_absorbed_article (test_reading_calendar.ReadingCalendarTest.test_duplicate_merge_keeps_one_schedule_and_rejects_absorbed_article) ... ok
+test_duplicate_merge_transfers_schedule_when_canonical_has_none (test_reading_calendar.ReadingCalendarTest.test_duplicate_merge_transfers_schedule_when_canonical_has_none) ... ok
+test_http_calendar_page_schedule_reschedule_and_read_state (test_reading_calendar.ReadingCalendarTest.test_http_calendar_page_schedule_reschedule_and_read_state) ... ok
+test_invalid_persisted_dates_are_ignored (test_reading_calendar.ReadingCalendarTest.test_invalid_persisted_dates_are_ignored) ... ok
+test_read_articles_cannot_be_added_but_scheduled_reads_remain (test_reading_calendar.ReadingCalendarTest.test_read_articles_cannot_be_added_but_scheduled_reads_remain) ... ok
+test_schedule_filter_update_and_persistence (test_reading_calendar.ReadingCalendarTest.test_schedule_filter_update_and_persistence) ... ok
+test_unschedule_reports_whether_a_record_was_removed (test_reading_calendar.ReadingCalendarTest.test_unschedule_reports_whether_a_record_was_removed) ... ok
+test_invalid_dates_and_missing_schedules_report_errors (test_reading_calendar_cli.ReadingCalendarCliTest.test_invalid_dates_and_missing_schedules_report_errors) ... ok
+test_today_defaults_date_filter_and_removal (test_reading_calendar_cli.ReadingCalendarCliTest.test_today_defaults_date_filter_and_removal) ... ok
+test_blank_saved_html_falls_back_to_saved_text (test_reading_epub_smoke.ReadingEpubSmokeTest.test_blank_saved_html_falls_back_to_saved_text) ... ok
+test_real_web_import_and_epub_download_preserve_reading_state (test_reading_epub_smoke.ReadingEpubSmokeTest.test_real_web_import_and_epub_download_preserve_reading_state) ... ok
+test_saved_articles_keep_chinese_contents_order_and_summary_labels (test_reading_epub_smoke.ReadingEpubSmokeTest.test_saved_articles_keep_chinese_contents_order_and_summary_labels) ... ok
+test_saved_image_is_packaged_and_missing_image_keeps_text_readable (test_reading_epub_smoke.ReadingEpubSmokeTest.test_saved_image_is_packaged_and_missing_image_keeps_text_readable) ... ok
+test_highlights_persist_edit_delete_and_filter (test_reading_highlights.ReadingHighlightsTest.test_highlights_persist_edit_delete_and_filter) ... ok
+test_real_web_highlights_edit_delete_and_selected_markdown_survive_restart (test_reading_highlights.ReadingHighlightsTest.test_real_web_highlights_edit_delete_and_selected_markdown_survive_restart) ... ok
+test_topic_unread_persistence_remove_and_markdown_export (test_reading_queue.ReadingQueueTest.test_topic_unread_persistence_remove_and_markdown_export) ... ok
+test_cli_queue_commands_update_order_status_and_topics (test_reading_queue_feature.ReadingQueueFeatureTest.test_cli_queue_commands_update_order_status_and_topics) ... ok
+test_queue_export_escapes_markdown_and_truncates_long_summary (test_reading_queue_feature.ReadingQueueFeatureTest.test_queue_export_escapes_markdown_and_truncates_long_summary) ... ok
+test_queue_export_filters_unread_articles_and_handles_empty_results (test_reading_queue_feature.ReadingQueueFeatureTest.test_queue_export_filters_unread_articles_and_handles_empty_results) ... ok
+test_queue_move_rejects_invalid_positions_without_changing_order (test_reading_queue_feature.ReadingQueueFeatureTest.test_queue_move_rejects_invalid_positions_without_changing_order) ... ok
+test_queue_notes_and_export_metadata_keep_queue_order (test_reading_queue_feature.ReadingQueueFeatureTest.test_queue_notes_and_export_metadata_keep_queue_order) ... ok
+test_date_filters_exclude_missing_and_malformed_publication_values (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_date_filters_exclude_missing_and_malformed_publication_values) ... ok
+test_duplicate_and_merged_articles_include_chinese_notices (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_duplicate_and_merged_articles_include_chinese_notices) ... ok
+test_export_does_not_save_or_mutate_queue_order_notes_or_read_state (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_export_does_not_save_or_mutate_queue_order_notes_or_read_state) ... ok
+test_inclusive_dates_preserve_queue_order_and_compose_with_filters (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_inclusive_dates_preserve_queue_order_and_compose_with_filters) ... ok
+test_invalid_bounds_and_reversed_ranges_fail_even_on_an_empty_queue (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_invalid_bounds_and_reversed_ranges_fail_even_on_an_empty_queue) ... ok
+test_missing_fields_have_readable_fallbacks_and_saved_content_is_used (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_missing_fields_have_readable_fallbacks_and_saved_content_is_used) ... ok
+test_one_sided_and_single_day_ranges_are_inclusive (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_one_sided_and_single_day_ranges_are_inclusive) ... ok
+test_unusable_links_are_visible_as_escaped_text_without_network_access (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_unusable_links_are_visible_as_escaped_text_without_network_access) ... ok
+test_valid_unicode_links_and_markdown_fields_are_escaped (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_valid_unicode_links_and_markdown_fields_are_escaped) ... ok
+test_export_applies_inclusive_dates_and_existing_filters (test_reading_queue_markdown_cli.ReadingQueueMarkdownCliTest.test_export_applies_inclusive_dates_and_existing_filters) ... ok
+test_export_writes_markdown_to_requested_file (test_reading_queue_markdown_cli.ReadingQueueMarkdownCliTest.test_export_writes_markdown_to_requested_file) ... ok
+test_help_describes_inclusive_date_options_in_chinese (test_reading_queue_markdown_cli.ReadingQueueMarkdownCliTest.test_help_describes_inclusive_date_options_in_chinese) ... ok
+test_invalid_date_and_range_report_errors_without_tracebacks (test_reading_queue_markdown_cli.ReadingQueueMarkdownCliTest.test_invalid_date_and_range_report_errors_without_tracebacks) ... ok
+test_output_write_error_is_reported_without_traceback (test_reading_queue_markdown_cli.ReadingQueueMarkdownCliTest.test_output_write_error_is_reported_without_traceback) ... ok
+test_export_applies_inclusive_dates_with_topic_and_unread_filters (test_reading_queue_markdown_web.ReadingQueueMarkdownWebTest.test_export_applies_inclusive_dates_with_topic_and_unread_filters) ... ok
+test_invalid_date_filters_return_http_400 (test_reading_queue_markdown_web.ReadingQueueMarkdownWebTest.test_invalid_date_filters_return_http_400) ... ok
+test_page_exposes_export_date_controls_and_query_keys (test_reading_queue_markdown_web.ReadingQueueMarkdownWebTest.test_page_exposes_export_date_controls_and_query_keys) ... ok
+test_standalone_queue_pages_expose_filtered_export_forms (test_reading_queue_markdown_web.ReadingQueueMarkdownWebTest.test_standalone_queue_pages_expose_filtered_export_forms) ... ok
+test_real_cli_and_web_queue_order_continuous_reading_and_restart (test_reading_queue_smoke.ReadingQueueSmokeTest.test_real_cli_and_web_queue_order_continuous_reading_and_restart) ... ok
+test_import_read_switch_week_and_filter_matching_articles (test_reading_stats_smoke.ReadingStatsSmokeTest.test_import_read_switch_week_and_filter_matching_articles) ... ok
+test_reports_empty_selection_in_chinese (test_reading_summary.ReadingSummaryCliTest.test_reports_empty_selection_in_chinese) ... ok
+test_reports_unwritable_output_path_in_chinese (test_reading_summary.ReadingSummaryCliTest.test_reports_unwritable_output_path_in_chinese) ... ok
+test_formats_title_article_fields_and_original_link (test_reading_summary.ReadingSummaryTest.test_formats_title_article_fields_and_original_link) ... ok
+test_marks_missing_fields_and_escapes_markdown_text (test_reading_summary.ReadingSummaryTest.test_marks_missing_fields_and_escapes_markdown_text) ... ok
+test_rejects_empty_list_with_chinese_error (test_reading_summary.ReadingSummaryTest.test_rejects_empty_list_with_chinese_error) ... ok
+test_uses_source_alias_and_fetched_date_fallback (test_reading_summary.ReadingSummaryTest.test_uses_source_alias_and_fetched_date_fallback) ... ok
+test_favorite_add_remove_and_list (test_saved_articles_cli.SavedArticlesCliTest.test_favorite_add_remove_and_list) ... ok
+test_favorite_help_is_complete_and_in_chinese (test_saved_articles_cli.SavedArticlesCliTest.test_favorite_help_is_complete_and_in_chinese) ... ok
+test_favorite_list_shows_published_and_fetch_dates (test_saved_articles_cli.SavedArticlesCliTest.test_favorite_list_shows_published_and_fetch_dates) ... ok
+test_favorite_set_is_idempotent_filtered_and_persistent (test_saved_articles_store.SavedArticlesStoreTest.test_favorite_set_is_idempotent_filtered_and_persistent) ... ok
+test_set_favorite_raises_for_missing_article (test_saved_articles_store.SavedArticlesStoreTest.test_set_favorite_raises_for_missing_article) ... ok
+test_article_list_has_favorite_controls_and_filters_favorites (test_saved_articles_web.SavedArticlesWebTest.test_article_list_has_favorite_controls_and_filters_favorites) ... ok
+test_filter_articles_edit_open_read_restart_and_delete (test_saved_searches_smoke.SavedSearchesSmokeTest.test_filter_articles_edit_open_read_restart_and_delete) ... ok
+test_refresh_preserves_article_read_and_favorite_state (test_saved_searches_smoke.SavedSearchesSmokeTest.test_refresh_preserves_article_read_and_favorite_state) ... ok
+test_preserves_selected_order_omits_missing_summary_and_read_state (test_selected_reading_digest.SelectedReadingDigestApiTest.test_preserves_selected_order_omits_missing_summary_and_read_state) ... ok
+test_rejects_invalid_selection_parameters (test_selected_reading_digest.SelectedReadingDigestApiTest.test_rejects_invalid_selection_parameters) ... ok
+test_uses_custom_title_when_provided (test_selected_reading_digest.SelectedReadingDigestApiTest.test_uses_custom_title_when_provided) ... ok
+test_escapes_markdown_text_and_omits_unsafe_link (test_selected_reading_digest.SelectedReadingDigestTest.test_escapes_markdown_text_and_omits_unsafe_link) ... ok
+test_renders_articles_in_input_order_with_chinese_fields_and_safe_links (test_selected_reading_digest.SelectedReadingDigestTest.test_renders_articles_in_input_order_with_chinese_fields_and_safe_links) ... ok
+test_uses_default_title_and_missing_article_values (test_selected_reading_digest.SelectedReadingDigestTest.test_uses_default_title_and_missing_article_values) ... ok
+test_source_health_retry_and_redirect_confirmation (test_source_health_smoke.SourceHealthSmokeTest.test_source_health_retry_and_redirect_confirmation) ... ok
+test_old_success_and_failure_do_not_overwrite_confirmed_url (test_stale_refresh_url.StaleRefreshURLTest.test_old_success_and_failure_do_not_overwrite_confirmed_url) ... ok
+test_cli_preview_confirm_restart_and_export (test_subscription_opml.SubscriptionOpmlTest.test_cli_preview_confirm_restart_and_export) ... ok
+test_confirmation_is_idempotent_and_preserves_existing_reading_state (test_subscription_opml_import.SubscriptionOpmlImportTests.test_confirmation_is_idempotent_and_preserves_existing_reading_state) ... ok
+test_preview_rejects_malformed_or_non_opml_documents (test_subscription_opml_import.SubscriptionOpmlImportTests.test_preview_rejects_malformed_or_non_opml_documents) ... ok
+test_preview_report_classifies_entries_without_persisting (test_subscription_opml_import.SubscriptionOpmlImportTests.test_preview_report_classifies_entries_without_persisting) ... ok
+test_create_edit_preview_and_download_topic_briefing (test_topic_briefing.TopicBriefingSmokeTest.test_create_edit_preview_and_download_topic_briefing) ... ok
+test_groups_unread_articles_by_source_and_exports_links_and_dates (test_unread_digest.UnreadDigestTest.test_groups_unread_articles_by_source_and_exports_links_and_dates) ... ok
+test_api_groups_unread_articles_excludes_read_and_filters_feed (test_unread_digest_web.UnreadDigestWebTest.test_api_groups_unread_articles_excludes_read_and_filters_feed) ... ok
+test_markdown_download_includes_attachment_headers_and_feed_filter (test_unread_digest_web.UnreadDigestWebTest.test_markdown_download_includes_attachment_headers_and_feed_filter) ... ok
+test_page_exposes_unread_digest_tab_and_routes (test_unread_digest_web.UnreadDigestWebTest.test_page_exposes_unread_digest_tab_and_routes) ... ok
+
+----------------------------------------------------------------------
+Ran 145 tests in 118.015s
+
+OK
+EXIT_STATUS=0
+\n===== COMMAND: python3 -m compileall -q feedloom tests =====
+2026-12-21T11:45:26Z
+EXIT_STATUS=0
+\n===== COMMAND: node --test tests/test_keyboard_reading.js tests/test_article_highlights_anchors.js =====
+2026-12-21T11:45:27Z
+TAP version 13
+# Subtest: UTF-16 偏移精确命中，正文移动后按唯一摘录重新定位
+ok 1 - UTF-16 偏移精确命中，正文移动后按唯一摘录重新定位
+  ---
+  duration_ms: 7.824422
+  type: 'test'
+  ...
+# Subtest: 空白规范化后返回原始 DOM 偏移
+ok 2 - 空白规范化后返回原始 DOM 偏移
+  ---
+  duration_ms: 0.489942
+  type: 'test'
+  ...
+# Subtest: 重复摘录按上下文消歧，无上下文或原文已丢失时不猜位置
+ok 3 - 重复摘录按上下文消歧，无上下文或原文已丢失时不猜位置
+  ---
+  duration_ms: 0.843144
+  type: 'test'
+  ...
+# Subtest: 快捷键切换收藏和稍后阅读状态
+ok 4 - 快捷键切换收藏和稍后阅读状态
+  ---
+  duration_ms: 1.896985
+  type: 'test'
+  ...
+# Subtest: 输入控件与正文选区不会触发阅读快捷键
+ok 5 - 输入控件与正文选区不会触发阅读快捷键
+  ---
+  duration_ms: 3.700986
+  type: 'test'
+  ...
+# Subtest: 快捷键提示打开时屏蔽阅读命令，保留 ? 切换提示
+ok 6 - 快捷键提示打开时屏蔽阅读命令，保留 ? 切换提示
+  ---
+  duration_ms: 0.405825
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 785.837314
+EXIT_STATUS=0
+OVERALL_STATUS=0

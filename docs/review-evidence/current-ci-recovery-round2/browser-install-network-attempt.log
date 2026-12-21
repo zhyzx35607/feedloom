@@ -1,0 +1,9 @@
+DATE_UTC=2026-12-21T13:01:05Z
+COMMIT=2e456f77e8d63b038e3615e784babc676d47cdb1
+TMPDIR=/tmp
+PYTHON=Python 3.12.3
+
+===== COMMAND: python3 -m pip install playwright =====
+Looking in indexes: https://mirrors.aliyun.com/pypi/simple/
+Collecting playwright
+  Downloading https://mirrors.aliyun.com/pypi/packages/0b/55/27d1c79fe0f0b9d4049fa74913ae5f27cf5ffddb71d2416b17f532aed987/playwright-1.66.1-py3-none-manylinux1_x86_64.whl (54.8 MB)

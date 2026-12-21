@@ -1,0 +1,12 @@
+DATE_UTC=2026-12-21T13:16:41Z
+BASE_COMMIT=21a949c0673a775372f989c516d20ee8ea78af5b
+CURRENT_COMMIT=2e456f77e8d63b038e3615e784babc676d47cdb1
+
+scripts/smoke_feedloom_opml_export.py base_require_count=47 current_require_count=47
+scripts/smoke_feedloom_opml_export.py base_require_ast_calls=46 current_require_ast_calls=46
+scripts/smoke_saved_reading_list.py base_require_count=28 current_require_count=28
+scripts/smoke_saved_reading_list.py base_require_ast_calls=27 current_require_ast_calls=27
+NORMALIZED_AST_EQUAL=YES
+ASSERTION_SEMANTICS_REMOVED=0
+ASSERTION_SEMANTICS_ADDED=0
+ASSERTION_WEAKENING_DETECTED=NO
