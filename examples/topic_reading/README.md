@@ -17,6 +17,9 @@ python3 -m feedloom opml preview examples/topic_reading/subscriptions.opml
 python3 -m feedloom opml import examples/topic_reading/subscriptions.opml --confirm
 python3 -m feedloom update
 python3 -m feedloom list
+python3 -m feedloom web
 ```
 
-成功抓取后可停止终端一的静态服务；订阅文章已经保存在 Feedloom 的本地数据库中。要在网页中查看，再运行 `python3 -m feedloom web` 并打开 <http://127.0.0.1:8000>。演示结束后运行 `unset FEEDLOOM_DB` 可恢复默认数据位置。
+打开 <http://127.0.0.1:8000>，进入「订阅文章」，选择「阅读方法示例」来源并搜索「主题」，再点「保存为主题视图」并填写名称，即可保存当前筛选条件。要验证保存结果，在终端二按 `Ctrl+C` 停止网页应用，再用同一个终端重新运行 `python3 -m feedloom web`；回到浏览器的「订阅文章」页，从「已保存主题视图」选择刚保存的名称，即可恢复来源和关键词筛选。保持同一个 `FEEDLOOM_DB`，保存的视图和示例文章都使用该独立数据库。
+
+演示结束后，终端二按 `Ctrl+C` 停止网页应用，终端一按 `Ctrl+C` 停止静态 RSS 服务；然后在终端二运行 `unset FEEDLOOM_DB` 可切回默认数据位置，但不会删除临时数据库。确认演示结束后，可运行 `rm -rf "$demo_dir"` 清理临时数据库目录。

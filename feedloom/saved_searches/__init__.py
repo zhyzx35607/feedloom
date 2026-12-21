@@ -10,6 +10,11 @@ from uuid import uuid4
 READ_STATUSES = {"all", "unread", "read"}
 KEYWORD_MATCH_MODES = {"any", "all"}
 SEARCHABLE_FIELDS = ("title", "summary", "content", "fulltext_text")
+MATCH_SCOPES = {"all_text", "title_summary"}
+MATCH_SCOPE_FIELDS = {
+    "all_text": SEARCHABLE_FIELDS,
+    "title_summary": ("title", "summary"),
+}
 
 
 def _normalize_keywords(value: object) -> list[str]:
@@ -46,6 +51,10 @@ def normalize(values: dict, existing: dict | None = None) -> dict:
     if keyword_mode not in KEYWORD_MATCH_MODES:
         raise ValueError("关键词匹配方式必须是 any 或 all")
 
+    match_scope = str(data.get("match_scope") or "all_text").strip()
+    if match_scope not in MATCH_SCOPES:
+        raise ValueError("关键词匹配范围必须是 all_text 或 title_summary")
+
     feed_ids = data.get("feed_ids", [])
     if not isinstance(feed_ids, list):
         raise ValueError("订阅来源必须是列表")
@@ -73,6 +82,7 @@ def normalize(values: dict, existing: dict | None = None) -> dict:
         "query": str(data.get("query") or "").strip(),
         "keywords": keywords,
         "keyword_mode": keyword_mode,
+        "match_scope": match_scope,
         "feed_ids": selected_feed_ids,
         "tags": selected_tags,
         "read_status": read_status,
@@ -128,12 +138,14 @@ def match_evidence(search: dict, article: dict) -> list[dict]:
         keywords = [query] if query else []
 
     evidence = []
+    match_scope = search.get("match_scope", "all_text")
+    searchable_fields = MATCH_SCOPE_FIELDS.get(match_scope, SEARCHABLE_FIELDS)
     for keyword in keywords:
         keyword = str(keyword)
         folded_keyword = keyword.casefold()
         locations = [
             field
-            for field in SEARCHABLE_FIELDS
+            for field in searchable_fields
             if folded_keyword in str(article.get(field, "")).casefold()
         ]
         if locations:

@@ -26,15 +26,15 @@ sys.path.insert(0, str(ROOT))
 
 FEED_A_TITLE = "主题视图烟测来源 A"
 FEED_B_TITLE = "主题视图烟测来源 B"
-TOPIC_VIEW_NAME = "Solar in source A"
-KEYWORD = "solar"
-INITIAL_MATCH_TITLE = "Solar panels: initial match"
-INITIAL_SOURCE_MISMATCH_TITLE = "Solar community report"
-INITIAL_KEYWORD_MISMATCH_TITLE = "Weather outlook"
-INITIAL_NEITHER_MATCH_TITLE = "Community calendar"
-NEW_MATCH_TITLE = "Solar wind bulletin"
-NEW_SOURCE_MISMATCH_TITLE = "Solar outage in source B"
-NEW_KEYWORD_MISMATCH_TITLE = "Groundwater update"
+TOPIC_VIEW_NAME = "来源 A 的太阳能"
+KEYWORD = "太阳能"
+INITIAL_MATCH_TITLE = "太阳能板项目进展"
+INITIAL_SOURCE_MISMATCH_TITLE = "太阳能社区报告"
+INITIAL_KEYWORD_MISMATCH_TITLE = "天气预报"
+INITIAL_NEITHER_MATCH_TITLE = "社区活动日历"
+NEW_MATCH_TITLE = "风电行业简讯"
+NEW_SOURCE_MISMATCH_TITLE = "来源 B 的太阳能停电通知"
+NEW_KEYWORD_MISMATCH_TITLE = "地下水水质更新"
 
 
 def require(condition: bool, message: str) -> None:
@@ -48,7 +48,7 @@ def write_json(path: Path, payload: object) -> None:
 
 def capture_screenshot(page, path: Path) -> None:
     page.screenshot(path=str(path), full_page=True)
-    require(path.is_file() and path.stat().st_size > 0, f"Screenshot was not saved: {path}")
+    require(path.is_file() and path.stat().st_size > 0, f"截图未保存：{path}")
 
 
 def free_port() -> int:
@@ -114,11 +114,11 @@ def write_opml(path: Path, feed_a_url: str, feed_b_url: str) -> None:
 def request_json(base_url: str, path: str) -> dict:
     try:
         with urlopen(base_url + path, timeout=5) as response:
-            require(response.status == 200, f"GET {path} returned HTTP {response.status}")
+            require(response.status == 200, f"GET {path} 返回 HTTP {response.status}")
             return json.loads(response.read().decode("utf-8"))
     except HTTPError as error:
         body = error.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"GET {path} returned HTTP {error.code}: {body}") from error
+        raise RuntimeError(f"GET {path} 返回 HTTP {error.code}：{body}") from error
 
 
 def start_web(database: Path, port: int, log) -> subprocess.Popen:
@@ -146,15 +146,15 @@ def wait_for_web(process: subprocess.Popen, base_url: str, log_path: Path) -> No
     deadline = time.monotonic() + 20
     last_error: OSError | URLError | RuntimeError | None = None
     while time.monotonic() < deadline:
-        require(process.poll() is None, f"Feedloom web exited with status {process.returncode}")
+        require(process.poll() is None, f"Feedloom 网页进程已退出，状态码 {process.returncode}")
         try:
             result = request_json(base_url, "/api/feeds")
-            require(isinstance(result.get("feeds"), list), "Feedloom readiness response is invalid")
+            require(isinstance(result.get("feeds"), list), "Feedloom 就绪响应无效")
             return
         except (OSError, URLError, RuntimeError) as error:
             last_error = error
             time.sleep(0.1)
-    raise RuntimeError(f"Feedloom web failed to start: {last_error}; see {log_path}")
+    raise RuntimeError(f"Feedloom 网页启动失败：{last_error}；请查看 {log_path}")
 
 
 def stop_web(process: subprocess.Popen | None) -> None:
@@ -186,7 +186,7 @@ def capture_browser_errors(page, errors: dict[str, list[str]]) -> None:
 
 def require_browser_clean(errors: dict[str, list[str]]) -> None:
     captured = {phase: values for phase, values in errors.items() if values}
-    require(not captured, f"Browser reported errors: {captured}")
+    require(not captured, f"浏览器报告错误：{captured}")
 
 
 def article_titles(page) -> list[str]:
@@ -201,7 +201,7 @@ def require_article_titles(page, expected: set[str], message: str) -> None:
         arg=sorted(expected),
     )
     actual = set(article_titles(page))
-    require(actual == expected, f"{message}: expected {sorted(expected)}, got {sorted(actual)}")
+    require(actual == expected, f"{message}：预期 {sorted(expected)}，实际 {sorted(actual)}")
 
 
 def saved_views_text(page) -> str:
@@ -238,11 +238,11 @@ def run_smoke(artifacts: Path) -> None:
         from playwright.sync_api import sync_playwright
     except ImportError as error:
         raise RuntimeError(
-            "This smoke test requires the Playwright Python package and Chromium; install Playwright "
-            "and set PLAYWRIGHT_CHROMIUM_EXECUTABLE to an installed browser if needed."
+            "此烟测需要 Playwright Python 包和 Chromium；请安装 Playwright，必要时将 "
+            "PLAYWRIGHT_CHROMIUM_EXECUTABLE 设置为已安装浏览器的路径。"
         ) from error
 
-    print(f"Artifacts: {artifacts}", flush=True)
+    print(f"测试产物：{artifacts}", flush=True)
     database = artifacts / "feedloom.json"
     opml_path = artifacts / "topic-view-feeds.opml"
     log_path = artifacts / "web.log"
@@ -257,15 +257,15 @@ def run_smoke(artifacts: Path) -> None:
         server_a, thread_a, feed_a_state = make_feed_server(
             FEED_A_TITLE,
             [
-                ("initial-match", INITIAL_MATCH_TITLE, "Solar panels are expanding in the region."),
-                ("weather-outlook", INITIAL_KEYWORD_MISMATCH_TITLE, "A weather report without the selected keyword."),
+                ("initial-match", INITIAL_MATCH_TITLE, "本地区新能源板项目正在扩大。"),
+                ("weather-outlook", INITIAL_KEYWORD_MISMATCH_TITLE, "一则不含所选关键词的天气报告。"),
             ],
         )
         server_b, thread_b, feed_b_state = make_feed_server(
             FEED_B_TITLE,
             [
-                ("community-report", INITIAL_SOURCE_MISMATCH_TITLE, "A solar report from a different source."),
-                ("calendar", INITIAL_NEITHER_MATCH_TITLE, "Events and dates for the community."),
+                ("community-report", INITIAL_SOURCE_MISMATCH_TITLE, "来自其他来源的太阳能报告。"),
+                ("calendar", INITIAL_NEITHER_MATCH_TITLE, "社区活动与日期安排。"),
             ],
         )
         feed_servers.extend([(server_a, thread_a), (server_b, thread_b)])
@@ -289,7 +289,7 @@ def run_smoke(artifacts: Path) -> None:
                     "PLAYWRIGHT_CHROMIUM_EXECUTABLE", playwright.chromium.executable_path
                 )
             )
-            require(executable.is_file(), f"Could not find Chromium executable: {executable}")
+            require(executable.is_file(), f"找不到 Chromium 可执行文件：{executable}")
             browser_home = artifacts / "browser-home"
             browser_home.mkdir(parents=True, exist_ok=True)
             browser = playwright.chromium.launch(
@@ -314,21 +314,21 @@ def run_smoke(artifacts: Path) -> None:
                     and response.request.method == "POST"
                 ) as preview_response:
                     page.locator("#opmlFile").set_input_files(str(opml_path))
-                require(preview_response.value.status == 200, "OPML preview should return HTTP 200")
+                require(preview_response.value.status == 200, "OPML 预览应返回 HTTP 200")
                 page.locator("#opmlPanel").wait_for(state="visible")
-                require("2 个可新增" in page.locator("#opmlSummary").inner_text(), "OPML should preview both local feeds")
+                require("2 个可新增" in page.locator("#opmlSummary").inner_text(), "OPML 预览应显示两个本地来源")
                 with page.expect_response(
                     lambda response: response.url == base_url + "/api/opml/import"
                     and response.request.method == "POST"
                 ) as import_response:
                     page.locator("#opmlConfirm").click()
-                require(import_response.value.status == 200, "OPML import should return HTTP 200")
+                require(import_response.value.status == 200, "OPML 导入应返回 HTTP 200")
                 page.wait_for_function(
                     "() => document.querySelector('#notice')?.textContent.includes('成功新增 2 个')"
                 )
                 require(request_json(base_url, "/api/feeds").get("feeds") and not request_json(
                     base_url, "/api/articles"
-                ).get("articles"), "Imported feeds should not fetch articles before refresh")
+                ).get("articles"), "导入来源后应在刷新前保持文章列表为空")
                 capture_screenshot(page, artifacts / "topic-view-after-import.png")
 
                 with page.expect_response(
@@ -336,13 +336,13 @@ def run_smoke(artifacts: Path) -> None:
                     and response.request.method == "POST"
                 ) as initial_refresh:
                     page.locator("#refreshBtn").click()
-                require(initial_refresh.value.status == 200, "Initial feed refresh should return HTTP 200")
+                require(initial_refresh.value.status == 200, "首次来源刷新应返回 HTTP 200")
                 initial_result = initial_refresh.value.json()
                 require(
                     initial_result.get("updated") == 2
                     and initial_result.get("new_articles") == 4
                     and not initial_result.get("errors"),
-                    f"Initial refresh should import four local articles: {initial_result}",
+                    f"首次刷新应导入四篇本地文章：{initial_result}",
                 )
                 page.locator("#articlesTab").click()
                 require_article_titles(
@@ -353,20 +353,20 @@ def run_smoke(artifacts: Path) -> None:
                         INITIAL_KEYWORD_MISMATCH_TITLE,
                         INITIAL_NEITHER_MATCH_TITLE,
                     },
-                    "The unfiltered article list should include both imported feeds",
+                    "未筛选的文章列表应包含两个已导入来源的文章",
                 )
 
                 page.locator("#feeds .feed").filter(has_text=FEED_A_TITLE).first.click()
                 require_article_titles(
                     page,
                     {INITIAL_MATCH_TITLE, INITIAL_KEYWORD_MISMATCH_TITLE},
-                    "Selecting source A should filter the article list by source",
+                    "选择来源 A 后应按来源筛选文章列表",
                 )
                 page.locator("#search").fill(KEYWORD)
                 require_article_titles(
                     page,
                     {INITIAL_MATCH_TITLE},
-                    "The source and keyword conditions should narrow the article list",
+                    "来源和关键词条件应进一步缩小文章列表范围",
                 )
                 page.locator("#topicViewName").fill(TOPIC_VIEW_NAME)
                 page.locator("#saveTopicView").click()
@@ -382,7 +382,7 @@ def run_smoke(artifacts: Path) -> None:
                 require_article_titles(
                     page,
                     {INITIAL_MATCH_TITLE},
-                    "Applying the saved topic view should restore its current matches",
+                    "应用已保存的主题视图后应显示当前匹配文章",
                 )
 
                 stop_web(web_process)
@@ -396,41 +396,41 @@ def run_smoke(artifacts: Path) -> None:
                     ": (control.innerText || control.textContent || ''); return text.includes(name); }",
                     arg=TOPIC_VIEW_NAME,
                 )
-                require(TOPIC_VIEW_NAME in saved_views_text(page), "Saved topic view name did not persist after web restart")
+                require(TOPIC_VIEW_NAME in saved_views_text(page), "网页进程重启后未保留已保存的主题视图名称")
                 select_topic_view(page, TOPIC_VIEW_NAME)
                 require_article_titles(
                     page,
                     {INITIAL_MATCH_TITLE},
-                    "The restarted web process should restore both saved conditions",
+                    "网页进程重启后应恢复已保存的两个筛选条件",
                 )
                 capture_screenshot(page, artifacts / "topic-view-after-restart.png")
 
                 feed_a_state["entries"].extend(
                     [
-                        ("new-match", NEW_MATCH_TITLE, "A new solar energy report from source A."),
-                        ("new-keyword-mismatch", NEW_KEYWORD_MISMATCH_TITLE, "A new water-quality report."),
+                        ("new-match", NEW_MATCH_TITLE, "来源 A 发布了一则太阳能行业新报告。"),
+                        ("new-keyword-mismatch", NEW_KEYWORD_MISMATCH_TITLE, "一则新的水质报告。"),
                     ]
                 )
                 feed_b_state["entries"].append(
-                    ("new-source-mismatch", NEW_SOURCE_MISMATCH_TITLE, "A solar outage report from source B.")
+                    ("new-source-mismatch", NEW_SOURCE_MISMATCH_TITLE, "来源 B 发布了一则太阳能停电报告。")
                 )
                 with page.expect_response(
                     lambda response: response.url == base_url + "/api/refresh"
                     and response.request.method == "POST"
                 ) as next_refresh:
                     page.locator("#refreshBtn").click()
-                require(next_refresh.value.status == 200, "Post-restart feed refresh should return HTTP 200")
+                require(next_refresh.value.status == 200, "重启后的来源刷新应返回 HTTP 200")
                 refreshed = next_refresh.value.json()
                 require(
                     refreshed.get("updated") == 2
                     and refreshed.get("new_articles") == 3
                     and not refreshed.get("errors"),
-                    f"Post-restart refresh should add three articles from local feeds: {refreshed}",
+                    f"重启后的刷新应从本地来源新增三篇文章：{refreshed}",
                 )
                 require_article_titles(
                     page,
                     {INITIAL_MATCH_TITLE, NEW_MATCH_TITLE},
-                    "An active topic view should show only source-A articles matching the keyword after refresh",
+                    "刷新后，已启用的主题视图应仅显示来源 A 中标题或摘要匹配关键词的文章",
                 )
                 capture_screenshot(page, artifacts / "topic-view-after-refresh.png")
 
@@ -446,7 +446,7 @@ def run_smoke(artifacts: Path) -> None:
                         NEW_SOURCE_MISMATCH_TITLE,
                         NEW_KEYWORD_MISMATCH_TITLE,
                     },
-                    "Exiting the topic view should restore the full article list",
+                    "退出主题视图后应恢复完整文章列表",
                 )
                 capture_screenshot(page, artifacts / "topic-view-exited.png")
 
@@ -456,7 +456,7 @@ def run_smoke(artifacts: Path) -> None:
                         for request_url in browser_requests
                         if urlsplit(request_url).scheme in {"http", "https"}
                     ),
-                    f"Browser accessed an external address: {browser_requests}",
+                    f"浏览器访问了外部地址：{browser_requests}",
                 )
                 write_json(
                     artifacts / "browser-evidence.json",
@@ -468,11 +468,11 @@ def run_smoke(artifacts: Path) -> None:
                 if browser.is_connected():
                     browser.close()
 
-        print("Passed: imported and refreshed local RSS feeds through the browser UI.", flush=True)
-        print("Passed: saved source and keyword conditions, then restored them after a real web restart.", flush=True)
-        print("Passed: refresh kept only matching articles in the topic view; exit restored all articles.", flush=True)
-        print(f"Screenshots, database, and logs: {artifacts}", flush=True)
-        print(f"Application log: {log_path}", flush=True)
+        print("通过：已通过浏览器界面导入并刷新本地 RSS 来源。", flush=True)
+        print("通过：已保存来源和关键词条件，并在网页进程实际重启后恢复。", flush=True)
+        print("通过：刷新后主题视图仅保留匹配文章；退出后恢复全部文章。", flush=True)
+        print(f"截图、数据库和日志：{artifacts}", flush=True)
+        print(f"应用日志：{log_path}", flush=True)
     except Exception:
         try:
             if page is not None and not page.is_closed():

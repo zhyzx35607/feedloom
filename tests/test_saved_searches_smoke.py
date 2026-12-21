@@ -9,6 +9,7 @@ import threading
 import unittest
 from urllib.parse import quote
 
+from feedloom.saved_searches import match_evidence, matches, normalize
 from feedloom.smoke import _free_port, _request, _start_web, _stop_web, _wait_for_web
 from feedloom.store import Store
 
@@ -17,6 +18,58 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class SavedSearchesSmokeTest(unittest.TestCase):
+    def test_match_scope_limits_topic_search_to_title_and_summary(self) -> None:
+        title_summary_search = normalize(
+            {
+                "name": "标题和摘要",
+                "keywords": ["标题词", "摘要词"],
+                "keyword_mode": "all",
+                "match_scope": "title_summary",
+            }
+        )
+        self.assertEqual(title_summary_search["match_scope"], "title_summary")
+        matching_article = {
+            "title": "包含标题词",
+            "summary": "摘要里有摘要词",
+            "content": "正文词",
+            "fulltext_text": "全文词",
+        }
+        self.assertTrue(matches(title_summary_search, matching_article))
+        self.assertEqual(
+            match_evidence(title_summary_search, matching_article),
+            [
+                {"keyword": "标题词", "locations": ["title"]},
+                {"keyword": "摘要词", "locations": ["summary"]},
+            ],
+        )
+
+        for field, keyword in (("content", "正文词"), ("fulltext_text", "全文词")):
+            with self.subTest(field=field):
+                scoped_search = normalize(
+                    {
+                        "name": "标题和摘要",
+                        "keywords": [keyword],
+                        "match_scope": "title_summary",
+                    }
+                )
+                article = {field: keyword}
+                self.assertFalse(matches(scoped_search, article))
+                self.assertEqual(match_evidence(scoped_search, article), [])
+
+    def test_legacy_searches_keep_all_text_matching_by_default(self) -> None:
+        default_search = normalize({"name": "兼容旧搜索", "keywords": ["正文词"]})
+        self.assertEqual(default_search["match_scope"], "all_text")
+
+        legacy_search = {"keywords": ["正文词"], "keyword_mode": "any"}
+        for field in ("content", "fulltext_text"):
+            with self.subTest(field=field):
+                article = {field: "文章包含正文词"}
+                self.assertTrue(matches(legacy_search, article))
+                self.assertEqual(
+                    match_evidence(legacy_search, article),
+                    [{"keyword": "正文词", "locations": [field]}],
+                )
+
     def test_refresh_preserves_article_read_and_favorite_state(self) -> None:
         with tempfile.TemporaryDirectory(prefix=".feedloom-saved-search-state-") as directory:
             store = Store(Path(directory) / "feedloom.json")
