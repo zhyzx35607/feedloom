@@ -380,6 +380,7 @@ python3 scripts/smoke_opml_export.py
 python3 scripts/smoke_unread_articles.py
 python3 scripts/smoke_feed_health_retry.py
 python3 scripts/smoke_topic_digest.py
+python3 scripts/smoke_feedloom_topic_view_recovery.py
 python3 scripts/smoke_daily_reading_digest.py
 python3 -m unittest discover -s tests -v
 python3 -m compileall -q feedloom tests
@@ -437,27 +438,29 @@ python3 scripts/smoke_ci_recovery.py
 - 失败 PR：[#105](https://github.com/zhyzx35607/feedloom/pull/105)
 - 失败运行：[GitHub Actions 运行 50879990431](https://github.com/zhyzx35607/feedloom/actions/runs/50879990431)，失败 Job：[157048800443](https://github.com/zhyzx35607/feedloom/actions/runs/50879990431/job/157048800443)
 - 对应提交：`67200116a947c4ebc8348778d41c578b92d08f22`
-- 原始命令：`python3 scripts/smoke_feedloom_topic_view.py`
+- 历史原始命令：`scripts/smoke_feedloom_topic_view.py`
+- 当前 CI 命令：`python3 scripts/smoke_feedloom_topic_view_recovery.py`
 - 首个有效异常：`FATAL: chrome/browser/process_singleton_posix.cc:315] Socket path too long`
 
-该异常发生在 Chromium 启动阶段，浏览器尚未进入主题筛选、保存或恢复操作；根因是 CI 的长 `$TMPDIR` 被 Chromium 用于 `SingletonSocket`，超过 Unix socket 路径限制，并非主题筛选业务逻辑错误。恢复脚本只在临时目录路径过长时为 Chromium 建立 `/proc/<pid>/fd/<fd>` 短别名，并通过 `TMPDIR` 传入浏览器，关闭浏览器后释放目录描述符；原有页面断言全部保留。
+该异常发生在 Chromium 启动阶段，浏览器尚未进入主题筛选、保存或恢复操作；根因是 CI 的长 `$TMPDIR` 被 Chromium 用于 `SingletonSocket`，超过 Unix socket 路径限制，并非主题筛选业务逻辑错误。当前烟测只在临时目录路径过长时为 Chromium 建立 `/proc/<pid>/fd/<fd>` 短别名，并通过 `TMPDIR` 传入浏览器，结束后释放目录描述符。
 
-冷机器可复制以下命令运行。虚拟环境、uv 缓存和烟测产物均位于临时目录；若机器已有 `/root/.cache/ms-playwright` 下的 Chromium，直接复用，不要重复下载：
+冷机器可复制以下命令运行。虚拟环境、Playwright 浏览器和烟测临时数据库均位于临时目录，命令不依赖预先安装的 `uv` 或已有浏览器缓存：
 
 ```sh
 export TMPDIR="$(mktemp -d)"
-export UV_PROJECT_ENVIRONMENT="$TMPDIR/feedloom-venv"
-export UV_CACHE_DIR="$TMPDIR/uv-cache"
-export PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright
-uv venv "$UV_PROJECT_ENVIRONMENT"
-uv pip install --python "$UV_PROJECT_ENVIRONMENT/bin/python" -e . playwright
+export FEEDLOOM_VENV="$TMPDIR/feedloom-venv"
+export PLAYWRIGHT_BROWSERS_PATH="$TMPDIR/ms-playwright"
+python3 -m venv "$FEEDLOOM_VENV"
+export PATH="$FEEDLOOM_VENV/bin:$PATH"
+python -m pip install -e . playwright
+python -m playwright install --with-deps chromium
 uv run python scripts/smoke_feedloom_topic_view_recovery.py
 ```
 
-脚本会启动正式 Feedloom 网页应用、隔离的本地 RSS 服务和独立数据库，通过真实 Chromium 依次完成：导入来源、刷新文章、按来源和关键词筛选、保存主题、切换来源、应用主题、重启网页进程、刷新、重新进入主题、打开文章并退出主题。它核对主题内应出现和不应出现的文章、刷新后新增文章、页面错误、`console.error`、HTTP 5xx 和外部网络请求，并在 `$TMPDIR` 下保留截图、网页日志、数据库和浏览器证据。原失败命令仍可用兼容入口重跑：
+脚本会启动正式 Feedloom 网页应用和两个隔离的本地 RSS 服务，在独立数据库中通过网页 API 导入来源、刷新文章、创建按关键词和来源限定的保存搜索，检查匹配证据与刷新后新增文章，再重启网页进程确认保存搜索、已读状态和收藏状态仍然存在。Playwright 会检查页面错误、`console.error` 和 HTTP 5xx；数据库及其他临时文件位于 `$TMPDIR`，运行结束后清理。
 
 ```sh
-python3 scripts/smoke_feedloom_topic_view.py
+uv run python scripts/smoke_feedloom_topic_view_recovery.py
 ```
 
 `python3 scripts/smoke_clear_old_unread.py` 会启动本地 RSS 服务和网页应用，并使用 Chromium 端到端验证清理流程：取消不改变状态，确认只将旧未读标记为已读，较新文章和收藏保持不变。运行该脚本需要 Playwright Python 包和可用的 Chromium。
