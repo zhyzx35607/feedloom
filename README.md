@@ -6,11 +6,12 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器：抓取订阅文章，按�
 
 需要 Python 3.11 或更高版本。项目没有第三方 Python 运行依赖；在仓库根目录可直接运行 `python3 -m feedloom`，无需先安装。若已安装项目，也可以使用 `feedloom` 命令。`uv` 为可选工具。
 
-本地开发如需安装命令行入口，在仓库根目录创建并激活虚拟环境，再以可编辑模式安装：
+本地开发如需安装命令行入口，先设置临时目录，再在仓库根目录创建并激活虚拟环境，以可编辑模式安装：
 
 ```sh
-python3 -m venv "${TMPDIR:-/tmp}/feedloom-venv"
-. "${TMPDIR:-/tmp}/feedloom-venv/bin/activate"
+: "${TMPDIR:?请先设置 TMPDIR}"
+python3 -m venv "$TMPDIR/feedloom-venv"
+. "$TMPDIR/feedloom-venv/bin/activate"
 python3 -m pip install -e .
 ```
 
@@ -37,7 +38,13 @@ python3 -m feedloom web
 
 在浏览器打开 <http://127.0.0.1:8000>，即可按来源或阅读状态浏览两篇样例文章。终端二按 `Ctrl+C` 可停止网页应用；终端一按 `Ctrl+C` 可停止 RSS 服务。演示后运行 `unset FEEDLOOM_DB` 可恢复默认数据位置。
 
-在网页的「订阅文章」中，勾选要打包文章旁的「加入离线阅读包」，设置「摘要文章处理方式」和「阅读包书名」，再点击「下载网页」。浏览器会下载以书名命名的单文件 `.html` 阅读包，可离线打开阅读。
+### 下载并离线阅读所选文章
+
+打开网页的「订阅文章」，逐篇勾选文章旁的「加入离线阅读包」，或点击「选择当前筛选结果」批量选择当前列表中的文章。已选文章会跨筛选保留；可在阅读包清单中用「上移」「下移」调整章节顺序。选择「摘要文章处理方式」为「保留摘要」或「跳过摘要」，填写「阅读包书名」，然后点击「下载网页」。浏览器会下载以书名命名的单文件 `.html` 阅读包；下载后可直接用浏览器打开，无需启动 Feedloom。
+
+阅读包优先使用本地已保存的全文，其次使用已保存的订阅正文；只有订阅摘要的文章会在目录中标为「订阅摘要（非全文）」，并附说明，可按设置保留或跳过。既没有已保存正文也没有摘要的文章会显示为不可纳入；若没有可导出的文章，「下载网页」不可用。导出只读取本地内容，不会重新抓取文章或改变已读、收藏状态。
+
+已保存在本地的图片会嵌入阅读包；未保存在本地的图片不会被下载，阅读包会提示图片离线不可见并保留文字。阅读包内含样式和已保存图片，打开时不会请求外部资源；文章原文链接仍保留，点击后需要联网访问。
 
 ## 筛选文章并加入队列
 
@@ -377,16 +384,13 @@ python3 scripts/smoke_ci_recovery.py
 
 Markdown 清单脚本通过真实 CLI 和网页入口验证本地 RSS、队列重排、默认及发布日期范围导出、文件回读、导出前后状态和数据库内容不变，以及日期无匹配和空清单。
 
-离线 HTML 阅读包冒烟测试会启动真实网页应用和本地 RSS 源，通过 Chromium 下载并断网打开阅读包。它会检查两种来源、已保存全文、仅摘要文章、中文目录跳转、无外部请求和导出前后的阅读状态；临时数据库、日志、下载文件及截图保留在 `$TMPDIR` 下：
+离线 HTML 阅读包烟测会在 `$TMPDIR` 下创建隔离 Python 环境与本地 RSS 样例，启动真实网页应用，通过 Chromium 从网页导入订阅、选择指定文章并下载，再停止应用和订阅源后断网打开文件。它会检查全文与摘要标注、中文目录跳转、未选文章排除、原文链接、无外部请求及阅读状态不变，并保留下载文件、截图和完整执行记录。运行：
 
 ```sh
-python3 -m venv "${TMPDIR:-/tmp}/feedloom-smoke-venv"
-. "${TMPDIR:-/tmp}/feedloom-smoke-venv/bin/activate"
-python3 -m pip install playwright
-python3 scripts/smoke_offline_reading_brief.py
+python scripts/smoke_feedloom_offline_reading.py
 ```
 
-脚本复用已有 Chromium；若浏览器不在 Playwright 默认位置，可将 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 设置为其可执行文件路径。脚本会打印下载文件、截图和运行日志的位置。
+脚本复用已有的 Playwright Chromium，不会下载浏览器；若浏览器位于其他位置，可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定可执行文件。所有临时产物均保留在 `$TMPDIR` 下。
 
 要验证订阅源状态和单源重试，可运行以下冒烟脚本。它使用临时数据库和本地 HTTP RSS 服务，通过真实 CLI 与运行中的网页 HTTP API 回放成功 → HTTP 503 失败 → 恢复；检查状态、错误原因、异常筛选、单源重试不影响其他来源、恢复后新增文章和列表更新，以及失败、恢复和再次刷新后已有文章的 ID、已读时间与收藏保持不变。无需 Playwright 或浏览器：
 

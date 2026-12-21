@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$ROOT"
-export TMPDIR="${TMPDIR:-/tmp}"
+: "${TMPDIR:?请先设置 TMPDIR；所有临时文件必须位于指定目录中。}"
 
 exec python3 - "$ROOT" <<'PY'
 from __future__ import annotations
@@ -30,7 +30,10 @@ from feedloom.store import Store
 
 
 ROOT = Path(sys.argv[1])
-ARTIFACTS = Path(tempfile.mkdtemp(prefix="feedloom-offline-reading-", dir=os.environ["TMPDIR"]))
+ARTIFACT_ROOT = Path(
+    os.environ.get("FEEDLOOM_SMOKE_ARTIFACT_ROOT") or os.environ["TMPDIR"]
+)
+ARTIFACTS = Path(tempfile.mkdtemp(prefix="feedloom-offline-reading-", dir=ARTIFACT_ROOT))
 PACK_TITLE = "通勤阅读 · 离线简报（2026）"
 FULL_TITLE = "离线正文：中文标题 & 标点「优先」"
 SUMMARY_TITLE = "仅有摘要的文章：不是全文（已明确标注）"
@@ -220,6 +223,16 @@ try:
     web_process = start_web(database, port, log)
     wait_for_web(web_process, base_url)
 
+    playwright = sync_playwright().start()
+    executable = Path(os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE", playwright.chromium.executable_path))
+    require(executable.is_file(), f"找不到 Chromium 可执行文件：{executable}")
+    browser = playwright.chromium.launch(headless=True, executable_path=str(executable))
+    online = browser.new_context(accept_downloads=True, viewport={"width": 1365, "height": 1000})
+    page = online.new_page()
+    capture_browser_errors(page, browser_errors["online"])
+    page.route(base_url + "/favicon.ico", lambda route: route.fulfill(status=204, body=""))
+    page.goto(base_url + "/", wait_until="networkidle")
+
     opml = ElementTree.Element("opml", {"version": "2.0"})
     body = ElementTree.SubElement(opml, "body")
     for index, (server, _thread, _requests) in enumerate(feed_servers, start=1):
@@ -228,16 +241,37 @@ try:
             "xmlUrl": f"http://127.0.0.1:{server.server_port}/feed.xml",
         })
     opml_xml = ElementTree.tostring(opml, encoding="unicode")
-    (ARTIFACTS / "subscriptions.opml").write_text(opml_xml, encoding="utf-8")
-    preview = request_json(base_url, "/api/opml/preview", "POST", {"xml": opml_xml})
-    require(len(preview["feeds"]) == 2, f"OPML 预览未返回两个订阅源：{preview}")
-    imported = request_json(base_url, "/api/opml/import", "POST", {"feeds": preview["feeds"]})
+    opml_path = ARTIFACTS / "subscriptions.opml"
+    opml_path.write_text(opml_xml, encoding="utf-8")
+    with page.expect_file_chooser() as file_chooser_info:
+        page.locator("#opmlImportBtn").click()
+    file_chooser_info.value.set_files(str(opml_path))
+    page.locator("#opmlPanel").wait_for(state="visible")
+    require(page.locator("#opmlList .opml-item").count() == 2,
+            f"OPML 界面预览未显示两个订阅源：{page.locator('#opmlSummary').inner_text()}")
+    require(page.locator("#opmlList input:checked").count() == 2,
+            "OPML 界面未默认选中两个新订阅源")
+    with page.expect_response(lambda response: response.url == base_url + "/api/opml/import"
+                              and response.request.method == "POST") as import_response_info:
+        page.locator("#opmlConfirm").click()
+    import_response = import_response_info.value
+    imported = import_response.json()
+    require(import_response.status == 200, f"界面 OPML 导入返回 HTTP {import_response.status}")
     require(imported.get("added") == 2, f"OPML 导入未添加两个订阅源：{imported}")
-    refreshed = request_json(base_url, "/api/refresh", "POST", {})
+    page.wait_for_function("document.querySelector('#notice').textContent.includes('OPML 导入完成')")
+    with page.expect_response(lambda response: response.url == base_url + "/api/refresh"
+                              and response.request.method == "POST") as refresh_response_info:
+        page.locator("#refreshBtn").click()
+    refresh_response = refresh_response_info.value
+    refreshed = refresh_response.json()
+    require(refresh_response.status == 200, f"界面刷新返回 HTTP {refresh_response.status}")
     require(refreshed.get("new_articles") == 3 and not refreshed.get("errors"),
             f"刷新未获取三个测试样本文章：{refreshed}")
-    print("通过：生产 OPML 预览、导入及刷新流程已获取两个本地 RSS 源。", flush=True)
+    page.wait_for_function("document.querySelector('#notice').textContent.includes('更新完成')")
+    require_browser_clean(browser_errors)
+    print("通过：真实界面 OPML 预览、导入及刷新流程已获取两个本地 RSS 源。", flush=True)
 
+    page.goto("about:blank", wait_until="load")
     stop_web(web_process)
     store = Store(database)
     by_title = {article["title"]: article for article in store.articles(limit=None)}
@@ -266,14 +300,6 @@ try:
     require(statuses[FULL_TITLE] == "全文" and statuses[SUMMARY_TITLE] == "摘要",
             f"测试样本未覆盖全文优先及摘要回退：{statuses}")
 
-    playwright = sync_playwright().start()
-    executable = Path(os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE", playwright.chromium.executable_path))
-    require(executable.is_file(), f"找不到 Chromium 可执行文件：{executable}")
-    browser = playwright.chromium.launch(headless=True, executable_path=str(executable))
-    online = browser.new_context(accept_downloads=True, viewport={"width": 1365, "height": 1000})
-    page = online.new_page()
-    capture_browser_errors(page, browser_errors["online"])
-    page.route(base_url + "/favicon.ico", lambda route: route.fulfill(status=204, body=""))
     page.goto(base_url + "/", wait_until="networkidle")
     page.locator("#articlesTab").click()
     for article_id in selected_ids:
