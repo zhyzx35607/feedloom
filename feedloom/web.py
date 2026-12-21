@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from .briefing import briefing_articles, generate_briefing
 from .feeds import refresh
-from .opml_portability import export_opml_report, preview_opml_report, valid_feed_url
+from .opml_portability import export_opml_report, parse_opml, preview_opml_report, valid_feed_url
 from .opml_transfer import import_selected, preview_opml
 from .daily_digest import generate_digest
 from .unread_digest import export_unread_digest_markdown, generate_unread_digest
@@ -505,12 +505,14 @@ async function updateSchedule(articleId,action){if(action==='remove'){await api(
 function makeQueueForm(article){const form=document.createElement('form');form.className='queue-action';form.dataset.articleId=article.id;form.dataset.inQueue=article.in_queue?'true':'false';const topic=document.createElement('input');topic.className='queue-topic';topic.name='topic';topic.value=article.in_queue?(article.topic||'未分类'):'未分类';topic.placeholder='主题';topic.setAttribute('aria-label','稍后阅读主题');const button=document.createElement('button');button.type='submit';button.textContent=article.in_queue?'更新主题':'加入稍后阅读';form.append(topic,button);if(article.in_queue){const position=document.createElement('small');position.className='queue-position';position.textContent=`队列第 ${article.queue_position} 篇`;form.append(position);const positionLabel=document.createElement('label');positionLabel.className='queue-position';positionLabel.textContent='调整到';const positionInput=document.createElement('input');positionInput.type='number';positionInput.min='1';positionInput.max=String(article.queue_size);positionInput.step='1';positionInput.required=true;positionInput.value=String(article.queue_position);positionInput.className='queue-position-input';positionInput.setAttribute('aria-label','调整到队列位置');positionLabel.append(positionInput);form.append(positionLabel);const savePosition=document.createElement('button');savePosition.type='button';savePosition.className='secondary';savePosition.dataset.queueAction='position';savePosition.dataset.articleId=article.id;savePosition.textContent='保存顺序';form.append(savePosition);for(const [action,label,disabled] of [['up','上移',article.queue_position<=1],['down','下移',article.queue_position>=article.queue_size]]){const move=document.createElement('button');move.type='button';move.className='secondary';move.dataset.queueAction=action;move.dataset.articleId=article.id;move.dataset.position=String(article.queue_position);move.disabled=disabled;move.textContent=label;form.append(move)}const remove=document.createElement('button');remove.type='button';remove.className='secondary';remove.dataset.queueAction='remove';remove.dataset.articleId=article.id;remove.textContent='移出稍后阅读';form.append(remove)}return form}
 function addOriginalLink(parent,article){if(!article.link)return;let safeLink=false;try{safeLink=['http:','https:'].includes(new URL(article.link).protocol)}catch{}if(!safeLink)return;const link=document.createElement('a');link.href=article.link;link.target='_blank';link.rel='noopener noreferrer';link.textContent='查看原文';link.className='detail-link';parent.append(link)}
 function updateOpmlExportLink(){const group=document.querySelector('#opmlExportGroup').value;const params=new URLSearchParams();if(group)params.set('group',group);document.querySelector('#opmlExportLink').href='/subscriptions.opml'+(params.toString()?'?'+params:'')}
+let opmlExportStatusRequest=0;
+async function refreshOpmlExportStatus(){const request=++opmlExportStatusRequest,group=document.querySelector('#opmlExportGroup').value,params=new URLSearchParams();if(group)params.set('group',group);try{const report=await api('/api/opml/export/report'+(params.toString()?'?'+params:''));if(request!==opmlExportStatusRequest||group!==document.querySelector('#opmlExportGroup').value)return;document.querySelector('#opmlExportStatus').textContent=report.message||''}catch(error){if(request===opmlExportStatusRequest)document.querySelector('#opmlExportStatus').textContent='无法读取 OPML 导出状态：'+error.message}}
 async function loadFeeds(){const data=await api('/api/feeds');
  const exportGroup=document.querySelector('#opmlExportGroup'),selectedGroup=exportGroup.value;
  const groups=new Set();for(const feed of data.feeds){const path=(feed.category||'').split('/').map(part=>part.trim()).filter(Boolean);for(let depth=1;depth<=path.length;depth++)groups.add(path.slice(0,depth).join(' / '))}
  exportGroup.replaceChildren(new Option('全部订阅',''));
  for(const group of [...groups].sort((left,right)=>left.localeCompare(right,'zh-CN')))exportGroup.add(new Option(group,group));
- exportGroup.value=[...exportGroup.options].some(option=>option.value===selectedGroup)?selectedGroup:'';updateOpmlExportLink();
+ exportGroup.value=[...exportGroup.options].some(option=>option.value===selectedGroup)?selectedGroup:'';updateOpmlExportLink();refreshOpmlExportStatus();
  const digestSource=digestFeed.value;
  digestFeed.replaceChildren(new Option('全部订阅源',''));
  for(const feed of data.feeds)digestFeed.add(new Option(feed.title||feed.url,feed.id));
@@ -980,7 +982,8 @@ document.querySelector('#articleSort').addEventListener('change',()=>{resetNewsl
 articleFavoriteFilter.addEventListener('change',loadArticles);document.querySelector('#tagFilter').addEventListener('change',loadArticles);document.querySelector('#articleDateFilter').addEventListener('change',loadArticles);document.querySelector('#articleReadFilter').addEventListener('change',()=>{if(document.querySelector('#articleReadFilter').value!=='read')document.querySelector('#articleReadWeek').value='';loadArticles()});document.querySelector('#articleReadWeek').addEventListener('change',loadArticles);
 for(const [from,to] of [['topicTitle','topicTitleInView'],['topicTitleInView','topicTitle']])document.querySelector('#'+from).addEventListener('input',event=>{document.querySelector('#'+to).value=event.target.value});
 document.querySelector('#topicBriefings').addEventListener('click',async event=>{const button=event.target.closest('button[data-topic-action]');if(!button)return;const id=button.dataset.briefingId,action=button.dataset.topicAction;button.disabled=true;try{if(action==='preview')await openTopicPreview(id);else if(action==='edit')await editTopic(id);else if(action==='delete'){await api('/api/topic-briefings/'+encodeURIComponent(id),{method:'DELETE'});await loadTopicBriefings();document.querySelector('#topicPreview').hidden=true;say('专题简报已删除。')}}catch(error){say(error.message)}finally{button.disabled=false}});
-document.querySelector('#opmlExportGroup').addEventListener('change',updateOpmlExportLink);
+document.querySelector('#opmlExportGroup').addEventListener('change',()=>{updateOpmlExportLink();refreshOpmlExportStatus()});
+refreshOpmlExportStatus();
 function addQueueExportDateFilter(id,labelText){const label=document.createElement('label');label.className='queue-export-date';label.textContent=labelText;label.title='按文章发布日期筛选（含当天）；日期留空时导出全部匹配文章，不改变阅读状态';label.style.cssText='display:grid;gap:3px;color:var(--muted);font-size:12px';const input=document.createElement('input');input.id=id;input.type='date';input.setAttribute('aria-label',labelText);input.style.cssText='min-width:135px;flex:0 1 auto';label.append(input);document.querySelector('#queueExport').before(label);input.addEventListener('change',updateExportLink);return input}
 const queueDateFrom=addQueueExportDateFilter('queueDateFrom','开始日期');
 const queueDateTo=addQueueExportDateFilter('queueDateTo','结束日期');
@@ -1202,12 +1205,8 @@ def _opml_export_report_payload(store: Store, group: str | None = None) -> dict[
                 return count
         return 0
 
-    included_count = count_from(
-        report.get("included_count"),
-        report.get("exported"),
-        report.get("count"),
-        report.get("feeds"),
-    )
+    exported_feeds = parse_opml(str(report.get("xml", "")))
+    included_count = len(exported_feeds)
     excluded_entries = report.get("excluded_credentials", [])
     if not isinstance(excluded_entries, list):
         excluded_entries = list(excluded_entries) if isinstance(excluded_entries, tuple) else []
@@ -1216,23 +1215,29 @@ def _opml_export_report_payload(store: Store, group: str | None = None) -> dict[
         report.get("excluded_count"),
         len(excluded_entries),
     )
+    excluded_invalid = count_from(report.get("excluded_invalid"))
     payload = {
         **report,
         "group": group,
         "included_count": included_count,
         "excluded_credentials_count": excluded_count,
         "excluded_credentials": excluded_entries,
-        "feeds": included_count,
+        "feeds": exported_feeds,
         "count": included_count,
         "excluded_count": excluded_count,
         "excluded": excluded_entries,
         "empty": bool(report.get("empty", included_count == 0)),
     }
-    message = payload.get("message")
-    if not isinstance(message, str) or not message.strip():
-        message = "当前分组没有可导出订阅。" if included_count == 0 else f"可导出 {included_count} 个订阅。"
+    total = count_from(report.get("total"))
+    if total == 0:
+        message = "当前分组没有可导出订阅。"
+    else:
+        message = f"可导出 {included_count} 个订阅。"
         if excluded_count:
-            message += f"排除 {excluded_count} 个包含凭据的订阅。"
+            message += f"排除 {excluded_count} 个订阅，地址包含凭据。"
+        other_invalid = max(0, excluded_invalid - excluded_count)
+        if other_invalid:
+            message += f"另有 {other_invalid} 个无效地址未导出。"
     payload["message"] = message
     return payload
 
@@ -1356,6 +1361,11 @@ def serve(
                     "text/markdown; charset=utf-8",
                     filename="feedloom-unread-digest.md",
                 )
+                return
+            if parsed.path == "/api/opml/export/report":
+                params = parse_qs(parsed.query, keep_blank_values=True)
+                group = (params.get("group") or [None])[0] or None
+                self._json(200, _opml_export_report_payload(store, group=group))
                 return
             if parsed.path == "/api/feeds":
                 health_by_id = {feed["id"]: feed for feed in store.feed_health()}
@@ -1503,7 +1513,7 @@ def serve(
                 return
             if parsed.path == "/subscriptions.opml":
                 group = (parse_qs(parsed.query).get("group") or [None])[0]
-                body = export_opml(store, group=group).encode("utf-8")
+                body = str(export_opml_report(store, group=group)["xml"]).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/xml; charset=utf-8")
                 self.send_header("Content-Disposition", 'attachment; filename="feedloom-subscriptions.opml"')

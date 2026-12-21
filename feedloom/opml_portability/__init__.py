@@ -260,7 +260,7 @@ def _prepare_export_feeds(
                 {
                     "url": raw_url,
                     "title": display_title,
-                    "reason": "订阅地址包含用户名、密码或敏感查询参数",
+                    "reason": "订阅地址包含凭据（用户名、密码或敏感查询参数）",
                 }
             )
             excluded_invalid += 1
