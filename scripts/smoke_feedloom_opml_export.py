@@ -486,6 +486,7 @@ def run_smoke(artifacts: Path) -> None:
                 download.save_as(str(export_path))
                 require(export_path.is_file() and export_path.stat().st_size > 0, "OPML 下载文件为空")
                 verify_export_document(export_path.read_bytes(), expected)
+                capture_screenshot(page, artifacts / "export-downloaded.png")
                 write_json(artifacts / "download-evidence.json", {"suggested_filename": download.suggested_filename, "sha256": file_sha256(export_path)})
 
                 after_state = state_snapshot(base_url)
