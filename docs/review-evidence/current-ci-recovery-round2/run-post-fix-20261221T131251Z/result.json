@@ -1,0 +1,22 @@
+{
+  "status": "passed",
+  "artifacts_dir": "/data/factory-workspaces/auto-20261221-feedloom-current-e2e-root-repair/docs/review-evidence/current-ci-recovery-round2/run-post-fix-20261221T131251Z",
+  "base_url": "http://127.0.0.1:36441",
+  "feed_requests": [
+    {
+      "path": "/feeds/recovery-smoke.xml",
+      "status": 200
+    }
+  ],
+  "article_id": "8dff69a5a8cfda6af5f8",
+  "article_title": "本地恢复烟测文章",
+  "html_download": "/data/factory-workspaces/auto-20261221-feedloom-current-e2e-root-repair/docs/review-evidence/current-ci-recovery-round2/run-post-fix-20261221T131251Z/offline-reading.html",
+  "html_bytes": 3600,
+  "checks": [
+    "OPML UI import",
+    "local RSS refresh",
+    "article detail",
+    "offline HTML title/content",
+    "read/favorite state unchanged"
+  ]
+}

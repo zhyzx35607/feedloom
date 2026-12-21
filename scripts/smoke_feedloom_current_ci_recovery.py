@@ -199,6 +199,7 @@ def run_smoke(artifacts: Path) -> None:
         write_import_opml(opml_path, feed_origin)
         port = free_port()
         base_url = f"http://127.0.0.1:{port}"
+        result["base_url"] = base_url
         web_process = start_web(database, port, web_log)
         wait_for_web(web_process, base_url, artifacts / "feedloom.log")
 
@@ -296,6 +297,7 @@ def run_smoke(artifacts: Path) -> None:
             context.close()
             browser.close()
             browser = None
+        print(f"运行地址：{base_url}", flush=True)
         print("通过：网页 OPML 导入、本地 RSS 刷新、文章详情和离线 HTML 下载。", flush=True)
     except Exception as error:
         result.update({"status": "failed", "error": f"{type(error).__name__}: {error}"})

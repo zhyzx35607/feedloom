@@ -1,0 +1,11 @@
+DATE_UTC=2026-12-21T13:12:52Z
+COMMIT=2e456f77e8d63b038e3615e784babc676d47cdb1
+TMPDIR=/data/factory-tmp/auto-20261221-feedloom-current-e2e-root-repair
+ARTIFACTS=docs/review-evidence/current-ci-recovery-round2/run-post-fix-20261221T131251Z
+
+===== COMMAND: python3 scripts/smoke_feedloom_current_ci_recovery.py --artifacts-dir docs/review-evidence/current-ci-recovery-round2/run-post-fix-20261221T131251Z =====
+运行地址：http://127.0.0.1:36441
+通过：网页 OPML 导入、本地 RSS 刷新、文章详情和离线 HTML 下载。
+截图、日志和下载样本：/data/factory-workspaces/auto-20261221-feedloom-current-e2e-root-repair/docs/review-evidence/current-ci-recovery-round2/run-post-fix-20261221T131251Z
+
+LOCAL_RECOVERY_REPLAY_EXIT_STATUS=0

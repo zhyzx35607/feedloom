@@ -1,0 +1,6 @@
+timestamp_utc=2026-12-21T12:45:35Z
+python=Python 3.12.3
+$ python3 -m pip install playwright
+Looking in indexes: https://mirrors.aliyun.com/pypi/simple/
+Collecting playwright
+  Downloading https://mirrors.aliyun.com/pypi/packages/0b/55/27d1c79fe0f0b9d4049fa74913ae5f27cf5ffddb71d2416b17f532aed987/playwright-1.66.1-py3-none-manylinux1_x86_64.whl (54.8 MB)

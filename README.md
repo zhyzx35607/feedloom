@@ -388,6 +388,16 @@ node --test tests/test_keyboard_reading.js tests/test_article_highlights_anchors
 
 独立运行网页浏览器检查时，也可只安装 Playwright Python 包并复用本机已有的 Chromium；若浏览器不在默认位置，可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定可执行文件。
 
+要独立回放网页订阅导入、刷新、文章阅读及离线 HTML 下载，可按 CI 安装真实浏览器依赖后运行新增恢复烟测：
+
+```sh
+python3 -m pip install playwright
+python3 -m playwright install --with-deps chromium
+python3 scripts/smoke_feedloom_current_ci_recovery.py
+```
+
+脚本使用临时 RSS 服务、独立数据库和真实 Chromium；结束时输出网页运行地址及产物目录，并保留文章详情/下载完成截图、实际下载的 `offline-reading.html`、网页日志和状态快照。可传入 `--artifacts-dir <目录>` 指定产物位置。若本机已安装 Playwright 与其兼容的 Chromium，可省略浏览器安装命令。
+
 要独立验证网页 OPML 导入与抓取链路，可运行：
 
 ```sh

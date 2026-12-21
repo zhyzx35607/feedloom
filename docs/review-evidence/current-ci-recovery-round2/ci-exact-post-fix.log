@@ -1,0 +1,378 @@
+DATE_UTC=2026-12-21T13:07:54Z
+COMMIT=2e456f77e8d63b038e3615e784babc676d47cdb1
+TMPDIR=/tmp
+PYTHON=Python 3.12.3
+PLAYWRIGHT=1.65.3
+ENVIRONMENT_NOTE=PIP_BREAK_SYSTEM_PACKAGES permits the preinstalled user-site package; PIP_NO_INDEX avoids the stalled mirror download. Workflow command lines below are unchanged.
+
+===== COMMAND: python3 -m pip install playwright =====
+Requirement already satisfied: playwright in /root/.local/lib/python3.12/site-packages (1.65.3)
+Requirement already satisfied: greenlet<4.0.0,>=3.1.1 in /root/.local/lib/python3.12/site-packages (from playwright) (3.5.6)
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv
+
+===== COMMAND: python3 -m playwright install --with-deps chromium =====
+Installing dependencies...
+Hit:1 https://dl.google.com/linux/chrome-stable/deb stable InRelease
+Hit:2 http://security.ubuntu.com/ubuntu noble-security InRelease
+Hit:3 http://archive.ubuntu.com/ubuntu noble InRelease
+Hit:4 http://archive.ubuntu.com/ubuntu noble-updates InRelease
+Hit:5 http://archive.ubuntu.com/ubuntu noble-backports InRelease
+Hit:6 https://deb.nodesource.com/node_22.x nodistro InRelease
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+libasound2t64 is already the newest version (1.2.11-1ubuntu0.6).
+libatk-bridge2.0-0t64 is already the newest version (2.52.0-1build1).
+libatk1.0-0t64 is already the newest version (2.52.0-1build1).
+libatspi2.0-0t64 is already the newest version (2.52.0-1build1).
+libcairo2 is already the newest version (1.18.0-3build1).
+libcups2t64 is already the newest version (2.4.7-1.2ubuntu7.17).
+libdbus-1-3 is already the newest version (1.14.10-4ubuntu4.2).
+libdrm2 is already the newest version (2.4.125-1ubuntu0.1~24.04.2).
+libgbm1 is already the newest version (25.2.8-0ubuntu0.24.04.5).
+libglib2.0-0t64 is already the newest version (2.80.0-6ubuntu3.10).
+libnspr4 is already the newest version (2:4.35-1.1build1).
+libnss3 is already the newest version (2:3.98-1ubuntu0.3).
+libpango-1.0-0 is already the newest version (1.52.1+ds-1ubuntu0.24.04.1).
+libx11-6 is already the newest version (2:1.8.7-1ubuntu0.1).
+libxcb1 is already the newest version (1.15-1ubuntu2).
+libxcomposite1 is already the newest version (1:0.4.5-1build3).
+libxdamage1 is already the newest version (1:1.1.6-1build1).
+libxext6 is already the newest version (2:1.3.4-1build2).
+libxfixes3 is already the newest version (1:6.0.0-2build1).
+libxkbcommon0 is already the newest version (1.6.0-1build1).
+libxrandr2 is already the newest version (2:1.5.2-2build1).
+xvfb is already the newest version (2:21.1.12-1ubuntu1.9).
+fonts-noto-color-emoji is already the newest version (2.047-0ubuntu0.24.04.1).
+fonts-unifont is already the newest version (1:15.1.01-1build1).
+libfontconfig1 is already the newest version (2.15.0-1.1ubuntu2).
+libfreetype6 is already the newest version (2.13.2+dfsg-1ubuntu0.2).
+xfonts-cyrillic is already the newest version (1:1.0.5+nmu1).
+xfonts-scalable is already the newest version (1:1.0.3-1.3).
+fonts-liberation is already the newest version (1:2.1.5-3).
+fonts-ipafont-gothic is already the newest version (00303-21ubuntu1).
+fonts-wqy-zenhei is already the newest version (0.9.45-8).
+fonts-tlwg-loma-otf is already the newest version (1:0.7.3-1).
+fonts-freefont-ttf is already the newest version (20211204+svn4273-2).
+The following packages were automatically installed and are no longer required:
+  gyp handlebars libcares2 libjs-async libjs-events libjs-inherits
+  libjs-is-typedarray libjs-prettify libjs-regenerate libjs-source-map
+  libjs-sprintf-js libjs-typedarray-to-buffer libre2-10 libssl-dev libuv1-dev
+  node-abbrev node-ampproject-remapping node-ansi-escapes node-ansi-regex
+  node-ansi-styles node-aproba node-are-we-there-yet node-argparse node-arrify
+  node-async node-async-each node-auto-bind
+  node-babel-plugin-add-module-exports node-babel7-runtime node-balanced-match
+  node-base64-js node-binary-extensions node-brace-expansion node-busboy
+  node-camelcase node-caniuse-lite node-chownr node-chrome-trace-event
+  node-ci-info node-cjs-module-lexer node-cli-boxes node-cli-cursor node-clone
+  node-clone-deep node-collection-visit node-color-convert node-color-name
+  node-colors node-commander node-commondir node-concat-stream
+  node-console-control-strings node-convert-source-map node-core-js
+  node-core-js-pure node-core-util-is node-data-uri-to-buffer
+  node-decompress-response node-deep-is node-defaults node-define-property
+  node-delegates node-depd node-diff node-electron-to-chromium node-encoding
+  node-end-of-stream node-err-code node-error-ex node-es-module-lexer
+  node-escape-string-regexp node-eslint-utils node-eslint-visitor-keys
+  node-esquery node-estraverse node-esutils node-events node-fancy-log
+  node-fast-deep-equal node-fast-levenshtein node-fetch node-find-up
+  node-flatted node-for-in node-for-own node-foreground-child
+  node-fs-readdir-recursive node-fs-write-stream-atomic node-fs.realpath
+  node-function-bind node-functional-red-black-tree node-get-caller-file
+  node-get-stream node-get-value node-glob node-globals node-got
+  node-graceful-fs node-growl node-has-flag node-has-unicode node-has-value
+  node-has-values node-hosted-git-info node-iconv-lite node-ieee754 node-iferr
+  node-imurmurhash node-indent-string node-inflight node-inherits node-ini
+  node-interpret node-ip node-ip-regex node-is-arrayish node-is-binary-path
+  node-is-buffer node-is-descriptor node-is-extendable node-is-extglob
+  node-is-path-cwd node-is-plain-obj node-is-plain-object node-is-stream
+  node-is-typedarray node-is-windows node-isarray node-isexe node-isobject
+  node-js-tokens node-jsesc node-json-buffer node-json-parse-better-errors
+  node-json-schema node-json-schema-traverse node-json-stable-stringify
+  node-jsonify node-jsonparse node-kind-of node-levn node-loader-runner
+  node-locate-path node-lodash-packages node-log-driver node-lowercase-keys
+  node-lru-cache node-map-visit node-memfs node-merge-stream
+  node-mimic-response node-minimatch node-minimist node-minipass
+  node-mixin-deep node-mute-stream node-n3 node-negotiator node-neo-async
+  node-npm-run-path node-object-inspect node-object-visit node-once
+  node-optimist node-optionator node-osenv node-p-cancelable node-p-limit
+  node-p-locate node-p-map node-pascalcase node-path-dirname node-path-exists
+  node-path-is-absolute node-path-is-inside node-path-type node-pify
+  node-pkg-dir node-postcss-value-parser node-prelude-ls
+  node-process-nextick-args node-promise-inflight node-promise-retry
+  node-promzard node-prr node-pump node-punycode node-quick-lru
+  node-randombytes node-read node-readable-stream node-rechoir node-regenerate
+  node-regenerate-unicode-properties node-regenerator-runtime
+  node-regenerator-transform node-regexpp node-regjsgen node-repeat-string
+  node-require-directory node-require-from-string node-resolve
+  node-resolve-cwd node-resolve-from node-restore-cursor node-resumer
+  node-retry node-run-queue node-safe-buffer node-sellside-emitter
+  node-serialize-javascript node-set-blocking node-set-immediate-shim
+  node-shebang-command node-shebang-regex node-shell-quote node-signal-exit
+  node-slash node-slice-ansi node-source-list-map node-source-map
+  node-source-map-support node-spdx-correct node-spdx-exceptions
+  node-spdx-expression-parse node-spdx-license-ids node-sprintf-js node-ssri
+  node-stack-utils node-string-decoder node-strip-bom node-strip-json-comments
+  node-supports-color node-tapable node-terser node-text-table node-through
+  node-time-stamp node-to-fast-properties node-tslib node-type-check
+  node-typedarray node-typedarray-to-buffer node-undici
+  node-unicode-canonical-property-names-ecmascript
+  node-unicode-match-property-value-ecmascript
+  node-unicode-property-aliases-ecmascript node-unique-filename
+  node-unset-value node-uri-js node-util-deprecate node-uuid node-v8flags
+  node-validate-npm-package-license node-wcwidth.js node-webpack-sources
+  node-wordwrap node-wrappy node-write-file-atomic node-xtend node-y18n
+  node-yallist node-yaml
+Use 'apt autoremove' to remove them.
+0 upgraded, 0 newly installed, 0 to remove and 128 not upgraded.
+
+===== COMMAND: python3 -m feedloom smoke =====
+冒烟验证通过：网页刷新 1 个订阅源并新增 2 篇文章，已打开样例文章并核对订阅内容。OPML 已往返核对，样例文章已入队、标记已读，并在网页应用重启后导出 Markdown。
+
+===== COMMAND: python3 scripts/smoke_feedloom_opml_export.py =====
+产物保留在：/tmp/feedloom-opml-export-3v169pcy
+通过：真实浏览器从网页下载 OPML，并独立核验版本、标题、地址、分组和类型。
+通过：下载前后订阅、文章和数据库 SHA-256 完全一致。
+通过：空库和含凭据地址实例均验证报告、网页提示和排除结果。
+截图、日志和状态快照：/tmp/feedloom-opml-export-3v169pcy
+
+===== COMMAND: python3 scripts/smoke_reading_queue.py =====
+稍后阅读队列冒烟验证通过：加入、筛选、Markdown 导出、删除、排序、连续阅读和重启持久化均已核对。
+
+===== COMMAND: python3 scripts/smoke_reading_list_markdown.py =====
+Markdown 阅读清单冒烟验证通过：本地 RSS、队列重排、CLI/网页默认与日期范围导出、文件回读、文章元数据与状态、数据库字节不变、日期无匹配及真正空清单均已核对。
+
+===== COMMAND: python3 scripts/smoke_reading_list.py =====
+阅读清单冒烟验证通过：收藏、筛选、重启持久化、移除及文章内容均已核对。
+
+===== COMMAND: python3 scripts/smoke_saved_articles.py =====
+收藏文章冒烟验证通过：本地 RSS 抓取、网页与 CLI 收藏/取消、筛选和重启持久化均已核对。
+
+===== COMMAND: python3 scripts/smoke_saved_reading_list.py =====
+已读收藏烟测通过：CLI 收藏操作、read_at 持久性、API 状态筛选及 Playwright 浏览器文章筛选均已核对。
+
+===== COMMAND: python3 scripts/smoke_opml_transfer.py =====
+OPML round-trip smoke passed: imported 3 grouped subscriptions through web, persisted them across restart, validated web and CLI exports, and re-imported the CLI export into a fresh temporary database.
+
+===== COMMAND: python3 scripts/smoke_feed_import_ci_recovery.py =====
+{"article_list": {"count": 1, "endpoint": "/api/articles", "links": ["https://example.test/articles/ci-recovery"], "titles": ["CI 恢复本地验证文章"]}, "feed_fixture": "loopback_http_rss", "formal_import_endpoint": "/api/opml/import", "imported_subscriptions": 1, "isolated_temporary_database": true, "refresh": {"new_articles": 1, "updated_subscriptions": 1}, "result": "passed", "rss_fixture_requests": 1, "web_import_controls": "present"}
+
+===== COMMAND: python3 scripts/smoke_opml_export.py =====
+OPML 导出冒烟通过：真实 CLI 与网页入口的全量/分组导出及标题、地址均已验证。
+
+===== COMMAND: python3 scripts/smoke_unread_articles.py =====
+未读文章冒烟验证通过：本地 RSS 抓取、网页已读/未读操作与筛选、重启持久化及 CLI 状态筛选均已核对。
+
+===== COMMAND: python3 scripts/smoke_feed_health_retry.py =====
+Feed health retry smoke passed: CLI recorded HTTP 503, API retry recovered one new article, and read/favorite state persisted.
+
+===== COMMAND: python3 scripts/smoke_topic_digest.py =====
+专题简报烟测通过：本地 RSS 抓取、CLI 与网页 API 均正确筛选并报告无匹配结果。
+
+===== COMMAND: python3 scripts/smoke_daily_reading_digest.py =====
+Daily reading digest smoke passed: publication date, source groups, read/unread inclusion, summaries, links, Markdown export, and unchanged state.
+
+===== COMMAND: python3 -m unittest discover -s tests -v =====
+test_read_status_filter_and_mutations_survive_restart (test_article_read_status_store.ArticleReadStatusStoreTest.test_read_status_filter_and_mutations_survive_restart) ... ok
+test_read_status_filter_rejects_unknown_values (test_article_read_status_store.ArticleReadStatusStoreTest.test_read_status_filter_rejects_unknown_values) ... ok
+test_article_list_exposes_read_controls_and_filters_status_changes (test_article_read_status_web.ArticleReadStatusWebTest.test_article_list_exposes_read_controls_and_filters_status_changes) ... ok
+test_rss_fulltext_summary_persistence_regeneration_and_failure_fallback (test_article_summaries_smoke.ArticleSummariesSmokeTest.test_rss_fulltext_summary_persistence_regeneration_and_failure_fallback) ... ok
+test_article_commands_mark_read_and_unread (test_articles_cli.ArticlesCliTest.test_article_commands_mark_read_and_unread) ... ok
+test_article_read_command_reports_unknown_id (test_articles_cli.ArticlesCliTest.test_article_read_command_reports_unknown_id) ... ok
+test_articles_can_filter_unread_before_applying_limit (test_articles_cli.ArticlesCliTest.test_articles_can_filter_unread_before_applying_limit) ... ok
+test_preview_apply_idempotence_and_legacy_manual_tags (test_auto_tag_rules.AutoTagRulesTest.test_preview_apply_idempotence_and_legacy_manual_tags) ... ok
+test_source_title_content_and_saved_fulltext_matching (test_auto_tag_rules.AutoTagRulesTest.test_source_title_content_and_saved_fulltext_matching) ... ok
+test_stale_source_edits_and_create_uses_new_identity (test_auto_tag_rules.AutoTagRulesTest.test_stale_source_edits_and_create_uses_new_identity) ... ok
+test_web_rule_preview_refresh_and_tag_filter (test_auto_tag_rules_smoke.AutoTagRulesSmokeTest.test_web_rule_preview_refresh_and_tag_filter) ... ok
+test_generate_save_and_reopen_in_running_app (test_bilingual_reading_smoke.BilingualReadingSmokeTest.test_generate_save_and_reopen_in_running_app) ... ok
+test_import_generate_filter_open_and_mark_read (test_daily_digest_smoke.DailyDigestSmokeTest.test_import_generate_filter_open_and_mark_read) ... ok
+test_all_includes_read_articles_while_default_remains_unread (test_daily_reading_digest.DailyReadingDigestTest.test_all_includes_read_articles_while_default_remains_unread) ... ok
+test_combines_date_source_and_tag_filters_in_all_mode (test_daily_reading_digest.DailyReadingDigestTest.test_combines_date_source_and_tag_filters_in_all_mode) ... ok
+test_empty_all_digest_names_the_selected_date_without_unread_wording (test_daily_reading_digest.DailyReadingDigestTest.test_empty_all_digest_names_the_selected_date_without_unread_wording) ... ok
+test_generating_and_exporting_preserve_article_and_queue_read_state (test_daily_reading_digest.DailyReadingDigestTest.test_generating_and_exporting_preserve_article_and_queue_read_state) ... ok
+test_groups_all_articles_by_source_and_exports_reading_markdown (test_daily_reading_digest.DailyReadingDigestTest.test_groups_all_articles_by_source_and_exports_reading_markdown) ... ok
+test_rejects_invalid_dates_in_both_reading_modes (test_daily_reading_digest.DailyReadingDigestTest.test_rejects_invalid_dates_in_both_reading_modes) ... ok
+test_uses_publication_date_before_falling_back_to_fetch_date (test_daily_reading_digest.DailyReadingDigestTest.test_uses_publication_date_before_falling_back_to_fetch_date) ... ok
+test_import_refresh_list_merge_and_reopen_sources (test_duplicate_articles_smoke.DuplicateArticlesSmokeTest.test_import_refresh_list_merge_and_reopen_sources) ... ok
+test_link_matching_ignores_tracking_parameters (test_duplicate_articles_smoke.DuplicateArticlesSmokeTest.test_link_matching_ignores_tracking_parameters) ... ok
+test_placeholder_and_ambiguous_titles_do_not_merge (test_duplicate_articles_smoke.DuplicateArticlesSmokeTest.test_placeholder_and_ambiguous_titles_do_not_merge) ... ok
+test_title_matching_keeps_semantic_punctuation (test_duplicate_articles_smoke.DuplicateArticlesSmokeTest.test_title_matching_keeps_semantic_punctuation) ... ok
+test_web_retry_preserves_read_and_favorite_states_on_failure_and_success (test_feed_health_retry.FeedHealthRetryTest.test_web_retry_preserves_read_and_favorite_states_on_failure_and_success) ... ok
+test_local_success_and_failure_are_independent_and_persisted (test_feed_refresh_status_smoke.FeedRefreshStatusSmokeTest.test_local_success_and_failure_are_independent_and_persisted) ... ok
+test_legacy_charset_and_navigation_login_notice (test_fulltext_reading.FulltextReadingTest.test_legacy_charset_and_navigation_login_notice) ... ok
+test_public_article_is_cleaned_cached_and_summary_survives_failure (test_fulltext_reading.FulltextReadingTest.test_public_article_is_cleaned_cached_and_summary_survives_failure) ... ok
+test_fetch_fallback_and_offline_reading_after_restart (test_fulltext_reading_smoke.FulltextReadingSmokeTest.test_fetch_fallback_and_offline_reading_after_restart) ... ok
+test_real_refresh_add_edit_disable_and_duplicate_fetch (test_keyword_watch_smoke.KeywordWatchSmokeTest.test_real_refresh_add_edit_disable_and_duplicate_fetch) ... ok
+test_real_web_rule_refresh_watch_and_read (test_keyword_watch_smoke.KeywordWatchSmokeTest.test_real_web_rule_refresh_watch_and_read) ... 127.0.0.1 - - [21/Dec/2026 13:10:32] "GET /sample-feed.xml HTTP/1.1" 200 -
+ok
+test_atom_xhtml_content_is_readable (test_local_workflow.LocalWorkflowTest.test_atom_xhtml_content_is_readable) ... ok
+test_fetch_search_briefing_and_markdown_export (test_local_workflow.LocalWorkflowTest.test_fetch_search_briefing_and_markdown_export) ... ok
+test_body_match_respects_source_scope_and_merged_sources (test_mute_rules.MuteRulesTest.test_body_match_respects_source_scope_and_merged_sources) ... ok
+test_matches_body_without_changing_original_article_data (test_mute_rules.MuteRulesTest.test_matches_body_without_changing_original_article_data) ... ok
+test_matches_case_insensitive_keyword_in_title_or_available_body (test_mute_rules.MuteRulesTest.test_matches_case_insensitive_keyword_in_title_or_available_body) ... ok
+test_remove_deletes_rule_and_shows_its_hidden_articles_again (test_mute_rules_cli.MuteRulesCliTest.test_remove_deletes_rule_and_shows_its_hidden_articles_again) ... ok
+test_remove_help_is_described_in_chinese (test_mute_rules_cli.MuteRulesCliTest.test_remove_help_is_described_in_chinese) ... ok
+test_remove_unknown_rule_reports_chinese_error (test_mute_rules_cli.MuteRulesCliTest.test_remove_unknown_rule_reports_chinese_error) ... ok
+test_source_scoped_rule_preview_refresh_restore_and_restart (test_mute_rules_smoke.MuteRulesSmokeTest.test_source_scoped_rule_preview_refresh_restore_and_restart) ... ok
+test_caps_long_content_fallback_at_320_characters (test_newsletter_export.NewsletterExportTest.test_caps_long_content_fallback_at_320_characters) ... ok
+test_cli_filters_and_exports_selected_articles_as_html_and_text (test_newsletter_export.NewsletterExportTest.test_cli_filters_and_exports_selected_articles_as_html_and_text) ... ok
+test_empty_export_has_an_empty_state (test_newsletter_export.NewsletterExportTest.test_empty_export_has_an_empty_state) ... ok
+test_generates_html_and_plain_text_from_articles (test_newsletter_export.NewsletterExportTest.test_generates_html_and_plain_text_from_articles) ... ok
+test_real_web_filters_articles_previews_and_downloads_newsletter (test_newsletter_export_smoke.NewsletterExportSmokeTest.test_real_web_filters_articles_previews_and_downloads_newsletter) ... ok
+test_generator_rejects_invalid_options_and_empty_content (test_offline_reading.OfflineReadingTest.test_generator_rejects_invalid_options_and_empty_content) ... ok
+test_http_download_validation_and_reading_state (test_offline_reading.OfflineReadingTest.test_http_download_validation_and_reading_state) ... ok
+test_saved_images_are_embedded_and_unavailable_images_are_labelled (test_offline_reading.OfflineReadingTest.test_saved_images_are_embedded_and_unavailable_images_are_labelled) ... ok
+test_skip_policy_and_blank_html_preserve_saved_plain_text (test_offline_reading.OfflineReadingTest.test_skip_policy_and_blank_html_preserve_saved_plain_text) ... ok
+test_store_export_keeps_cross_feed_order_metadata_and_selection (test_offline_reading.OfflineReadingTest.test_store_export_keeps_cross_feed_order_metadata_and_selection) ... ok
+test_untrusted_html_is_escaped_and_has_no_remote_dependencies (test_offline_reading.OfflineReadingTest.test_untrusted_html_is_escaped_and_has_no_remote_dependencies) ... ok
+test_invalid_cutoff_is_rejected (test_old_unread_store.OldUnreadStoreTest.test_invalid_cutoff_is_rejected) ... ok
+test_marking_preserves_favorite_queue_and_schedule_without_duplicate_spread (test_old_unread_store.OldUnreadStoreTest.test_marking_preserves_favorite_queue_and_schedule_without_duplicate_spread) ... ok
+test_preview_uses_inclusive_published_date_with_fetched_fallback_and_feed_scope (test_old_unread_store.OldUnreadStoreTest.test_preview_uses_inclusive_published_date_with_fetched_fallback_and_feed_scope) ... ok
+test_confirm_rechecks_ids_and_preserves_favorite_queue_and_schedule (test_old_unread_web.OldUnreadWebTest.test_confirm_rechecks_ids_and_preserves_favorite_queue_and_schedule) ... ok
+test_preview_and_confirm_reject_invalid_dates_and_unknown_articles (test_old_unread_web.OldUnreadWebTest.test_preview_and_confirm_reject_invalid_dates_and_unknown_articles) ... ok
+test_preview_returns_scoped_inclusive_articles_and_missing_date_count (test_old_unread_web.OldUnreadWebTest.test_preview_returns_scoped_inclusive_articles_and_missing_date_count) ... ok
+test_empty_export_is_valid_opml (test_opml_io.OpmlIoTests.test_empty_export_is_valid_opml) ... ok
+test_empty_export_report_contains_valid_empty_opml (test_opml_io.OpmlIoTests.test_empty_export_report_contains_valid_empty_opml) ... ok
+test_export_does_not_mutate_store_records_or_file (test_opml_io.OpmlIoTests.test_export_does_not_mutate_store_records_or_file) ... ok
+test_export_report_excludes_credentials_with_a_reason (test_opml_io.OpmlIoTests.test_export_report_excludes_credentials_with_a_reason) ... ok
+test_export_then_import_preserves_addresses_and_categories (test_opml_io.OpmlIoTests.test_export_then_import_preserves_addresses_and_categories) ... ok
+test_group_export_includes_all_descendant_categories (test_opml_io.OpmlIoTests.test_group_export_includes_all_descendant_categories) ... ok
+test_import_skips_existing_and_repeated_subscriptions (test_opml_io.OpmlIoTests.test_import_skips_existing_and_repeated_subscriptions) ... ok
+test_inspect_preserves_query_fragment_and_legacy_userinfo_url (test_opml_io.OpmlIoTests.test_inspect_preserves_query_fragment_and_legacy_userinfo_url) ... ok
+test_inspects_feed_without_url_as_invalid (test_opml_io.OpmlIoTests.test_inspects_feed_without_url_as_invalid) ... ok
+test_inspects_mixed_entries_and_keeps_first_valid_feed (test_opml_io.OpmlIoTests.test_inspects_mixed_entries_and_keeps_first_valid_feed) ... ok
+test_keeps_empty_category_when_importing (test_opml_io.OpmlIoTests.test_keeps_empty_category_when_importing) ... ok
+test_parses_feed_details_and_nested_category (test_opml_io.OpmlIoTests.test_parses_feed_details_and_nested_category) ... ok
+test_rejects_invalid_feed_url (test_opml_io.OpmlIoTests.test_rejects_invalid_feed_url) ... ok
+test_to_opml_escapes_xml_text_and_keeps_nested_chinese_groups (test_opml_io.OpmlIoTests.test_to_opml_escapes_xml_text_and_keeps_nested_chinese_groups) ... ok
+test_web_import_refresh_export_and_fresh_store_import (test_opml_transfer_smoke.OpmlTransferSmokeTests.test_web_import_refresh_export_and_fresh_store_import) ... ok
+test_dates_and_missing_articles_are_validated (test_reading_calendar.ReadingCalendarTest.test_dates_and_missing_articles_are_validated) ... ok
+test_duplicate_merge_keeps_one_schedule_and_rejects_absorbed_article (test_reading_calendar.ReadingCalendarTest.test_duplicate_merge_keeps_one_schedule_and_rejects_absorbed_article) ... ok
+test_duplicate_merge_transfers_schedule_when_canonical_has_none (test_reading_calendar.ReadingCalendarTest.test_duplicate_merge_transfers_schedule_when_canonical_has_none) ... ok
+test_http_calendar_page_schedule_reschedule_and_read_state (test_reading_calendar.ReadingCalendarTest.test_http_calendar_page_schedule_reschedule_and_read_state) ... ok
+test_invalid_persisted_dates_are_ignored (test_reading_calendar.ReadingCalendarTest.test_invalid_persisted_dates_are_ignored) ... ok
+test_read_articles_cannot_be_added_but_scheduled_reads_remain (test_reading_calendar.ReadingCalendarTest.test_read_articles_cannot_be_added_but_scheduled_reads_remain) ... ok
+test_schedule_filter_update_and_persistence (test_reading_calendar.ReadingCalendarTest.test_schedule_filter_update_and_persistence) ... ok
+test_unschedule_reports_whether_a_record_was_removed (test_reading_calendar.ReadingCalendarTest.test_unschedule_reports_whether_a_record_was_removed) ... ok
+test_invalid_dates_and_missing_schedules_report_errors (test_reading_calendar_cli.ReadingCalendarCliTest.test_invalid_dates_and_missing_schedules_report_errors) ... ok
+test_today_defaults_date_filter_and_removal (test_reading_calendar_cli.ReadingCalendarCliTest.test_today_defaults_date_filter_and_removal) ... ok
+test_blank_saved_html_falls_back_to_saved_text (test_reading_epub_smoke.ReadingEpubSmokeTest.test_blank_saved_html_falls_back_to_saved_text) ... ok
+test_real_web_import_and_epub_download_preserve_reading_state (test_reading_epub_smoke.ReadingEpubSmokeTest.test_real_web_import_and_epub_download_preserve_reading_state) ... ok
+test_saved_articles_keep_chinese_contents_order_and_summary_labels (test_reading_epub_smoke.ReadingEpubSmokeTest.test_saved_articles_keep_chinese_contents_order_and_summary_labels) ... ok
+test_saved_image_is_packaged_and_missing_image_keeps_text_readable (test_reading_epub_smoke.ReadingEpubSmokeTest.test_saved_image_is_packaged_and_missing_image_keeps_text_readable) ... ok
+test_highlights_persist_edit_delete_and_filter (test_reading_highlights.ReadingHighlightsTest.test_highlights_persist_edit_delete_and_filter) ... ok
+test_real_web_highlights_edit_delete_and_selected_markdown_survive_restart (test_reading_highlights.ReadingHighlightsTest.test_real_web_highlights_edit_delete_and_selected_markdown_survive_restart) ... ok
+test_topic_unread_persistence_remove_and_markdown_export (test_reading_queue.ReadingQueueTest.test_topic_unread_persistence_remove_and_markdown_export) ... ok
+test_cli_queue_commands_update_order_status_and_topics (test_reading_queue_feature.ReadingQueueFeatureTest.test_cli_queue_commands_update_order_status_and_topics) ... ok
+test_queue_export_escapes_markdown_and_truncates_long_summary (test_reading_queue_feature.ReadingQueueFeatureTest.test_queue_export_escapes_markdown_and_truncates_long_summary) ... ok
+test_queue_export_filters_unread_articles_and_handles_empty_results (test_reading_queue_feature.ReadingQueueFeatureTest.test_queue_export_filters_unread_articles_and_handles_empty_results) ... ok
+test_queue_move_rejects_invalid_positions_without_changing_order (test_reading_queue_feature.ReadingQueueFeatureTest.test_queue_move_rejects_invalid_positions_without_changing_order) ... ok
+test_queue_notes_and_export_metadata_keep_queue_order (test_reading_queue_feature.ReadingQueueFeatureTest.test_queue_notes_and_export_metadata_keep_queue_order) ... ok
+test_date_filters_exclude_missing_and_malformed_publication_values (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_date_filters_exclude_missing_and_malformed_publication_values) ... ok
+test_duplicate_and_merged_articles_include_chinese_notices (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_duplicate_and_merged_articles_include_chinese_notices) ... ok
+test_export_does_not_save_or_mutate_queue_order_notes_or_read_state (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_export_does_not_save_or_mutate_queue_order_notes_or_read_state) ... ok
+test_inclusive_dates_preserve_queue_order_and_compose_with_filters (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_inclusive_dates_preserve_queue_order_and_compose_with_filters) ... ok
+test_invalid_bounds_and_reversed_ranges_fail_even_on_an_empty_queue (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_invalid_bounds_and_reversed_ranges_fail_even_on_an_empty_queue) ... ok
+test_missing_fields_have_readable_fallbacks_and_saved_content_is_used (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_missing_fields_have_readable_fallbacks_and_saved_content_is_used) ... ok
+test_one_sided_and_single_day_ranges_are_inclusive (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_one_sided_and_single_day_ranges_are_inclusive) ... ok
+test_unusable_links_are_visible_as_escaped_text_without_network_access (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_unusable_links_are_visible_as_escaped_text_without_network_access) ... ok
+test_valid_unicode_links_and_markdown_fields_are_escaped (test_reading_queue_markdown.ReadingQueueMarkdownTest.test_valid_unicode_links_and_markdown_fields_are_escaped) ... ok
+test_export_applies_inclusive_dates_and_existing_filters (test_reading_queue_markdown_cli.ReadingQueueMarkdownCliTest.test_export_applies_inclusive_dates_and_existing_filters) ... ok
+test_export_writes_markdown_to_requested_file (test_reading_queue_markdown_cli.ReadingQueueMarkdownCliTest.test_export_writes_markdown_to_requested_file) ... ok
+test_help_describes_inclusive_date_options_in_chinese (test_reading_queue_markdown_cli.ReadingQueueMarkdownCliTest.test_help_describes_inclusive_date_options_in_chinese) ... ok
+test_invalid_date_and_range_report_errors_without_tracebacks (test_reading_queue_markdown_cli.ReadingQueueMarkdownCliTest.test_invalid_date_and_range_report_errors_without_tracebacks) ... ok
+test_output_write_error_is_reported_without_traceback (test_reading_queue_markdown_cli.ReadingQueueMarkdownCliTest.test_output_write_error_is_reported_without_traceback) ... ok
+test_export_applies_inclusive_dates_with_topic_and_unread_filters (test_reading_queue_markdown_web.ReadingQueueMarkdownWebTest.test_export_applies_inclusive_dates_with_topic_and_unread_filters) ... ok
+test_invalid_date_filters_return_http_400 (test_reading_queue_markdown_web.ReadingQueueMarkdownWebTest.test_invalid_date_filters_return_http_400) ... ok
+test_page_exposes_export_date_controls_and_query_keys (test_reading_queue_markdown_web.ReadingQueueMarkdownWebTest.test_page_exposes_export_date_controls_and_query_keys) ... ok
+test_standalone_queue_pages_expose_filtered_export_forms (test_reading_queue_markdown_web.ReadingQueueMarkdownWebTest.test_standalone_queue_pages_expose_filtered_export_forms) ... ok
+test_real_cli_and_web_queue_order_continuous_reading_and_restart (test_reading_queue_smoke.ReadingQueueSmokeTest.test_real_cli_and_web_queue_order_continuous_reading_and_restart) ... ok
+test_import_read_switch_week_and_filter_matching_articles (test_reading_stats_smoke.ReadingStatsSmokeTest.test_import_read_switch_week_and_filter_matching_articles) ... ok
+test_reports_empty_selection_in_chinese (test_reading_summary.ReadingSummaryCliTest.test_reports_empty_selection_in_chinese) ... ok
+test_reports_unwritable_output_path_in_chinese (test_reading_summary.ReadingSummaryCliTest.test_reports_unwritable_output_path_in_chinese) ... ok
+test_formats_title_article_fields_and_original_link (test_reading_summary.ReadingSummaryTest.test_formats_title_article_fields_and_original_link) ... ok
+test_marks_missing_fields_and_escapes_markdown_text (test_reading_summary.ReadingSummaryTest.test_marks_missing_fields_and_escapes_markdown_text) ... ok
+test_rejects_empty_list_with_chinese_error (test_reading_summary.ReadingSummaryTest.test_rejects_empty_list_with_chinese_error) ... ok
+test_uses_source_alias_and_fetched_date_fallback (test_reading_summary.ReadingSummaryTest.test_uses_source_alias_and_fetched_date_fallback) ... ok
+test_favorite_add_remove_and_list (test_saved_articles_cli.SavedArticlesCliTest.test_favorite_add_remove_and_list) ... ok
+test_favorite_help_is_complete_and_in_chinese (test_saved_articles_cli.SavedArticlesCliTest.test_favorite_help_is_complete_and_in_chinese) ... ok
+test_favorite_list_shows_published_and_fetch_dates (test_saved_articles_cli.SavedArticlesCliTest.test_favorite_list_shows_published_and_fetch_dates) ... ok
+test_favorite_set_is_idempotent_filtered_and_persistent (test_saved_articles_store.SavedArticlesStoreTest.test_favorite_set_is_idempotent_filtered_and_persistent) ... ok
+test_set_favorite_raises_for_missing_article (test_saved_articles_store.SavedArticlesStoreTest.test_set_favorite_raises_for_missing_article) ... ok
+test_article_list_has_favorite_controls_and_filters_favorites (test_saved_articles_web.SavedArticlesWebTest.test_article_list_has_favorite_controls_and_filters_favorites) ... ok
+test_filter_articles_edit_open_read_restart_and_delete (test_saved_searches_smoke.SavedSearchesSmokeTest.test_filter_articles_edit_open_read_restart_and_delete) ... ok
+test_refresh_preserves_article_read_and_favorite_state (test_saved_searches_smoke.SavedSearchesSmokeTest.test_refresh_preserves_article_read_and_favorite_state) ... ok
+test_preserves_selected_order_omits_missing_summary_and_read_state (test_selected_reading_digest.SelectedReadingDigestApiTest.test_preserves_selected_order_omits_missing_summary_and_read_state) ... ok
+test_rejects_invalid_selection_parameters (test_selected_reading_digest.SelectedReadingDigestApiTest.test_rejects_invalid_selection_parameters) ... ok
+test_uses_custom_title_when_provided (test_selected_reading_digest.SelectedReadingDigestApiTest.test_uses_custom_title_when_provided) ... ok
+test_escapes_markdown_text_and_omits_unsafe_link (test_selected_reading_digest.SelectedReadingDigestTest.test_escapes_markdown_text_and_omits_unsafe_link) ... ok
+test_renders_articles_in_input_order_with_chinese_fields_and_safe_links (test_selected_reading_digest.SelectedReadingDigestTest.test_renders_articles_in_input_order_with_chinese_fields_and_safe_links) ... ok
+test_uses_default_title_and_missing_article_values (test_selected_reading_digest.SelectedReadingDigestTest.test_uses_default_title_and_missing_article_values) ... ok
+test_source_health_retry_and_redirect_confirmation (test_source_health_smoke.SourceHealthSmokeTest.test_source_health_retry_and_redirect_confirmation) ... ok
+test_old_success_and_failure_do_not_overwrite_confirmed_url (test_stale_refresh_url.StaleRefreshURLTest.test_old_success_and_failure_do_not_overwrite_confirmed_url) ... ok
+test_cli_preview_confirm_restart_and_export (test_subscription_opml.SubscriptionOpmlTest.test_cli_preview_confirm_restart_and_export) ... ok
+test_confirmation_is_idempotent_and_preserves_existing_reading_state (test_subscription_opml_import.SubscriptionOpmlImportTests.test_confirmation_is_idempotent_and_preserves_existing_reading_state) ... ok
+test_preview_rejects_malformed_or_non_opml_documents (test_subscription_opml_import.SubscriptionOpmlImportTests.test_preview_rejects_malformed_or_non_opml_documents) ... ok
+test_preview_report_classifies_entries_without_persisting (test_subscription_opml_import.SubscriptionOpmlImportTests.test_preview_report_classifies_entries_without_persisting) ... ok
+test_create_edit_preview_and_download_topic_briefing (test_topic_briefing.TopicBriefingSmokeTest.test_create_edit_preview_and_download_topic_briefing) ... ok
+test_groups_unread_articles_by_source_and_exports_links_and_dates (test_unread_digest.UnreadDigestTest.test_groups_unread_articles_by_source_and_exports_links_and_dates) ... ok
+test_api_groups_unread_articles_excludes_read_and_filters_feed (test_unread_digest_web.UnreadDigestWebTest.test_api_groups_unread_articles_excludes_read_and_filters_feed) ... ok
+test_markdown_download_includes_attachment_headers_and_feed_filter (test_unread_digest_web.UnreadDigestWebTest.test_markdown_download_includes_attachment_headers_and_feed_filter) ... ok
+test_page_exposes_unread_digest_tab_and_routes (test_unread_digest_web.UnreadDigestWebTest.test_page_exposes_unread_digest_tab_and_routes) ... ok
+
+----------------------------------------------------------------------
+Ran 145 tests in 58.730s
+
+OK
+
+===== COMMAND: python3 -m compileall -q feedloom tests =====
+
+===== COMMAND: node --test tests/test_keyboard_reading.js tests/test_article_highlights_anchors.js =====
+TAP version 13
+# Subtest: UTF-16 偏移精确命中，正文移动后按唯一摘录重新定位
+ok 1 - UTF-16 偏移精确命中，正文移动后按唯一摘录重新定位
+  ---
+  duration_ms: 4.638529
+  type: 'test'
+  ...
+# Subtest: 空白规范化后返回原始 DOM 偏移
+ok 2 - 空白规范化后返回原始 DOM 偏移
+  ---
+  duration_ms: 0.617129
+  type: 'test'
+  ...
+# Subtest: 重复摘录按上下文消歧，无上下文或原文已丢失时不猜位置
+ok 3 - 重复摘录按上下文消歧，无上下文或原文已丢失时不猜位置
+  ---
+  duration_ms: 0.964813
+  type: 'test'
+  ...
+# Subtest: 快捷键切换收藏和稍后阅读状态
+ok 4 - 快捷键切换收藏和稍后阅读状态
+  ---
+  duration_ms: 2.431945
+  type: 'test'
+  ...
+# Subtest: 输入控件与正文选区不会触发阅读快捷键
+ok 5 - 输入控件与正文选区不会触发阅读快捷键
+  ---
+  duration_ms: 0.418694
+  type: 'test'
+  ...
+# Subtest: 快捷键提示打开时屏蔽阅读命令，保留 ? 切换提示
+ok 6 - 快捷键提示打开时屏蔽阅读命令，保留 ? 切换提示
+  ---
+  duration_ms: 0.333778
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 498.119411
+
+ALL_CI_COMMANDS_EXIT_STATUS=0
