@@ -1,0 +1,10 @@
+产物已保留在 TMPDIR 下：/data/factory-tmp/auto-20261221-feedloom-selected-offline-reading/feedloom-offline-reading-lergynyr
+通过：真实界面 OPML 预览、导入及刷新流程已获取两个本地 RSS 源；恶意脚本未请求或执行。
+通过：真实界面 HTML 下载保留选中顺序及全部已读、收藏状态。
+通过：重新打开下载文件前已停止 Feedloom 及两个 RSS 服务。
+通过：全新离线浏览器可读取本地 HTML、元数据、目录与返回链接、全文及摘要。
+通过：未缓存图片提示可见，未选文章未纳入，无网络请求及浏览器错误。
+下载的 HTML：/data/factory-tmp/auto-20261221-feedloom-selected-offline-reading/feedloom-offline-reading-lergynyr/offline-reading.html
+离线截图：/data/factory-tmp/auto-20261221-feedloom-selected-offline-reading/feedloom-offline-reading-lergynyr/offline-reading.png
+应用日志：/data/factory-tmp/auto-20261221-feedloom-selected-offline-reading/feedloom-offline-reading-lergynyr/web.log
+离线阅读烟测通过。

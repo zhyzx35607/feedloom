@@ -1,0 +1,12 @@
+{
+  "online": {
+    "pageerror": [],
+    "console.error": [],
+    "http_5xx": []
+  },
+  "offline": {
+    "pageerror": [],
+    "console.error": [],
+    "http_5xx": []
+  }
+}
