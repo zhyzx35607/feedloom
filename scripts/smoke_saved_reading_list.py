@@ -19,6 +19,7 @@ from xml.etree import ElementTree
 
 
 ROOT = Path(__file__).resolve().parents[1]
+MAX_BROWSER_TMPDIR_BYTES = 48
 sys.path.insert(0, str(ROOT))
 
 from feedloom.smoke import _free_port, _start_web, _stop_web, _wait_for_web  # noqa: E402
@@ -35,6 +36,19 @@ PUBLISHED_AT = datetime(2026, 12, 14, 12, 0, tzinfo=timezone.utc)
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise RuntimeError(message)
+
+
+def configure_browser_tmpdir() -> tuple[int | None, str]:
+    current_tmpdir = Path(os.environ.get("TMPDIR") or tempfile.gettempdir()).expanduser().resolve()
+    if sys.platform != "linux" or len(os.fsencode(current_tmpdir)) <= MAX_BROWSER_TMPDIR_BYTES:
+        return None, str(current_tmpdir)
+
+    descriptor = os.open(current_tmpdir, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    alias = f"/proc/{os.getpid()}/fd/{descriptor}"
+    if len(os.fsencode(alias)) > MAX_BROWSER_TMPDIR_BYTES or not Path(alias).is_dir():
+        os.close(descriptor)
+        raise RuntimeError("无法为 Chromium 创建指向 TMPDIR 的短路径别名。")
+    return descriptor, alias
 
 
 def request_json(
@@ -112,53 +126,59 @@ def verify_browser_filters(base_url: str, read_id: str, unread_id: str) -> bool:
     except ImportError:
         return False
 
-    with sync_playwright() as playwright_context:
-        executable = Path(
-            os.environ.get(
-                "PLAYWRIGHT_CHROMIUM_EXECUTABLE",
-                playwright_context.chromium.executable_path,
-            )
-        )
-        if not executable.is_file():
-            return False
-        browser = playwright_context.chromium.launch(
-            headless=True,
-            executable_path=str(executable),
-        )
-
-        try:
-            page = browser.new_page(viewport={"width": 1365, "height": 1000})
-            page.goto(base_url + "/", wait_until="domcontentloaded")
-            page.locator("#articlesTab").click()
-            wait_for_card_ids(page, {read_id, unread_id})
-
-            page.locator("#articleReadFilter").select_option("read")
-            wait_for_card_ids(page, {read_id})
-            read_card = page.locator(f'#articles .article[data-article-id="{read_id}"]')
-            require(read_card.locator(".article-read-status").inner_text() == "已读",
-                    "浏览器已读筛选卡片状态不正确")
-
-            page.locator("#articleFavoriteFilter").select_option("favorite=1")
-            wait_for_card_ids(page, {read_id})
-            require(
-                read_card.locator('button[data-action="favorite"]').get_attribute(
-                    "aria-pressed"
+    browser_tmpdir_fd, browser_tmpdir = configure_browser_tmpdir()
+    try:
+        with sync_playwright() as playwright_context:
+            executable = Path(
+                os.environ.get(
+                    "PLAYWRIGHT_CHROMIUM_EXECUTABLE",
+                    playwright_context.chromium.executable_path,
                 )
-                == "true",
-                "浏览器收藏筛选没有显示收藏状态",
+            )
+            if not executable.is_file():
+                return False
+            browser = playwright_context.chromium.launch(
+                headless=True,
+                executable_path=str(executable),
+                env={**os.environ, "TMPDIR": browser_tmpdir},
             )
 
-            page.locator("#articleReadFilter").select_option("unread")
-            wait_for_card_ids(page, set())
+            try:
+                page = browser.new_page(viewport={"width": 1365, "height": 1000})
+                page.goto(base_url + "/", wait_until="domcontentloaded")
+                page.locator("#articlesTab").click()
+                wait_for_card_ids(page, {read_id, unread_id})
 
-            page.locator("#articleFavoriteFilter").select_option("")
-            page.locator("#articleReadFilter").select_option("unread")
-            wait_for_card_ids(page, {unread_id})
-            unread_card = page.locator(f'#articles .article[data-article-id="{unread_id}"]')
-            require(unread_card.locator(".article-read-status").inner_text() == "未读",
-                    "浏览器未读筛选卡片状态不正确")
-        finally:
-            browser.close()
+                page.locator("#articleReadFilter").select_option("read")
+                wait_for_card_ids(page, {read_id})
+                read_card = page.locator(f'#articles .article[data-article-id="{read_id}"]')
+                require(read_card.locator(".article-read-status").inner_text() == "已读",
+                        "浏览器已读筛选卡片状态不正确")
+
+                page.locator("#articleFavoriteFilter").select_option("favorite=1")
+                wait_for_card_ids(page, {read_id})
+                require(
+                    read_card.locator('button[data-action="favorite"]').get_attribute(
+                        "aria-pressed"
+                    )
+                    == "true",
+                    "浏览器收藏筛选没有显示收藏状态",
+                )
+
+                page.locator("#articleReadFilter").select_option("unread")
+                wait_for_card_ids(page, set())
+
+                page.locator("#articleFavoriteFilter").select_option("")
+                page.locator("#articleReadFilter").select_option("unread")
+                wait_for_card_ids(page, {unread_id})
+                unread_card = page.locator(f'#articles .article[data-article-id="{unread_id}"]')
+                require(unread_card.locator(".article-read-status").inner_text() == "未读",
+                        "浏览器未读筛选卡片状态不正确")
+            finally:
+                browser.close()
+    finally:
+        if browser_tmpdir_fd is not None:
+            os.close(browser_tmpdir_fd)
     return True
 
 
