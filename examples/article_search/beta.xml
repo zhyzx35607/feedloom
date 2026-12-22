@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Article Search Beta</title>
+    <link>https://example.com/beta</link>
+    <description>Second local fixture for cross-source article search coverage.</description>
+    <item>
+      <title>Beta unqueued unread</title>
+      <link>https://example.com/beta/unqueued-unread</link>
+      <guid>https://example.com/beta/unqueued-unread</guid>
+      <description>Beta context before SearchToken, followed by the unqueued unread summary.</description>
+      <pubDate>Mon, 21 Dec 2026 08:00:00 +0000</pubDate>
+    </item>
+  </channel>
+</rss>
