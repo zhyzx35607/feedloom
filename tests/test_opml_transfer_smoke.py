@@ -115,6 +115,92 @@ def _stop_web(process: subprocess.Popen) -> None:
 
 
 class OpmlTransferSmokeTests(unittest.TestCase):
+    def test_legacy_import_ignores_preview_flags_and_validates_entire_batch(self) -> None:
+        existing_url = "https://example.com/existing.xml"
+        new_urls = [
+            "https://example.com/new-valid.xml",
+            "https://example.com/new-exists.xml",
+            "https://example.com/new-duplicate.xml",
+        ]
+        with tempfile.TemporaryDirectory(prefix="feedloom-opml-legacy-") as temporary_directory:
+            database = Path(temporary_directory) / "feedloom.json"
+            Store(database).add_feed(existing_url, title="原有标题", category="原有分组")
+            original_database = database.read_bytes()
+            port = _free_port()
+            process = _start_web(database, port)
+            base_url = f"http://127.0.0.1:{port}"
+            try:
+                _wait_for_web(process, base_url)
+                original_feeds = _json_request(f"{base_url}/api/feeds")["feeds"]
+                invalid_rows = [
+                    {
+                        "url": "无效地址",
+                        "valid": False,
+                        "exists": True,
+                        "duplicate": True,
+                    },
+                    None,
+                ]
+                for invalid_row in invalid_rows:
+                    with self.subTest(invalid_row=invalid_row):
+                        with self.assertRaises(HTTPError) as invalid_import:
+                            _json_request(
+                                f"{base_url}/api/opml/import",
+                                "POST",
+                                {
+                                    "feeds": [
+                                        {"url": new_urls[0], "title": "不应部分写入"},
+                                        invalid_row,
+                                    ]
+                                },
+                            )
+                        self.assertEqual(invalid_import.exception.code, 400)
+                        self.assertEqual(database.read_bytes(), original_database)
+                        self.assertEqual(
+                            _json_request(f"{base_url}/api/feeds")["feeds"], original_feeds
+                        )
+
+                imported = _json_request(
+                    f"{base_url}/api/opml/import",
+                    "POST",
+                    {
+                        "feeds": [
+                            {"url": new_urls[0], "title": "忽略 valid", "valid": False},
+                            {"url": new_urls[1], "title": "忽略 exists", "exists": True},
+                            {
+                                "url": new_urls[2],
+                                "title": "忽略 duplicate",
+                                "duplicate": True,
+                            },
+                            {
+                                "url": existing_url,
+                                "title": "不应覆盖原有标题",
+                                "category": "不应覆盖原有分组",
+                                "exists": False,
+                            },
+                            {"url": new_urls[0], "title": "重复地址", "duplicate": False},
+                        ]
+                    },
+                )
+                self.assertEqual(imported, {"added": 3, "skipped": 2})
+                self.assertEqual(
+                    {
+                        feed["url"]: feed["title"]
+                        for feed in _json_request(f"{base_url}/api/feeds")["feeds"]
+                    },
+                    {
+                        existing_url: "原有标题",
+                        new_urls[0]: "忽略 valid",
+                        new_urls[1]: "忽略 exists",
+                        new_urls[2]: "忽略 duplicate",
+                    },
+                )
+                persisted_feeds = {feed["url"]: feed for feed in Store(database).feeds()}
+                self.assertEqual(set(persisted_feeds), {existing_url, *new_urls})
+                self.assertEqual(persisted_feeds[existing_url]["category"], "原有分组")
+            finally:
+                _stop_web(process)
+
     def test_web_import_refresh_export_and_fresh_store_import(self) -> None:
         rss_server = ThreadingHTTPServer(("127.0.0.1", 0), _rss_handler(RSS_DOCUMENT))
         rss_thread = threading.Thread(target=rss_server.serve_forever, daemon=True)

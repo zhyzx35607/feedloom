@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Feedloom 脱敏 OPML 导入示例</title>
+  </head>
+  <body>
+    <outline text="示例订阅" title="示例订阅">
+      <outline text="技术" title="技术">
+        <outline type="rss" text="新订阅示例" title="新订阅示例"
+          xmlUrl="https://example.invalid/technology/rss.xml"
+          htmlUrl="https://example.invalid/technology/" />
+        <outline type="rss" text="文件内重复示例" title="文件内重复示例"
+          xmlUrl="https://example.invalid/technology/rss.xml"
+          htmlUrl="https://example.invalid/technology/" />
+      </outline>
+      <outline text="阅读" title="阅读">
+        <outline type="atom" text="已有订阅示例" title="已有订阅示例"
+          xmlUrl="https://example.invalid/reading/atom.xml"
+          htmlUrl="https://example.invalid/reading/" />
+        <outline type="rss" text="无效订阅示例" title="无效订阅示例" />
+      </outline>
+    </outline>
+  </body>
+</opml>

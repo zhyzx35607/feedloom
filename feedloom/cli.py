@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -85,6 +86,7 @@ def _parser() -> argparse.ArgumentParser:
         "--yes", "--confirm", "-y", dest="yes", action="store_true",
         help="确认并导入预览中的新订阅",
     )
+    import_opml.add_argument("--json", action="store_true", help="以 JSON 输出逐项导入结果")
 
     export_opml = commands.add_parser("export-opml", help="导出 OPML 订阅清单")
     export_opml.add_argument(
@@ -101,12 +103,14 @@ def _parser() -> argparse.ArgumentParser:
     opml_commands = opml.add_subparsers(dest="opml_command", required=True)
     opml_preview = opml_commands.add_parser("preview", help="预览 OPML 订阅和分组映射")
     opml_preview.add_argument("file", help="OPML 文件路径")
+    opml_preview.add_argument("--json", action="store_true", help="以 JSON 输出订阅预览")
     opml_import = opml_commands.add_parser("import", help="预览并导入 OPML 订阅")
     opml_import.add_argument("file", help="OPML 文件路径")
     opml_import.add_argument(
         "--confirm", "--yes", "-y", dest="yes", action="store_true",
         help="确认并导入预览中的新订阅",
     )
+    opml_import.add_argument("--json", action="store_true", help="以 JSON 输出逐项导入结果")
     opml_export = opml_commands.add_parser("export", help="导出 OPML 订阅清单")
     opml_export.add_argument(
         "--output", "-o", help="输出文件路径；省略时输出到终端"
@@ -955,68 +959,104 @@ def main(argv: list[str] | None = None) -> int:
                 source.read_text(encoding="utf-8-sig"), store.feeds()
             )
         except (OSError, ValueError) as exc:
-            print(f"无法读取 OPML 文件：{exc}", file=sys.stderr)
+            if args.json:
+                print(json.dumps({"error": str(exc)}, ensure_ascii=False))
+            else:
+                print(f"无法读取 OPML 文件：{exc}", file=sys.stderr)
             return 1
 
         parsed = preview["feeds"]
+        entries = preview["entries"]
         new_feeds = [feed for feed in parsed if not feed["exists"]]
         existing_count = len(parsed) - len(new_feeds)
         file_duplicate_count = preview["duplicates"]
         duplicate_count = file_duplicate_count + existing_count
         invalid_count = preview["invalid"]
         preview_only = args.command == "opml" and args.opml_command == "preview"
-        print(
-            f"OPML 统计：{len(new_feeds)} 个可新增，{duplicate_count} 个重复"
-            f"（文件内重复 {file_duplicate_count} 个，当前清单已有 {existing_count} 个），"
-            f"{invalid_count} 个无效。"
-        )
-        if invalid_count:
-            if preview_only:
-                print(f"有 {invalid_count} 个无效条目，不会作为有效订阅展示。")
-            else:
+        if not args.json:
+            print(
+                f"OPML 统计：{len(new_feeds)} 个可新增，{duplicate_count} 个重复"
+                f"（文件内重复 {file_duplicate_count} 个，当前清单已有 {existing_count} 个），"
+                f"{invalid_count} 个无效。"
+            )
+            if invalid_count and not preview_only:
                 print(f"将忽略 {invalid_count} 个无效条目，继续导入其余有效的新订阅。")
-        print("订阅预览：")
-        for feed in (parsed if preview_only else new_feeds):
-            title = feed.get("title") or feed.get("url", "")
-            category = feed.get("category")
-            category_text = f"分组：{category}" if category else "分组：未分类"
-            status = "已存在，导入时跳过" if feed["exists"] else "将新增"
-            print(f"  - {title}（{category_text}；{status}）\n    {feed.get('url', '')}")
-        if file_duplicate_count:
-            print(f"文件内有 {file_duplicate_count} 个重复地址，将只保留首次出现的项目。")
-        if existing_count:
-            print(f"当前清单中已有 {existing_count} 个订阅源，导入时将跳过。")
+            print("订阅预览：")
+            for feed in entries:
+                title = feed.get("title") or feed.get("url") or "（无标题）"
+                category = feed.get("category") or "未分类"
+                if not feed["valid"]:
+                    status = f"无法导入：{feed.get('error') or '订阅地址无效'}"
+                elif feed["duplicate"]:
+                    status = "文件内重复，导入时跳过"
+                elif feed["exists"]:
+                    status = "已存在，导入时跳过"
+                else:
+                    status = "将新增"
+                print(f"  - {title}（分组：{category}；{status}）\n    {feed.get('url', '')}")
+            if file_duplicate_count:
+                print(f"文件内有 {file_duplicate_count} 个重复地址，将只保留首次出现的项目。")
+            if existing_count:
+                print(f"当前清单中已有 {existing_count} 个订阅源，导入时将跳过。")
         if preview_only:
+            if args.json:
+                print(json.dumps(preview, ensure_ascii=False))
             return 0
-        if not new_feeds:
+        if not new_feeds and not args.json:
             print(
                 f"没有需要导入的新订阅源（跳过重复 {duplicate_count} 个，"
                 f"忽略无效 {invalid_count} 个）。"
             )
-            return 0
 
-        confirmed = args.yes
+        confirmed = args.yes or not new_feeds
         if not confirmed:
             try:
-                answer = input(f"确认添加这 {len(new_feeds)} 个订阅源？[y/N] ").strip().casefold()
+                prompt = f"确认添加这 {len(new_feeds)} 个订阅源？[y/N] "
+                if args.json:
+                    print(prompt, end="", file=sys.stderr, flush=True)
+                    answer = input().strip().casefold()
+                else:
+                    answer = input(prompt).strip().casefold()
             except EOFError:
                 answer = ""
             confirmed = answer in {"y", "yes", "是"}
         if not confirmed:
-            print("已取消导入。")
+            if args.json:
+                print(json.dumps({"cancelled": True, "preview": preview}, ensure_ascii=False))
+            else:
+                print("已取消导入。")
             return 0
 
         try:
-            result = import_selected(store, new_feeds)
+            result = import_selected(store, entries)
         except ValueError as exc:
-            print(f"无法导入 OPML 订阅：{exc}", file=sys.stderr)
+            if args.json:
+                print(json.dumps({"error": str(exc)}, ensure_ascii=False))
+            else:
+                print(f"无法导入 OPML 订阅：{exc}", file=sys.stderr)
             return 1
-        skipped_count = duplicate_count + result["skipped"]
+        if args.json:
+            print(json.dumps(result, ensure_ascii=False))
+            return 0
         print(
             f"OPML 导入完成：已导入 {result['added']} 个订阅源，"
             f"成功新增 {result['added']} 个订阅源，"
-            f"跳过重复 {skipped_count} 个，忽略无效 {invalid_count} 个。"
+            f"跳过重复 {result['skipped']} 个，忽略无效 {result['invalid']} 个。"
         )
+        print("逐项导入结果：")
+        statuses = {
+            "added": "新增",
+            "existing": "已存在，已跳过",
+            "duplicate": "重复，已跳过",
+            "invalid": "无法导入",
+        }
+        for entry in result["entries"]:
+            title = entry.get("title") or entry.get("url") or "（无标题）"
+            category = entry.get("category") or "未分类"
+            status = statuses[entry["status"]]
+            if entry["status"] == "invalid":
+                status += f"：{entry['message']}"
+            print(f"  - [{status}] {title}（分组：{category}）\n    {entry.get('url', '')}")
         return 0
     if args.command == "export-opml" or (
         args.command == "opml" and args.opml_command == "export"
