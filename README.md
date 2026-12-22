@@ -261,6 +261,8 @@ python3 -m feedloom opml export --title "新闻订阅备份" --output news-subsc
 
 OPML 用于在 Feedloom 和其他 RSS/Atom 阅读器之间迁移订阅。文件保存订阅标题、订阅地址、站点链接、订阅类型和分组。Feedloom 用 `新闻 / 国际` 这样的路径显示嵌套分组，导出时还原分组层级。要备份文章、已读状态、收藏、稍后阅读队列和阅读笔记，还需备份本地数据库文件。
 
+仓库提供脱敏 portability 样例 `examples/opml_portability/subscriptions.opml`，包含中文标题、嵌套分组、RSS/Atom、重复项和无效项。运行 `python3 scripts/smoke_feedloom_opml.py` 可使用本地订阅服务，通过真实 CLI 验证 OPML 导入、抓取和导出往返。
+
 ### 导入订阅
 
 将源阅读器导出的 `subscriptions.opml` 复制到目标实例，先预览，再确认导入。
@@ -429,6 +431,7 @@ python3 -m playwright install --with-deps chromium
 python3 -m feedloom smoke
 python3 scripts/smoke_feedloom_opml_export.py
 python3 scripts/smoke_feedloom_opml_import.py
+python3 scripts/smoke_feedloom_opml.py
 python3 scripts/smoke_feedloom_reading_queue.py
 python3 scripts/smoke_reading_list_markdown.py
 python3 scripts/smoke_reading_list.py
