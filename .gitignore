@@ -16,3 +16,4 @@ feedloom.json
 /.feedloom-mute-*/
 /.tmp-browser/
 /.tmp-mute-browser/
+.task-tmp/
