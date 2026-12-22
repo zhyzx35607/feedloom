@@ -17,7 +17,7 @@ python3 -m pip install -e .
 
 ### 用本地样例启动
 
-在仓库根目录打开两个终端。终端一启动样例 RSS 服务并保持运行：
+以下步骤使用仓库自带的 `examples/sample-feed.xml`，只访问本机地址，不依赖外部订阅服务。在仓库根目录打开两个终端。终端一启动样例 RSS 服务并保持运行：
 
 ```sh
 python3 -m http.server --bind 127.0.0.1 --directory examples 8766
@@ -31,12 +31,10 @@ export FEEDLOOM_DB="$feedloom_demo_dir/feedloom.json"
 feed_url=http://127.0.0.1:8766/sample-feed.xml
 python3 -m feedloom add "$feed_url"
 python3 -m feedloom update
-python3 -m feedloom health list
-python3 -m feedloom health retry "$feed_url"
 python3 -m feedloom web
 ```
 
-在浏览器打开 <http://127.0.0.1:8000>，即可按来源或阅读状态浏览两篇样例文章。终端二按 `Ctrl+C` 可停止网页应用；终端一按 `Ctrl+C` 可停止 RSS 服务。演示后运行 `unset FEEDLOOM_DB` 可恢复默认数据位置。
+在浏览器打开 <http://127.0.0.1:8000>，即可按来源或阅读状态浏览两篇样例文章。终端二按 `Ctrl+C` 可停止网页应用；终端一按 `Ctrl+C` 可停止 RSS 服务。演示后运行 `unset FEEDLOOM_DB` 可恢复默认数据位置；临时数据库仍保留在 `$feedloom_demo_dir` 中。
 
 ### 下载并离线阅读所选文章
 
