@@ -30,6 +30,7 @@ FEED_B_TITLE = "主题视图烟测来源 B"
 TOPIC_VIEW_NAME = "来源 A 的太阳能"
 KEYWORD = "太阳能"
 INITIAL_MATCH_TITLE = "太阳能板项目进展"
+INITIAL_MATCH_CONTENT = "本地区新能源板项目正在扩大。"
 INITIAL_SOURCE_MISMATCH_TITLE = "太阳能社区报告"
 INITIAL_KEYWORD_MISMATCH_TITLE = "天气预报"
 INITIAL_NEITHER_MATCH_TITLE = "社区活动日历"
@@ -264,6 +265,7 @@ def run_smoke(artifacts: Path) -> None:
     web_log = log_path.open("a", encoding="utf-8")
     feed_servers = []
     web_process = None
+    web_processes: list[subprocess.Popen] = []
     page = None
     browser_errors = {"pageerror": [], "console.error": [], "http_5xx": []}
     browser_requests: list[str] = []
@@ -273,7 +275,7 @@ def run_smoke(artifacts: Path) -> None:
         server_a, thread_a, feed_a_state = make_feed_server(
             FEED_A_TITLE,
             [
-                ("initial-match", INITIAL_MATCH_TITLE, "本地区新能源板项目正在扩大。"),
+                ("initial-match", INITIAL_MATCH_TITLE, INITIAL_MATCH_CONTENT),
                 ("weather-outlook", INITIAL_KEYWORD_MISMATCH_TITLE, "一则不含所选关键词的天气报告。"),
             ],
         )
@@ -294,6 +296,7 @@ def run_smoke(artifacts: Path) -> None:
 
         def boot_web() -> subprocess.Popen:
             process = start_web(database, port, web_log)
+            web_processes.append(process)
             wait_for_web(process, base_url, log_path)
             return process
 
@@ -409,6 +412,14 @@ def run_smoke(artifacts: Path) -> None:
                     {INITIAL_MATCH_TITLE},
                     "应用已保存的主题视图后应显示当前匹配文章",
                 )
+                article = page.locator("#articles .article").filter(has_text=INITIAL_MATCH_TITLE).first
+                article.locator(":scope > details.article-detail > summary").click()
+                article.locator(":scope > details.article-detail[open]").wait_for(state="visible")
+                require(
+                    INITIAL_MATCH_CONTENT in article.locator(".full-content").inner_text(),
+                    "已保存主题视图中的文章详情未显示预期 RSS 正文",
+                )
+                capture_screenshot(page, artifacts / "topic-view-article-detail.png")
 
                 stop_web(web_process)
                 web_process = boot_web()
@@ -524,14 +535,28 @@ def run_smoke(artifacts: Path) -> None:
             pass
         raise
     finally:
-        stop_web(web_process)
-        for server, thread in feed_servers:
-            server.shutdown()
-            server.server_close()
-            thread.join(timeout=2)
-        web_log.close()
-        if browser_tmpdir_fd is not None:
-            os.close(browser_tmpdir_fd)
+        try:
+            for process in web_processes:
+                stop_web(process)
+        finally:
+            try:
+                write_json(
+                    artifacts / "web-processes.json",
+                    {
+                        "processes": [
+                            {"pid": process.pid, "returncode": process.poll()}
+                            for process in web_processes
+                        ]
+                    },
+                )
+            finally:
+                for server, thread in feed_servers:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=2)
+                web_log.close()
+                if browser_tmpdir_fd is not None:
+                    os.close(browser_tmpdir_fd)
 
 
 def main() -> int:

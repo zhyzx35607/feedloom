@@ -432,36 +432,37 @@ python3 scripts/smoke_ci_recovery.py
 
 ### 主题阅读视图恢复验证
 
-本次修复先复核了公开的失败记录：
+相关失败记录如下：
 
 - Issue：[#106](https://github.com/zhyzx35607/feedloom/issues/106)
 - 失败 PR：[#105](https://github.com/zhyzx35607/feedloom/pull/105)
 - 失败运行：[GitHub Actions 运行 50879990431](https://github.com/zhyzx35607/feedloom/actions/runs/50879990431)，失败 Job：[157048800443](https://github.com/zhyzx35607/feedloom/actions/runs/50879990431/job/157048800443)
 - 对应提交：`67200116a947c4ebc8348778d41c578b92d08f22`
-- 历史原始命令：`scripts/smoke_feedloom_topic_view.py`
+- 失败提交上的历史命令：`scripts/smoke_feedloom_topic_view.py`
 - 当前 CI 命令：`python3 scripts/smoke_feedloom_topic_view_recovery.py`
-- 首个有效异常：`FATAL: chrome/browser/process_singleton_posix.cc:315] Socket path too long`
 
-该异常发生在 Chromium 启动阶段，浏览器尚未进入主题筛选、保存或恢复操作；根因是 CI 的长 `$TMPDIR` 被 Chromium 用于 `SingletonSocket`，超过 Unix socket 路径限制，并非主题筛选业务逻辑错误。当前烟测只在临时目录路径过长时为 Chromium 建立 `/proc/<pid>/fd/<fd>` 短别名，并通过 `TMPDIR` 传入浏览器，结束后释放目录描述符。
+本次复核未能取得该 GitHub Actions Job 的日志，因此远端首次异常和失败阶段尚未核实。在历史提交上使用较长的 `TMPDIR` 本地运行旧烟测时，曾复现 Chromium 启动错误 `FATAL: chrome/browser/process_singleton_posix.cc:315] Socket path too long`。这只确认了该本地运行的现象，无法据此断定远端 Job 的首个异常或根因。当前恢复脚本仅在 Linux 且临时目录路径超过 48 字节时，为 Chromium 建立 `/proc/<pid>/fd/<fd>` 短路径别名并通过 `TMPDIR` 传入浏览器，结束时释放目录描述符。
 
-冷机器可复制以下命令运行。虚拟环境、Playwright 浏览器和烟测临时数据库均位于临时目录，命令不依赖预先安装的 `uv` 或已有浏览器缓存：
+冷机器可复制以下命令安装依赖并运行。临时目录模板生成的路径超过 48 字节，可触发 Linux 下的 Chromium 短路径适配；虚拟环境和 Playwright 浏览器也放在该目录中：
 
 ```sh
-export TMPDIR="$(mktemp -d)"
+export TMPDIR="$(mktemp -d /tmp/feedloom-topic-view-recovery-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX)"
 export FEEDLOOM_VENV="$TMPDIR/feedloom-venv"
 export PLAYWRIGHT_BROWSERS_PATH="$TMPDIR/ms-playwright"
 python3 -m venv "$FEEDLOOM_VENV"
 export PATH="$FEEDLOOM_VENV/bin:$PATH"
 python -m pip install -e . playwright
 python -m playwright install --with-deps chromium
-uv run python scripts/smoke_feedloom_topic_view_recovery.py
+python scripts/smoke_feedloom_topic_view_recovery.py
 ```
 
-脚本会启动正式 Feedloom 网页应用和两个隔离的本地 RSS 服务，在独立数据库中通过网页 API 导入来源、刷新文章、创建按关键词和来源限定的保存搜索，检查匹配证据与刷新后新增文章，再重启网页进程确认保存搜索、已读状态和收藏状态仍然存在。Playwright 会检查页面错误、`console.error` 和 HTTP 5xx；数据库及其他临时文件位于 `$TMPDIR`，运行结束后清理。
+脚本尝试通过真实 Chromium 回放本地 RSS 导入、刷新和主题视图保存、恢复流程，并记录页面错误、`console.error` 和 HTTP 5xx。脚本在 `$TMPDIR` 下创建独立产物目录，并保留数据库、网页日志、浏览器证据 JSON 和截图。运行结束时会停止网页与 RSS 服务并释放资源。
 
 ```sh
-uv run python scripts/smoke_feedloom_topic_view_recovery.py
+python3 scripts/smoke_feedloom_topic_view_recovery.py
 ```
+
+当前本地运行进入页面交互后，在查找 `#topicViewName` 控件时超时；该选择器未出现在当前网页实现中。此运行未完成烟测，不能作为主题视图保存或恢复通过的证据。
 
 `python3 scripts/smoke_clear_old_unread.py` 会启动本地 RSS 服务和网页应用，并使用 Chromium 端到端验证清理流程：取消不改变状态，确认只将旧未读标记为已读，较新文章和收藏保持不变。运行该脚本需要 Playwright Python 包和可用的 Chromium。
 
