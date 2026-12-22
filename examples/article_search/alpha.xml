@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Article Search Alpha</title>
+    <link>https://example.com/alpha</link>
+    <description>Local fixture for article search smoke coverage.</description>
+    <item>
+      <title>Alpha queued unread</title>
+      <link>https://example.com/alpha/queued-unread</link>
+      <guid>https://example.com/alpha/queued-unread</guid>
+      <description>Opening context before SearchToken, followed by the alpha queued unread summary.</description>
+      <pubDate>Mon, 21 Dec 2026 12:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Alpha unqueued unread</title>
+      <link>https://example.com/alpha/unqueued-unread</link>
+      <guid>https://example.com/alpha/unqueued-unread</guid>
+      <description>Second context before SearchToken, followed by the alpha unqueued unread summary.</description>
+      <pubDate>Mon, 21 Dec 2026 11:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Alpha queued read</title>
+      <link>https://example.com/alpha/queued-read</link>
+      <guid>https://example.com/alpha/queued-read</guid>
+      <description>Third context before SearchToken, followed by the alpha queued read summary.</description>
+      <pubDate>Mon, 21 Dec 2026 10:00:00 +0000</pubDate>
+    </item>
+    <item>
+      <title>Alpha ordinary article</title>
+      <link>https://example.com/alpha/ordinary</link>
+      <guid>https://example.com/alpha/ordinary</guid>
+      <description>This ordinary alpha summary does not contain the search phrase.</description>
+      <pubDate>Mon, 21 Dec 2026 09:00:00 +0000</pubDate>
+    </item>
+  </channel>
+</rss>
