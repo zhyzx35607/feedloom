@@ -149,9 +149,14 @@ def _parser() -> argparse.ArgumentParser:
     digest.add_argument("--date", help="按发布日期筛选（格式：YYYY-MM-DD）")
     digest.add_argument("--feed", help="按订阅源 ID 筛选")
     digest.add_argument("--tag", help="按文章标签筛选")
-    digest.add_argument(
+    digest_status = digest.add_mutually_exclusive_group()
+    digest_status.add_argument(
         "--all", action="store_true", dest="include_read",
-        help="包含已读文章，用于回顾指定日期全部文章",
+        help="兼容旧用法：包含指定日期的全部文章",
+    )
+    digest_status.add_argument(
+        "--status", choices=["all", "unread", "read"],
+        help="阅读状态：all 全部、unread 未读、read 已读（默认 unread）",
     )
     digest.add_argument(
         "--group-by", choices=["topic", "source", "tag"], default="topic",
@@ -1329,7 +1334,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             digest_data = generate_digest(
                 store, target_date=args.date, feed_id=args.feed, tag=args.tag,
-                include_read=args.include_read, group_by=args.group_by,
+                include_read=args.include_read, read_status=args.status,
+                group_by=args.group_by,
             )
         except ValueError as exc:
             print(f"无法生成摘要：{exc}", file=sys.stderr)
@@ -1347,7 +1353,7 @@ def main(argv: list[str] | None = None) -> int:
             target = Path(args.output).expanduser()
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(markdown, encoding="utf-8")
-            print(f"每日摘要已导出：{target}")
+            print(f"阅读简报已导出：{target}")
         else:
             sys.stdout.write(markdown)
         return 0

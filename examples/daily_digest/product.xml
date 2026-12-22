@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>产品手记</title>
+    <link>https://example.com/product</link>
+    <description>Feedloom 每日阅读简报的本地产品样例</description>
+    <item>
+      <title>让每日简报更容易浏览</title>
+      <link>https://example.com/product/clear-digest</link>
+      <guid>https://example.com/product/clear-digest</guid>
+      <description>按主题或来源分组能帮助读者快速定位感兴趣的内容。每条摘要都应保留通往原文的链接。</description>
+      <pubDate>Thu, 17 Dec 2026 08:30:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>缩短订阅内容的回顾路径</title>
+      <link>https://example.com/product/reading-review</link>
+      <guid>https://example.com/product/reading-review</guid>
+      <description>按发布日期筛选后，读者可以回顾某一天保存的文章，而不受当前阅读状态影响。</description>
+      <pubDate>Wed, 16 Dec 2026 07:45:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
