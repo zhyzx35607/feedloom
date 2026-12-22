@@ -30,7 +30,7 @@ jobs:
       - name: 运行 OPML 导入真实 CLI 端到端冒烟验证
         run: python3 scripts/smoke_feedloom_opml_import.py
       - name: 运行稍后阅读真实入口端到端冒烟验证
-        run: python3 scripts/smoke_reading_queue.py
+        run: python3 scripts/smoke_feedloom_reading_queue.py
       - name: 运行阅读清单 Markdown 真实入口冒烟验证
         run: python3 scripts/smoke_reading_list_markdown.py
       - name: 运行阅读清单真实入口端到端冒烟验证
