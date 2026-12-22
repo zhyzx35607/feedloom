@@ -395,7 +395,7 @@ python3 -m playwright install --with-deps chromium
 python3 -m feedloom smoke
 python3 scripts/smoke_feedloom_opml_export.py
 python3 scripts/smoke_feedloom_opml_import.py
-python3 scripts/smoke_reading_queue.py
+python3 scripts/smoke_feedloom_reading_queue.py
 python3 scripts/smoke_reading_list_markdown.py
 python3 scripts/smoke_reading_list.py
 python3 scripts/smoke_saved_articles.py
