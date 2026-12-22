@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>工程观察</title>
+    <link>https://example.com/engineering</link>
+    <description>Feedloom 每日阅读简报的本地工程样例</description>
+    <item>
+      <title>用本地优先方式整理阅读资料</title>
+      <link>https://example.com/engineering/local-reading</link>
+      <guid>https://example.com/engineering/local-reading</guid>
+      <description>本地优先的阅读工具能让订阅和笔记留在自己的设备上。清晰的资料结构也能减少重复整理。</description>
+      <pubDate>Thu, 17 Dec 2026 10:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>为长文章留出专注时间</title>
+      <link>https://example.com/engineering/focused-reading</link>
+      <guid>https://example.com/engineering/focused-reading</guid>
+      <description>把待读文章分批处理，有助于降低信息切换带来的干扰。</description>
+      <pubDate>Wed, 16 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

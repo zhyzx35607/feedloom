@@ -191,7 +191,7 @@ class DailyReadingDigestTest(unittest.TestCase):
             generate_digest(self.store, target_date="2026-12-13")
         )
         self.assertIn("# 每日阅读摘要 · 2026-12-13", unread_markdown)
-        self.assertIn("今天没有符合条件的未读文章。", unread_markdown)
+        self.assertIn("2026-12-13 没有符合条件的未读文章。", unread_markdown)
 
     def test_generating_and_exporting_preserve_article_and_queue_read_state(self) -> None:
         self.store.add_to_queue(self.read_article_id, topic="每日阅读")

@@ -119,13 +119,16 @@ python3 -m feedloom articles --favorite --status unread --search "本地软件"
 
 ## 生成每日阅读简报
 
-使用 `digest --all` 将指定日期的本地文章整理为「每日阅读简报」，包含已读和未读文章。通过 `--group-by source` 按订阅来源分组；也可选择 `topic`（默认，按主题分组）或 `tag`（按标签分组）：
+使用 `digest` 将指定日期的本地文章整理成阅读摘要；默认只显示未读文章。通过 `--status` 可选择 `unread`（未读，默认）、`read`（已读）或 `all`（全部），并按发布时间从新到旧排列。通过 `--group-by source` 按订阅来源分组；也可选择 `topic`（默认，按主题分组）或 `tag`（按标签分组）：
 
 ```sh
 python3 -m feedloom digest --date 2026-12-17 --all --group-by source
+python3 -m feedloom digest --date 2026-12-17 --status unread --group-by source
+python3 -m feedloom digest --date 2026-12-17 --status read --group-by source
+python3 -m feedloom digest --date 2026-12-17 --status all --group-by source
 ```
 
-省略 `--output` 时，Markdown 简报打印到终端；添加 `--output` 可保存为文件。`--feed` 按订阅源 ID 筛选，`--tag` 按文章标签筛选，并可与日期和分组方式组合：
+省略 `--output` 时，Markdown 简报打印到终端；添加 `--output` 可保存为文件。每篇文章会显示来源、发布时间（缺失时回退到抓取时间）、阅读状态和原文链接。`--feed` 按订阅源 ID 筛选，`--tag` 按文章标签筛选，并可与日期和分组方式组合：
 
 ```sh
 python3 -m feedloom digest --date 2026-12-17 --all --group-by source --output 每日阅读简报.md
@@ -136,7 +139,38 @@ python3 -m feedloom digest --date 2026-12-17 --all --group-by tag --feed <订阅
 
 简报直接读取本地已有文章，不会自动刷新订阅或抓取原文，也不会改变文章的已读状态。摘要默认从本地已有摘要或正文提取；若配置了 `FEEDLOOM_SUMMARY_MODEL`，会尝试调用模型接口生成摘要，未成功生成的部分回退到本地摘录。
 
-不带 `--all` 时，`digest` 仍保留原有的未读摘要行为，只整理所选日期的未读文章，而不是包含已读文章的每日阅读简报。它与下方 `unread-digest` 的全部未读文章清单、`topic-digest` 的关键词近期简报用途不同。
+旧参数 `--all` 仍可使用，等同于 `--status all`。简报从本地已有文章生成，不要求在线摘要服务；默认从已有摘要或正文提取本地摘录。只有显式配置 `FEEDLOOM_SUMMARY_MODEL` 时才会尝试调用模型接口，未生成的部分回退到本地摘录。它与下方 `unread-digest` 的全部未读文章清单、`topic-digest` 的关键词近期简报用途不同。
+
+仓库中的 [`examples/daily_digest/`](examples/daily_digest/) 提供两份脱敏 RSS 样例，覆盖两个来源和 2026-12-16、2026-12-17 两个发布日期。可在仓库根目录打开两个终端，先在终端一启动只服务这些样例的本地 HTTP 服务：
+
+```sh
+python3 -m http.server --bind 127.0.0.1 --directory examples/daily_digest 8767
+```
+
+终端二使用独立数据库添加并抓取样例源，再查看订阅源 ID 和文章 ID：
+
+```sh
+digest_demo_dir=$(mktemp -d)
+export FEEDLOOM_DB="$digest_demo_dir/feedloom.json"
+python3 -m feedloom add http://127.0.0.1:8767/engineering.xml
+python3 -m feedloom add http://127.0.0.1:8767/product.xml
+python3 -m feedloom update
+python3 -m feedloom list
+python3 -m feedloom articles --status all
+```
+
+从 `articles` 输出中选一篇文章 ID 标为已读；随后可对比只含未读文章的默认输出与通过 `--all` 包含全部文章的输出。将尖括号中的占位符替换为前面列出的实际 ID：
+
+```sh
+python3 -m feedloom article read <文章ID>
+python3 -m feedloom digest --date 2026-12-17 --group-by source
+python3 -m feedloom digest --date 2026-12-17 --all --group-by source
+python3 -m feedloom digest --date 2026-12-17 --all --feed <订阅源ID>
+python3 -m feedloom digest --date 2026-12-17 --all --output 每日阅读简报.md
+python3 -m feedloom digest --date 2026-12-15 --all
+```
+
+省略 `--output` 的命令会把 Markdown 打印到终端；最后一条使用样例中没有的日期，可查看无匹配提示。演示结束后可在终端二运行 `unset FEEDLOOM_DB` 恢复默认数据位置，并在终端一按 `Ctrl+C` 停止样例服务。
 
 ## 查看未读文章清单
 

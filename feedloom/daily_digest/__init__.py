@@ -6,7 +6,7 @@ import json
 import os
 import re
 import urllib.request
-from datetime import date
+from datetime import date, datetime, timezone
 
 
 _TOPIC_KEYWORDS = (
@@ -26,6 +26,20 @@ def _article_date(article: dict) -> str:
         except ValueError:
             continue
     return ""
+
+
+def _publication_sort_key(article: dict) -> float:
+    for value in (article.get("published", ""), article.get("fetched_at", "")):
+        if not value:
+            continue
+        try:
+            published = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if published.tzinfo is None:
+            published = published.replace(tzinfo=timezone.utc)
+        return published.astimezone(timezone.utc).timestamp()
+    return float("-inf")
 
 
 def _topic(article: dict) -> str:
@@ -140,10 +154,14 @@ def generate_digest(
     tag: str | None = None,
     group_by: str = "topic",
     include_read: bool = False,
+    read_status: str | None = None,
 ) -> dict:
-    """生成按日期、订阅源和标签筛选，并可选择包含已读文章的摘要数据。"""
+    """生成按日期、订阅源、标签和阅读状态筛选的本地阅读简报数据。"""
     if group_by not in {"topic", "source", "tag"}:
         raise ValueError("分组方式必须是 topic、source 或 tag")
+    selected_status = read_status or ("all" if include_read else "unread")
+    if selected_status not in {"all", "read", "unread"}:
+        raise ValueError("阅读状态必须是 all、read 或 unread")
     selected_date = _parse_target_date(target_date)
     articles = store.articles(feed_id=feed_id, limit=None, tag=tag)
     dated_articles = [(article, _article_date(article)) for article in articles]
@@ -152,15 +170,25 @@ def generate_digest(
     included_articles = [
         (article, day)
         for article, day in dated_articles
-        if include_read or not article.get("read_at")
+        if selected_status == "all"
+        or bool(article.get("read_at")) == (selected_status == "read")
     ]
     if selected_date is None:
         selected_date = date.today().isoformat()
     selected = [
-        dict(article, digest_date=day, topic=_topic(article), digest_summary=_local_summary(article))
+        dict(
+            article,
+            digest_date=day,
+            digest_time=article.get("published") or article.get("fetched_at") or "",
+            digest_time_label="发布时间" if article.get("published") else "抓取时间",
+            digest_read_status="已读" if article.get("read_at") else "未读",
+            topic=_topic(article),
+            digest_summary=_local_summary(article),
+        )
         for article, day in included_articles
         if day == selected_date
     ]
+    selected.sort(key=_publication_sort_key, reverse=True)
 
     model = os.environ.get("FEEDLOOM_SUMMARY_MODEL", "").strip()
     warnings: list[str] = []
@@ -196,7 +224,8 @@ def generate_digest(
         "feed_id": feed_id or "",
         "tag": tag or "",
         "group_by": group_by,
-        "include_read": include_read,
+        "include_read": selected_status == "all",
+        "read_status": selected_status,
         "available_dates": available_dates,
         "articles": selected,
         "groups": groups,
@@ -209,14 +238,18 @@ def generate_digest(
 def export_digest_markdown(digest: dict) -> str:
     """将每日摘要导出为 Markdown。"""
     methods = {"local": "本地摘录", "model": "模型生成", "mixed": "模型生成与本地摘录"}
-    heading = "每日阅读简报" if digest.get("include_read") else "每日阅读摘要"
+    read_status = digest.get(
+        "read_status", "all" if digest.get("include_read") else "unread"
+    )
+    heading = "每日阅读摘要" if read_status == "unread" else "每日阅读简报"
     lines = [f"# {heading} · {digest.get('date', '')}", "", f"> 共 {digest.get('count', 0)} 篇 · {methods.get(digest.get('method'), '本地摘录')}", ""]
     if not digest.get("articles"):
-        message = (
-            f"{digest.get('date', '')} 没有符合条件的文章。"
-            if digest.get("include_read")
-            else "今天没有符合条件的未读文章。"
-        )
+        if read_status == "unread":
+            message = f"{digest.get('date', '')} 没有符合条件的未读文章。"
+        elif read_status == "read":
+            message = f"{digest.get('date', '')} 没有符合条件的已读文章。"
+        else:
+            message = f"{digest.get('date', '')} 没有符合条件的文章。"
         lines.extend([message, ""])
         return "\n".join(lines)
     for group in digest.get("groups", []):
@@ -227,6 +260,11 @@ def export_digest_markdown(digest: dict) -> str:
             lines.extend([f"### {title}", "", str(article.get("digest_summary") or "暂无摘要内容")])
             source = str(article.get("feed_title") or "未知订阅源").replace("\n", " ")
             lines.append(f"- 来源：{source}")
+            if article.get("digest_time"):
+                lines.append(
+                    f"- {article.get('digest_time_label', '发布时间')}：{article['digest_time']}"
+                )
+            lines.append(f"- 状态：{article.get('digest_read_status', '未读')}")
             link = str(article.get("link") or "").replace(">", "%3E")
             if link:
                 lines.append(f"- 原文：<{link}>")
