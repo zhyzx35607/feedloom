@@ -250,7 +250,9 @@ main.mutedArticles-mode{grid-template-columns:minmax(0,1fr)}
 <dialog class="old-unread-dialog" id="oldUnreadDialog" aria-labelledby="oldUnreadTitle"><div class="old-unread-content"><h2 id="oldUnreadTitle">清理旧未读</h2><label class="old-unread-date">截止日期<input id="oldUnreadCutoff" type="date"></label><p class="old-unread-status" id="oldUnreadStatus" aria-live="polite">先选择截止日期并预览符合条件的文章。</p><p class="old-unread-summary" id="oldUnreadSummary" hidden></p><div class="old-unread-list" id="oldUnreadList"></div><div class="old-unread-actions"><button class="secondary" id="oldUnreadClose" type="button">关闭</button><button class="secondary" id="oldUnreadPreview" type="button">预览旧未读</button><button id="oldUnreadConfirm" type="button" disabled>标记所选为已读</button></div></div></dialog>
 <main class="digest-mode">
 <aside class="sidebar" hidden><h2>订阅源</h2><div class="feed-list" id="feeds"><div class="feed">正在加载…</div></div></aside>
-<section class="content"><section class="panel opml-panel" id="opmlPanel" hidden><h2>导入 OPML 订阅</h2><p class="notice" id="opmlSummary"></p><div class="opml-list" id="opmlList"></div><div class="opml-actions"><button id="opmlConfirm" type="button">确认导入所选订阅</button><button class="secondary" id="opmlCancel" type="button">取消</button></div></section><nav class="navigation" aria-label="阅读导航"><button class="active" id="digestTab" type="button">每日摘要</button><button class="secondary" id="articlesTab" type="button">订阅文章</button><button class="secondary" id="savedSearchesTab" type="button">已保存筛选</button><button class="secondary" id="newsletterTab" type="button">邮件简报</button><button class="secondary" id="readingStatsTab" type="button">阅读统计</button><button class="secondary" id="queueTab" type="button">稍后阅读</button><button class="secondary" id="highlightsTab" type="button">摘录</button><button class="secondary" id="topicsTab" type="button">专题简报</button><button class="secondary" id="rulesTab" type="button">自动分类</button><button class="secondary" id="keywordWatchTab" type="button">关键词关注</button><button class="secondary" id="keywordRulesTab" type="button">关键词规则</button><button class="secondary" id="muteRulesTab" type="button">关键词屏蔽</button><button class="secondary" id="mutedArticlesTab" type="button">已隐藏文章</button><button class="secondary" id="healthTab" type="button">订阅源状态</button></nav><p class="notice" id="notice" aria-live="polite"></p><section id="readingStatsView" hidden><div class="stats-controls"><button class="secondary" id="statsPreviousWeek" type="button" aria-label="查看上一周">上一周</button><label for="statsWeek">统计周（选择日期所在周）</label><input id="statsWeek" type="date"><button class="secondary" id="statsNextWeek" type="button" aria-label="查看下一周">下一周</button></div><p class="notice" id="statsPeriod" aria-live="polite"></p><div class="stats-grid" id="statsCards"></div><h2>订阅来源分布</h2><div class="stats-sources" id="statsSources"></div></section><section id="healthView" hidden><div class="tools"><label class="health-filter">筛选<select id="healthFilter"><option value="all">全部订阅源</option><option value="anomalies">仅显示异常订阅</option></select></label><button class="secondary" id="healthReload" type="button">刷新状态</button></div><p class="notice">查看来源状态、最近成功与尝试时间、已收录文章数和失败原因。失败时已有文章会保留，并可单独重试；跳转后的地址需确认后更新。</p><div class="health-list" id="healthFeeds"></div><section class="panel health-result" id="healthResult" hidden><h2>本次抓取结果</h2><p id="healthResultSummary"></p><div id="healthResultError"></div><div class="health-result-articles" id="healthResultArticles"></div><div class="health-result-actions"><button class="secondary" id="healthResultOpen" type="button" hidden>在订阅文章中查看</button><button class="secondary" id="healthResultRetry" type="button" hidden>再次重试该订阅源</button></div></section></section><section id="digestView">
+<section class="content"><section class="panel opml-panel" id="opmlPanel" hidden><h2>导入 OPML 订阅</h2><p class="notice" id="opmlSummary"></p><div class="opml-list" id="opmlList"></div><div class="opml-actions"><button id="opmlConfirm" type="button">确认导入所选订阅</button><button class="secondary" id="opmlCancel" type="button">取消</button></div></section>
+<section class="panel opml-panel" id="opmlImportResults" hidden aria-labelledby="opmlImportResultsTitle"><h2 id="opmlImportResultsTitle">OPML 导入结果</h2><p class="notice" id="opmlImportResultsSummary" role="status" aria-live="polite"></p><div class="opml-list" id="opmlImportResultsList"></div></section>
+<nav class="navigation" aria-label="阅读导航"><button class="active" id="digestTab" type="button">每日摘要</button><button class="secondary" id="articlesTab" type="button">订阅文章</button><button class="secondary" id="savedSearchesTab" type="button">已保存筛选</button><button class="secondary" id="newsletterTab" type="button">邮件简报</button><button class="secondary" id="readingStatsTab" type="button">阅读统计</button><button class="secondary" id="queueTab" type="button">稍后阅读</button><button class="secondary" id="highlightsTab" type="button">摘录</button><button class="secondary" id="topicsTab" type="button">专题简报</button><button class="secondary" id="rulesTab" type="button">自动分类</button><button class="secondary" id="keywordWatchTab" type="button">关键词关注</button><button class="secondary" id="keywordRulesTab" type="button">关键词规则</button><button class="secondary" id="muteRulesTab" type="button">关键词屏蔽</button><button class="secondary" id="mutedArticlesTab" type="button">已隐藏文章</button><button class="secondary" id="healthTab" type="button">订阅源状态</button></nav><p class="notice" id="notice" aria-live="polite"></p><section id="readingStatsView" hidden><div class="stats-controls"><button class="secondary" id="statsPreviousWeek" type="button" aria-label="查看上一周">上一周</button><label for="statsWeek">统计周（选择日期所在周）</label><input id="statsWeek" type="date"><button class="secondary" id="statsNextWeek" type="button" aria-label="查看下一周">下一周</button></div><p class="notice" id="statsPeriod" aria-live="polite"></p><div class="stats-grid" id="statsCards"></div><h2>订阅来源分布</h2><div class="stats-sources" id="statsSources"></div></section><section id="healthView" hidden><div class="tools"><label class="health-filter">筛选<select id="healthFilter"><option value="all">全部订阅源</option><option value="anomalies">仅显示异常订阅</option></select></label><button class="secondary" id="healthReload" type="button">刷新状态</button></div><p class="notice">查看来源状态、最近成功与尝试时间、已收录文章数和失败原因。失败时已有文章会保留，并可单独重试；跳转后的地址需确认后更新。</p><div class="health-list" id="healthFeeds"></div><section class="panel health-result" id="healthResult" hidden><h2>本次抓取结果</h2><p id="healthResultSummary"></p><div id="healthResultError"></div><div class="health-result-articles" id="healthResultArticles"></div><div class="health-result-actions"><button class="secondary" id="healthResultOpen" type="button" hidden>在订阅文章中查看</button><button class="secondary" id="healthResultRetry" type="button" hidden>再次重试该订阅源</button></div></section></section><section id="digestView">
 <div class="tools digest-controls">
 <label class="digest-filter">日期<select id="digestDate" aria-label="按日期筛选每日摘要"><option value="">今天</option></select></label>
 <label class="digest-filter">订阅源<select id="digestFeed" aria-label="按订阅源筛选每日摘要"><option value="">全部订阅源</option></select></label>
@@ -301,9 +303,7 @@ let queueOrder=[];
 let activeQueueArticleId='';
 let queueFinished=false;
 let opmlPreview=[];
-let opmlDuplicates=0;
-let opmlInvalid=0;
-let opmlExisting=0;
+let opmlEntries=[];
 let opmlPreviewRequest=0;
 let tagRules=[];
 let editingTagRuleId='';
@@ -1155,16 +1155,141 @@ function showView(view,load=true){
  if(view==='health')loadFeedHealth();
 }
 document.querySelector('#refreshBtn').onclick=async event=>{const button=event.currentTarget;button.disabled=true;say('正在抓取订阅源…');try{const result=await api('/api/refresh',{method:'POST'});say(`更新完成：处理 ${result.updated} 个订阅源，新增 ${result.new_articles} 篇文章。${result.new_keyword_watch_articles?`新加入关注 ${result.new_keyword_watch_articles} 篇。`:''}${result.errors?.length?' 有 '+result.errors.length+' 个订阅源失败。':''}`);await loadFeeds();await loadTags();await loadArticles();if(!document.querySelector('#digestView').hidden)await loadDigest();if(!document.querySelector('#keywordWatchView').hidden)await loadKeywordWatch()}catch(error){say('更新失败：'+error.message)}finally{button.disabled=false}};
-const opmlPanel=document.querySelector('#opmlPanel'),opmlFile=document.querySelector('#opmlFile'),opmlList=document.querySelector('#opmlList'),opmlSummary=document.querySelector('#opmlSummary');
-function closeOpml(){opmlPreviewRequest++;opmlPanel.hidden=true;opmlFile.value='';opmlPreview=[];opmlDuplicates=0;opmlInvalid=0;opmlExisting=0;opmlList.replaceChildren();opmlSummary.textContent='';document.querySelector('#opmlConfirm').disabled=true}
+const opmlPanel=document.querySelector('#opmlPanel');
+const opmlFile=document.querySelector('#opmlFile');
+const opmlList=document.querySelector('#opmlList');
+const opmlSummary=document.querySelector('#opmlSummary');
+const opmlImportResults=document.querySelector('#opmlImportResults');
+const opmlImportResultsSummary=document.querySelector('#opmlImportResultsSummary');
+const opmlImportResultsList=document.querySelector('#opmlImportResultsList');
+function closeOpml(){
+ opmlPreviewRequest++;
+ opmlPanel.hidden=true;
+ opmlFile.value='';
+ opmlPreview=[];
+ opmlEntries=[];
+ opmlList.replaceChildren();
+ opmlSummary.textContent='';
+ document.querySelector('#opmlConfirm').disabled=true;
+}
+function showOpmlImportResults(result,uncheckedNew){
+ const statuses={added:'新增',existing:'已存在，已跳过',duplicate:'重复，已跳过',invalid:'无法导入'};
+ opmlImportResultsSummary.textContent=`成功新增 ${result.added} 个，跳过重复或已存在 ${result.skipped} 个，无效 ${result.invalid} 个${uncheckedNew?`，未选择 ${uncheckedNew} 个`:''}。`;
+ opmlImportResultsList.replaceChildren();
+ for(const entry of result.entries){
+  const item=document.createElement('div');
+  item.className='opml-item';
+  item.dataset.status=entry.status;
+  const detail=document.createElement('span');
+  detail.textContent=entry.title||entry.url||'（无标题）';
+  const meta=document.createElement('small');
+  const status=entry.status==='invalid'?`${statuses.invalid}：${entry.message}`:statuses[entry.status];
+  meta.textContent=[entry.url,entry.category||'未分类',status].filter(Boolean).join(' · ');
+  detail.append(meta);
+  item.append(detail);
+  opmlImportResultsList.append(item);
+ }
+ opmlImportResults.hidden=false;
+}
 document.querySelector('#opmlImportBtn').onclick=()=>opmlFile.click();
-async function previewOpmlFile(file){closeOpml();const request=opmlPreviewRequest;try{say('正在读取 OPML 文件…');const xml=await file.text();if(request!==opmlPreviewRequest)return;const data=await api('/api/opml/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({xml})});if(request!==opmlPreviewRequest)return;const entries=Array.isArray(data.entries)?data.entries:(data.feeds||[]).map(feed=>({...feed,valid:true,duplicate:false,error:''}));opmlDuplicates=Number(data.duplicates||entries.filter(entry=>entry.duplicate).length);opmlInvalid=Number(data.invalid||entries.filter(entry=>!entry.valid).length);opmlExisting=entries.filter(entry=>entry.valid&&!entry.duplicate&&entry.exists).length;opmlPreview=[];opmlList.replaceChildren();for(const entry of entries){const label=document.createElement('label');label.className='opml-item';const detail=document.createElement('span');detail.textContent=entry.title||entry.url||'（无标题）';const meta=document.createElement('small');meta.textContent=[entry.url,entry.category].filter(Boolean).join(' · ');if(!entry.valid){meta.textContent=[meta.textContent,'无法导入：'+(entry.error||'订阅地址无效')].filter(Boolean).join(' · ')}else if(entry.duplicate){meta.textContent=[meta.textContent,'文件内重复，将跳过'].filter(Boolean).join(' · ')}else if(entry.exists){meta.textContent=[meta.textContent,'已存在'].filter(Boolean).join(' · ')}else{meta.textContent=[meta.textContent,'将新增'].filter(Boolean).join(' · ');const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.dataset.index=String(opmlPreview.length);checkbox.checked=true;opmlPreview.push(entry);label.append(checkbox)}detail.append(meta);label.append(detail);opmlList.append(label)}const newCount=opmlPreview.length;opmlSummary.textContent=`发现 ${newCount} 个可新增订阅、${opmlExisting} 个已存在订阅、${opmlDuplicates} 个文件内重复项目、${opmlInvalid} 个无法导入项目。新订阅默认勾选；已存在、重复和无效项目不会重复导入。`;document.querySelector('#opmlConfirm').disabled=newCount===0;opmlPanel.hidden=false;say('OPML 预览已就绪。')}catch(error){if(request===opmlPreviewRequest)say('无法预览 OPML：'+error.message)}}
+async function previewOpmlFile(file){
+ closeOpml();
+ opmlImportResults.hidden=true;
+ const request=opmlPreviewRequest;
+ try{
+  say('正在读取 OPML 文件…');
+  const xml=await file.text();
+  if(request!==opmlPreviewRequest)return;
+  const data=await api('/api/opml/preview',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({xml})
+  });
+  if(request!==opmlPreviewRequest)return;
+  opmlEntries=Array.isArray(data.entries)?data.entries:(data.feeds||[]).map(feed=>({...feed,valid:true,duplicate:false,error:''}));
+  const duplicates=Number(data.duplicates||opmlEntries.filter(entry=>entry.duplicate).length);
+  const invalid=Number(data.invalid||opmlEntries.filter(entry=>!entry.valid).length);
+  const existing=opmlEntries.filter(entry=>entry.valid&&!entry.duplicate&&entry.exists).length;
+  for(const entry of opmlEntries){
+   const label=document.createElement('label');
+   label.className='opml-item';
+   const detail=document.createElement('span');
+   detail.textContent=entry.title||entry.url||'（无标题）';
+   const meta=document.createElement('small');
+   const details=[entry.url,entry.category];
+   if(!entry.valid){
+    details.push('无法导入：'+(entry.error||'订阅地址无效'));
+   }else if(entry.duplicate){
+    details.push('文件内重复，将跳过');
+   }else if(entry.exists){
+    details.push('已存在');
+   }else{
+    details.push('将新增');
+    const checkbox=document.createElement('input');
+    checkbox.type='checkbox';
+    checkbox.dataset.index=String(opmlPreview.length);
+    checkbox.checked=true;
+    opmlPreview.push(entry);
+    label.append(checkbox);
+   }
+   meta.textContent=details.filter(Boolean).join(' · ');
+   detail.append(meta);
+   label.append(detail);
+   opmlList.append(label);
+  }
+  opmlSummary.textContent=`发现 ${opmlPreview.length} 个可新增订阅、${existing} 个已存在订阅、${duplicates} 个文件内重复项目、${invalid} 个无法导入项目。新订阅默认勾选；已存在、重复和无效项目会在确认后显示逐项结果。`;
+  document.querySelector('#opmlConfirm').disabled=opmlEntries.length===0;
+  opmlPanel.hidden=false;
+  say('OPML 预览已就绪。');
+ }catch(error){
+  if(request===opmlPreviewRequest)say('无法预览 OPML：'+error.message);
+ }
+}
 opmlFile.onchange=async()=>{const file=opmlFile.files?.[0];if(file)await previewOpmlFile(file)};
 document.addEventListener('dragover',event=>{if([...event.dataTransfer.types].includes('Files')){event.preventDefault();document.body.classList.add('opml-dragging')}});
 document.addEventListener('dragleave',event=>{if(!event.relatedTarget)document.body.classList.remove('opml-dragging')});
 document.addEventListener('drop',async event=>{document.body.classList.remove('opml-dragging');if(![...event.dataTransfer.types].includes('Files'))return;event.preventDefault();const file=[...event.dataTransfer.files].find(candidate=>/\.(opml|xml)$/i.test(candidate.name)||['text/xml','application/xml'].includes(candidate.type));if(!file){say('请拖入 OPML 或 XML 文件。');return}await previewOpmlFile(file)});
 document.querySelector('#opmlCancel').onclick=()=>{closeOpml();say('已取消 OPML 导入。')};
-document.querySelector('#opmlConfirm').onclick=async event=>{const button=event.currentTarget,selected=[...opmlList.querySelectorAll('input:checked')].map(input=>opmlPreview[Number(input.dataset.index)]);if(!selected.length){say('请先选择要导入的订阅。');return}const fileDuplicates=opmlDuplicates,existing=opmlExisting,invalid=opmlInvalid,uncheckedNew=[...opmlList.querySelectorAll('input:not(:checked)')].length,request=opmlPreviewRequest;button.disabled=true;try{const result=await api('/api/opml/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({feeds:selected})}),skipped=result.skipped+fileDuplicates+existing;if(request===opmlPreviewRequest)closeOpml();await loadFeeds();showView('articles',false);await loadArticles();say(`OPML 导入完成：成功新增 ${result.added} 个，跳过重复或已存在 ${skipped} 个，无效 ${invalid} 个${uncheckedNew?`，未选择 ${uncheckedNew} 个`:''}。${result.added?'请点击“更新订阅源”抓取文章。':''}`)}catch(error){say(error.invalid?`导入失败：${error.invalid} 个订阅项目无效。${error.message}`:'导入失败：'+error.message)}finally{if(request===opmlPreviewRequest)button.disabled=false}};
+document.querySelector('#opmlConfirm').onclick=async event=>{
+ const button=event.currentTarget;
+ const selected=new Set([...opmlList.querySelectorAll('input:checked')].map(input=>opmlPreview[Number(input.dataset.index)]));
+ const entries=opmlEntries.filter(entry=>!entry.valid||entry.duplicate||entry.exists||selected.has(entry));
+ if(!entries.length){
+  say('请先选择要导入的订阅。');
+  return;
+ }
+ const uncheckedNew=opmlPreview.length-selected.size;
+ const request=opmlPreviewRequest;
+ let result;
+ button.disabled=true;
+ try{
+  result=await api('/api/opml/import',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({entries})
+  });
+  if(request!==opmlPreviewRequest){
+   await loadFeeds();
+   return;
+  }
+  closeOpml();
+  const completedRequest=opmlPreviewRequest;
+  showOpmlImportResults(result,uncheckedNew);
+  say(`OPML 导入完成：${opmlImportResultsSummary.textContent}${result.added?'请点击“更新订阅源”抓取文章。':''}`);
+  await loadFeeds();
+  if(completedRequest!==opmlPreviewRequest)return;
+  showView('articles',false);
+  await loadArticles();
+ }catch(error){
+  if(result){
+   say('OPML 导入已完成，刷新页面数据失败：'+error.message);
+  }else{
+   say(error.invalid?`导入失败：${error.invalid} 个订阅项目无效。${error.message}`:'导入失败：'+error.message);
+  }
+ }finally{
+  if(request===opmlPreviewRequest)button.disabled=false;
+ }
+};
 
 document.addEventListener('submit',async event=>{if(!event.target.matches('.queue-action'))return;event.preventDefault();const form=event.target;const button=form.querySelector('button[type="submit"]');const articleId=form.dataset.articleId;const topic=form.elements.topic.value.trim()||'未分类';const wasQueued=form.dataset.inQueue==='true';button.disabled=true;try{await api('/api/queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:articleId,topic})});say(wasQueued?'阅读清单主题已更新。':'文章已加入稍后阅读。');await loadArticles();if(!document.querySelector('#queueView').hidden)await loadQueue()}catch(error){say('加入失败：'+error.message)}finally{button.disabled=false}});
 document.addEventListener('click',async event=>{const button=event.target.closest('button[data-queue-action]');if(!button)return;const action=button.dataset.queueAction,articleId=button.dataset.articleId;button.disabled=true;try{if(action==='start'){activeQueueArticleId=articleId;queueFinished=false;await loadQueue();queueReaderNode.scrollIntoView({behavior:'smooth',block:'start'});return}if(action==='remove'){await api('/api/queue?article_id='+encodeURIComponent(articleId),{method:'DELETE'});if(activeQueueArticleId===articleId){activeQueueArticleId='';queueFinished=false}say('文章已移出稍后阅读。')}else{let position;if(action==='position'){const input=button.closest('.queue-action')?.querySelector('.queue-position-input');if(!input||!input.checkValidity()){input?.reportValidity();return}position=Number(input.value)}else position=Number(button.dataset.position)+(action==='up'?-1:1);await api('/api/queue/reorder',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({article_id:articleId,position})});say('阅读队列顺序已保存。')}await loadArticles();if(!document.querySelector('#queueView').hidden)await loadQueue()}catch(error){say(error.message)}finally{button.disabled=false}});
@@ -2202,27 +2327,40 @@ def serve(
                 return
             if path == "/api/opml/import":
                 payload = self._json_body()
-                feeds = payload.get("feeds") if payload else None
+                report_mode = payload is not None and "entries" in payload
+                field = "entries" if report_mode else "feeds"
+                feeds = payload.get(field) if payload else None
                 if not isinstance(feeds, list) or not feeds:
                     self._json(400, {"error": "请求内容中缺少待导入订阅"})
                     return
-                invalid_count = sum(
-                    1
-                    for feed in feeds
-                    if not isinstance(feed, dict)
-                    or not valid_feed_url(str(feed.get("url") or "").strip())
-                )
-                if invalid_count:
-                    self._json(
-                        400,
-                        {
-                            "error": "待导入订阅项目包含无效格式或地址",
-                            "invalid": invalid_count,
-                        },
+                if not report_mode:
+                    invalid_count = sum(
+                        1
+                        for feed in feeds
+                        if not isinstance(feed, dict)
+                        or not valid_feed_url(str(feed.get("url") or "").strip())
                     )
-                    return
+                    if invalid_count:
+                        self._json(
+                            400,
+                            {
+                                "error": "待导入订阅项目包含无效格式或地址",
+                                "invalid": invalid_count,
+                            },
+                        )
+                        return
+                    feeds = [
+                        {
+                            key: value
+                            for key, value in feed.items()
+                            if key not in {"valid", "duplicate", "exists"}
+                        }
+                        for feed in feeds
+                    ]
                 try:
                     result = import_selected(store, feeds)
+                    if not report_mode:
+                        result = {"added": result["added"], "skipped": result["skipped"]}
                     self._json(200, result)
                 except ValueError as exc:
                     self._json(400, {"error": str(exc)})

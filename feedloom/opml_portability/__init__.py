@@ -144,13 +144,16 @@ def _inspect_opml(source: str | bytes) -> dict[str, object]:
             url = _attribute(node, "xmlUrl")
             title = _attribute(node, "text") or _attribute(node, "title")
             feed_type = _attribute(node, "type").casefold()
+            missing_feed_url = _has_attribute(node, "xmlUrl") or (
+                feed_type in {"rss", "atom", "rdf", "json"} and not list(node)
+            )
             category = _attribute(node, "category")
             categories = parent_categories
             if category:
                 # OPML defines category as a comma-separated category list.
                 # Feedloom stores that list in its single category path field.
                 categories = tuple(part.strip() for part in category.split(",") if part.strip())
-            elif not url and title:
+            elif not url and title and not missing_feed_url:
                 categories = (*parent_categories, title)
 
             if url:
@@ -196,9 +199,7 @@ def _inspect_opml(source: str | bytes) -> dict[str, object]:
                                 "type": feed_type,
                             }
                         )
-            elif _has_attribute(node, "xmlUrl") or (
-                feed_type in {"rss", "atom", "rdf", "json"} and not list(node)
-            ):
+            elif missing_feed_url:
                 invalid += 1
                 entries.append(
                     {
@@ -389,33 +390,73 @@ def _feeds_in_group(
     return [feed for feed in selected if belongs_to_group(feed)]
 
 
-def import_selected(store, feeds: Iterable[Mapping[str, object]]) -> dict[str, int]:
-    """Add selected preview entries, skipping existing and repeated addresses."""
+def import_selected(store, feeds: Iterable[Mapping[str, object]]) -> dict[str, object]:
+    """Import selected feeds and report each entry's final outcome.
+
+    Invalid preview entries carry ``valid=False`` and are reported individually.
+    Raw feed records retain validation before any subscription is written.
+    Preview rows marked existing or duplicate remain skipped.
+    """
     selected = []
     for feed in feeds:
-        url = str(feed.get("url", "")).strip()
-        if not valid_feed_url(url):
+        if not isinstance(feed, Mapping):
+            raise ValueError("订阅项目格式无效")
+        url = str(feed.get("url") or "").strip()
+        invalid = feed.get("valid") is False
+        if not invalid and not valid_feed_url(url):
             raise ValueError(f"无效订阅地址：{url}")
-        selected.append((feed, url, url_identity(url)))
+        identity = "" if invalid else url_identity(url)
+        selected.append((feed, url, invalid, identity))
 
-    existing = {url_identity(str(feed["url"])) for feed in store.feeds()}
     added = 0
     skipped = 0
-    for feed, url, identity in selected:
-        if identity in existing:
-            skipped += 1
-            continue
-        store.add_feed(
-            url,
-            title=str(feed.get("title", "")).strip() or None,
-            category=str(feed.get("category", "")).strip() or None,
-            site_url=str(feed.get("site_url", "")).strip() or None,
-            feed_type=str(feed.get("type", "")).strip() or None,
-        )
-        existing.add(identity)
-        added += 1
+    invalid_count = 0
+    entries: list[dict[str, str]] = []
+    seen: set[str] = set()
+    with store._synchronized():
+        existing = {url_identity(str(feed["url"])) for feed in store.feeds()}
+        for feed, url, invalid, identity in selected:
+            title = str(feed.get("title") or "").strip() or url or "（无标题）"
+            category = str(feed.get("category") or "").strip()
+            if invalid:
+                status = "invalid"
+                message = str(feed.get("error") or "").strip() or (
+                    "缺少订阅地址" if not url else "订阅地址无效，仅支持 HTTP 或 HTTPS 地址"
+                )
+                invalid_count += 1
+            elif feed.get("duplicate") is True or identity in seen:
+                status = "duplicate"
+                message = "文件内重复，已跳过"
+                skipped += 1
+            elif feed.get("exists") is True or identity in existing:
+                status = "existing"
+                message = "预览时已存在，已跳过" if feed.get("exists") is True else "订阅已存在，已跳过"
+                skipped += 1
+            else:
+                store.add_feed(
+                    url,
+                    title=title,
+                    category=category or None,
+                    site_url=str(feed.get("site_url") or "").strip() or None,
+                    feed_type=str(feed.get("type") or "").strip() or None,
+                )
+                existing.add(identity)
+                status = "added"
+                message = "已新增订阅"
+                added += 1
+            if not invalid:
+                seen.add(identity)
+            entries.append(
+                {
+                    "status": status,
+                    "title": title,
+                    "url": url,
+                    "category": category,
+                    "message": message,
+                }
+            )
 
-    return {"added": added, "skipped": skipped}
+    return {"added": added, "skipped": skipped, "invalid": invalid_count, "entries": entries}
 
 
 def export_opml_report(

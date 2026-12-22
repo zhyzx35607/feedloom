@@ -440,8 +440,25 @@ def run_smoke(artifacts: Path) -> None:
                 require(response.status == 200, f"OPML 确认导入返回 HTTP {response.status}")
                 imported = response.json()
                 require(
-                    imported.get("added") == 2 and imported.get("skipped") == 0,
-                    f"确认导入应新增两个已勾选订阅：{imported}",
+                    imported.get("added") == 2
+                    and imported.get("skipped") == 2
+                    and imported.get("invalid") == 2,
+                    f"确认导入应新增两个、跳过两个并报告两个无效项目：{imported}",
+                )
+                require(
+                    [
+                        (entry.get("url"), entry.get("status"))
+                        for entry in imported.get("entries", [])
+                    ]
+                    == [
+                        (existing_url, "existing"),
+                        (feed_origin + "/feeds/new-a.xml", "added"),
+                        (feed_origin + "/feeds/new-b.xml", "added"),
+                        (feed_origin + "/feeds/new-a.xml", "duplicate"),
+                        ("file:///tmp/not-a-feed.xml", "invalid"),
+                        ("", "invalid"),
+                    ],
+                    f"确认导入应逐条报告全部六个项目的最终状态：{imported}",
                 )
                 require(not feed_requests, f"确认导入阶段访问了订阅源：{feed_requests}")
                 feed_request_evidence["after_confirm"] = list(feed_requests)

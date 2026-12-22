@@ -77,6 +77,109 @@ class SubscriptionOpmlImportTests(unittest.TestCase):
                         preview_opml_report(document, store.feeds())
             self.assertEqual(store.feeds(), [])
 
+    def test_import_reports_every_entry_and_preserves_original_urls(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "subscriptions.json"
+            store = Store(path)
+            existing_url = "https://example.com/existing.xml"
+            new_url = "HTTPS://Example.org/feed.xml?topic=ai&lang=zh#最新"
+            store.add_feed(existing_url, title="Original", category="Saved")
+            document = f'''<opml version="2.0"><body>
+              <outline text="科技"><outline text="研究">
+                <outline type="rss" text="Existing from file" xmlUrl="{existing_url}" />
+                <outline type="atom" title="研究 &amp; 阅读"
+                  xmlUrl="HTTPS://Example.org/feed.xml?topic=ai&amp;lang=zh#最新" />
+                <outline type="atom" text="Duplicate from file"
+                  xmlUrl="HTTPS://Example.org/feed.xml?topic=ai&amp;lang=zh#最新" />
+                <outline type="rss" text="Invalid URL" xmlUrl="file:///tmp/feed.xml" />
+                <outline type="rss" text="Missing URL" />
+              </outline></outline>
+            </body></opml>'''
+
+            preview = preview_opml_report(document, store.feeds())
+            result = import_selected(store, preview["entries"])
+
+            self.assertEqual(
+                result,
+                {
+                    "added": 1,
+                    "skipped": 2,
+                    "invalid": 2,
+                    "entries": [
+                        {
+                            "status": "existing",
+                            "title": "Existing from file",
+                            "url": existing_url,
+                            "category": "科技 / 研究",
+                            "message": "预览时已存在，已跳过",
+                        },
+                        {
+                            "status": "added",
+                            "title": "研究 & 阅读",
+                            "url": new_url,
+                            "category": "科技 / 研究",
+                            "message": "已新增订阅",
+                        },
+                        {
+                            "status": "duplicate",
+                            "title": "Duplicate from file",
+                            "url": new_url,
+                            "category": "科技 / 研究",
+                            "message": "文件内重复，已跳过",
+                        },
+                        {
+                            "status": "invalid",
+                            "title": "Invalid URL",
+                            "url": "file:///tmp/feed.xml",
+                            "category": "科技 / 研究",
+                            "message": "订阅地址无效，仅支持 HTTP 或 HTTPS 地址",
+                        },
+                        {
+                            "status": "invalid",
+                            "title": "Missing URL",
+                            "url": "",
+                            "category": "科技 / 研究",
+                            "message": "缺少订阅地址",
+                        },
+                    ],
+                },
+            )
+            persisted = Store(path)
+            self.assertEqual(
+                {
+                    feed["url"]: (feed["title"], feed["category"])
+                    for feed in persisted.feeds()
+                },
+                {
+                    existing_url: ("Original", "Saved"),
+                    new_url: ("研究 & 阅读", "科技 / 研究"),
+                },
+            )
+            self.assertEqual(persisted.articles(), [])
+            self.assertTrue(all(not feed["last_fetched_at"] for feed in persisted.feeds()))
+
+    def test_raw_invalid_batches_are_rejected_before_writing(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "subscriptions.json"
+            store = Store(path)
+            store.add_feed("https://example.com/existing.xml", title="Original")
+            original_bytes = path.read_bytes()
+            original_feeds = store.feeds()
+
+            for invalid_entry in (None, "", {}, {"url": "file:///tmp/feed.xml"}):
+                with self.subTest(entry=invalid_entry):
+                    with self.assertRaises(ValueError):
+                        import_selected(
+                            store,
+                            [
+                                {"url": "https://example.org/partial.xml", "title": "New"},
+                                invalid_entry,
+                            ],
+                        )
+                    self.assertEqual(store.feeds(), original_feeds)
+                    self.assertEqual(Store(path).feeds(), original_feeds)
+                    self.assertEqual(path.read_bytes(), original_bytes)
+
     def test_confirmation_is_idempotent_and_preserves_existing_reading_state(self) -> None:
         with TemporaryDirectory() as directory:
             store = Store(Path(directory) / "subscriptions.json")
@@ -116,8 +219,54 @@ class SubscriptionOpmlImportTests(unittest.TestCase):
             first_result = import_selected(store, imported_feeds)
             second_result = import_selected(store, imported_feeds)
 
-            self.assertEqual(first_result, {"added": 1, "skipped": 1})
-            self.assertEqual(second_result, {"added": 0, "skipped": 2})
+            self.assertEqual(
+                first_result,
+                {
+                    "added": 1,
+                    "skipped": 1,
+                    "invalid": 0,
+                    "entries": [
+                        {
+                            "status": "existing",
+                            "title": "Changed title",
+                            "url": existing_url,
+                            "category": "",
+                            "message": "预览时已存在，已跳过",
+                        },
+                        {
+                            "status": "added",
+                            "title": "New feed",
+                            "url": new_url,
+                            "category": "",
+                            "message": "已新增订阅",
+                        },
+                    ],
+                },
+            )
+            self.assertEqual(
+                second_result,
+                {
+                    "added": 0,
+                    "skipped": 2,
+                    "invalid": 0,
+                    "entries": [
+                        {
+                            "status": "existing",
+                            "title": "Changed title",
+                            "url": existing_url,
+                            "category": "",
+                            "message": "预览时已存在，已跳过",
+                        },
+                        {
+                            "status": "existing",
+                            "title": "New feed",
+                            "url": new_url,
+                            "category": "",
+                            "message": "订阅已存在，已跳过",
+                        },
+                    ],
+                },
+            )
             feeds_by_url = {feed["url"]: feed for feed in store.feeds()}
             self.assertEqual(feeds_by_url[existing_url]["title"], "Original title")
             self.assertEqual(feeds_by_url[new_url]["last_fetched_at"], "")

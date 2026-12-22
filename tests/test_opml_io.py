@@ -102,7 +102,37 @@ class OpmlIoTests(unittest.TestCase):
                 ],
             )
 
-            self.assertEqual(result, {"added": 1, "skipped": 2})
+            self.assertEqual(
+                result,
+                {
+                    "added": 1,
+                    "skipped": 2,
+                    "invalid": 0,
+                    "entries": [
+                        {
+                            "status": "existing",
+                            "title": "Replacement",
+                            "url": existing_url,
+                            "category": "Changed",
+                            "message": "订阅已存在，已跳过",
+                        },
+                        {
+                            "status": "added",
+                            "title": "Repeated",
+                            "url": repeated_url,
+                            "category": "News",
+                            "message": "已新增订阅",
+                        },
+                        {
+                            "status": "duplicate",
+                            "title": "Repeated again",
+                            "url": repeated_url,
+                            "category": "Other",
+                            "message": "文件内重复，已跳过",
+                        },
+                    ],
+                },
+            )
             feeds = {feed["url"]: feed for feed in store.feeds()}
             self.assertEqual(set(feeds), {existing_url, repeated_url})
             self.assertEqual(feeds[existing_url]["category"], "Original")
@@ -117,7 +147,23 @@ class OpmlIoTests(unittest.TestCase):
                 [{"url": "https://example.com/uncategorized.xml", "title": "No category"}],
             )
 
-            self.assertEqual(result, {"added": 1, "skipped": 0})
+            self.assertEqual(
+                result,
+                {
+                    "added": 1,
+                    "skipped": 0,
+                    "invalid": 0,
+                    "entries": [
+                        {
+                            "status": "added",
+                            "title": "No category",
+                            "url": "https://example.com/uncategorized.xml",
+                            "category": "",
+                            "message": "已新增订阅",
+                        }
+                    ],
+                },
+            )
             self.assertEqual(store.feeds()[0]["category"], "")
 
     def test_export_then_import_preserves_addresses_and_categories(self) -> None:
@@ -143,7 +189,30 @@ class OpmlIoTests(unittest.TestCase):
             parsed = parse_opml(exported)
             result = import_selected(target, parsed)
 
-            self.assertEqual(result, {"added": 2, "skipped": 0})
+            self.assertEqual(
+                result,
+                {
+                    "added": 2,
+                    "skipped": 0,
+                    "invalid": 0,
+                    "entries": [
+                        {
+                            "status": "added",
+                            "title": "Uncategorized",
+                            "url": "https://example.org/uncategorized.xml",
+                            "category": "",
+                            "message": "已新增订阅",
+                        },
+                        {
+                            "status": "added",
+                            "title": "Weekly AI",
+                            "url": "HTTPS://Example.com/weekly.xml",
+                            "category": "Technology / AI",
+                            "message": "已新增订阅",
+                        },
+                    ],
+                },
+            )
             self.assertEqual(
                 {feed["url"]: feed["category"] for feed in target.feeds()}, expected
             )

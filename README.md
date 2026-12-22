@@ -225,48 +225,73 @@ python3 -m feedloom opml export --title "新闻订阅备份" --output news-subsc
 
 网页首页订阅管理栏提供真实的「导出范围」和「导出 OPML」入口：默认导出全部订阅；选择某个分组后，点击按钮即可下载 `feedloom-subscriptions.opml`。下载按钮调用 `/subscriptions.opml`；分组导出使用 `/subscriptions.opml?group=新闻`，并包含该分组及其下级分组。CI 冒烟会启动本地网页服务，实际请求全量和分组下载路由，并核对导出的订阅标题与地址。
 
-网页导入使用首页顶部的「导入 OPML」按钮：选择 `.opml` 或 `.xml` 文件，核对新增、已存在、重复及无效条目，再点击「确认导入所选订阅」。取消预览不会写入；确认后页面会显示实际新增与跳过数量，并打开现有「订阅文章」列表。导入本身不联网，也不会改动已有订阅或文章阅读状态；点击「更新订阅源」后才会抓取文章。
+OPML 用于在 Feedloom 和其他 RSS/Atom 阅读器之间迁移订阅。文件保存订阅标题、订阅地址、站点链接、订阅类型和分组。Feedloom 用 `新闻 / 国际` 这样的路径显示嵌套分组，导出时还原分组层级。要备份文章、已读状态、收藏、稍后阅读队列和阅读笔记，还需备份本地数据库文件。
 
-将源实例导出的 `subscriptions.opml` 复制到目标实例后，先预览，再确认导入，最后抓取文章：
+### 导入订阅
+
+将源阅读器导出的 `subscriptions.opml` 复制到目标实例，先预览，再确认导入。
 
 ```sh
 python3 -m feedloom opml preview subscriptions.opml
 python3 -m feedloom opml import subscriptions.opml
-python3 -m feedloom update
 ```
 
-`preview` 只预览，不写入数据库；`import` 会再次显示预览，并在 `[y/N]` 提示中等待确认。预览会区分可新增订阅、文件内重复、当前已存在和无效项；导入只添加有效的新订阅，跳过重复与无效项，不覆盖已有订阅。无人值守时，将上面的 `import` 命令替换为以下命令即可，无须导入两次：
+预览会区分可新增订阅、文件内重复、已存在和无效条目。`import` 会再次显示预览，在 `[y/N]` 提示处输入 `y` 即可添加有效的新订阅。确认后，终端会逐条显示订阅标题、地址、分组和导入结果。
+
+自动化脚本可用 `--confirm` 直接确认，用 `--json` 获取最终结果。
 
 ```sh
-python3 -m feedloom opml import subscriptions.opml --confirm
+python3 -m feedloom opml import subscriptions.opml --confirm --json
 ```
 
-OPML 保留订阅标题、RSS/Atom 订阅地址、站点链接、订阅类型和分组层级；嵌套分组在 Feedloom 中以 `新闻 / 国际` 这样的路径保存，导出时重建层级。它不包含文章内容、已读/未读状态、收藏、稍后阅读队列或阅读笔记，因此不是完整数据库备份。
+`added` 是新增数，`skipped` 包含已存在和文件内重复，`invalid` 是无法导入的条目数。`entries` 按文件顺序给出每条记录的标题 `title`、地址 `url`、分组 `category`、状态 `status` 和说明 `message`。状态包括 `added`、`existing`、`duplicate` 和 `invalid`。旧命令 `python3 -m feedloom import-opml subscriptions.opml --yes --json` 提供相同的结果。
 
-导出、预览和 CLI 导入仅处理订阅清单，不联网；CLI 导入不会抓取文章。目标实例执行 `update` 后才会联网获取订阅源当前提供的文章，不能据此恢复源实例的完整文章历史或阅读状态。
+在网页首页点击「导入 OPML」，选择 `.opml` 或 `.xml` 文件。核对预览并勾选需要新增的订阅，然后点击「确认导入所选订阅」。网页会打开「订阅文章」，并逐条显示「新增」「已存在」「重复」或「无法导入」及对应说明。未勾选的可新增条目计为「未选择」。
 
-### 使用示例 OPML 导入
+预览和导入均在本地完成。预览只读取文件和已有订阅，确认导入时才写入有效的新订阅。导入后运行 `python3 -m feedloom update`，或在网页上点击「更新订阅源」，即可抓取订阅源当前提供的文章。
 
-仓库中的 `examples/opml-subscription-import-example.opml` 是带有中文标题和嵌套分组的导入示例。文件中的 `example.com` 和 `example.org` 地址是保留的占位域名，只用于演示 OPML 解析、预览和分组导入，不是可抓取的真实 RSS/Atom 源；实际订阅前请替换为有效地址。
+### 用脱敏示例练习导入
 
-在仓库根目录中，可先用独立数据库预览并导入示例。CLI 会再次显示预览，并在 `[y/N]` 提示时等待确认；也可以用 `--confirm` 跳过交互确认。导入后用 `list` 核对订阅标题和分组：
+脱敏示例包含中文标题、嵌套分组，以及 RSS 和 Atom 条目。示例使用保留域名 `example.invalid`，用于练习预览和导入。若要在导入后抓取文章，可使用下文的本地 RSS 示例。[查看脱敏 OPML 示例](examples/opml_import/subscriptions.opml)
+
+在仓库根目录运行以下命令。先在临时数据库中添加一条已有订阅，再预览和导入示例。在 `[y/N]` 提示处输入 `y` 确认。
 
 ```sh
-demo_dir=$(mktemp -d)
-export FEEDLOOM_DB="$demo_dir/feedloom.json"
-python3 -m feedloom opml preview examples/opml-subscription-import-example.opml
-python3 -m feedloom opml import examples/opml-subscription-import-example.opml
-python3 -m feedloom list
+(
+  opml_import_demo_dir=$(mktemp -d "${TMPDIR:-/tmp}/feedloom-opml-import.XXXXXX")
+  trap 'rm -rf "$opml_import_demo_dir"' EXIT
+  export FEEDLOOM_DB="$opml_import_demo_dir/feedloom.json"
+  python3 -m feedloom add https://example.invalid/reading/atom.xml --title "演示预存订阅"
+  python3 -m feedloom opml preview examples/opml_import/subscriptions.opml
+  python3 -m feedloom opml import examples/opml_import/subscriptions.opml
+  python3 -m feedloom list
+)
 ```
 
-若要从网页完成同一流程，可在另一个终端为网页应用指定一个新的临时数据库并启动应用：
+确认后预期看到以下结果。
+
+| 文件中的标题 | 导入结果 | 说明 |
+| --- | --- | --- |
+| 新订阅示例 | 新增 | 保存到 `示例订阅 / 技术` 分组 |
+| 文件内重复示例 | 重复 | 地址与第一条相同 |
+| 已有订阅示例 | 已存在 | 地址已订阅，订阅列表中的标题是「演示预存订阅」 |
+| 无效订阅示例 | 无法导入 | 缺少 `xmlUrl` 地址 |
+
+`list` 会列出「新订阅示例」和「演示预存订阅」两条订阅。
+
+也可在另一个临时数据库中添加同一条已有订阅，再启动网页。
 
 ```sh
-web_demo_dir=$(mktemp -d)
-FEEDLOOM_DB="$web_demo_dir/feedloom.json" python3 -m feedloom web
+(
+  opml_web_demo_dir=$(mktemp -d "${TMPDIR:-/tmp}/feedloom-opml-web.XXXXXX")
+  trap 'rm -rf "$opml_web_demo_dir"' EXIT
+  export FEEDLOOM_DB="$opml_web_demo_dir/feedloom.json"
+  python3 -m feedloom add https://example.invalid/reading/atom.xml --title "演示预存订阅"
+  python3 -m feedloom web
+)
 ```
 
-打开 <http://127.0.0.1:8000>，点击首页的「导入 OPML」，选择 `examples/opml-subscription-import-example.opml`，检查预览中的标题、分组和勾选项，再点击「确认导入所选订阅」。确认后会打开现有文章列表；由于示例地址是占位域名，刷新时无法获取文章是预期结果，不代表 OPML 导入失败。换成真实订阅地址后，点击「更新订阅源」抓取，并可在「订阅源状态」查看结果或重试。
+打开 <http://127.0.0.1:8000>，通过首页的「导入 OPML」选择 `examples/opml_import/subscriptions.opml`。核对预览中的四条记录，勾选「新订阅示例」，点击「确认导入所选订阅」，再核对上表的四种结果。
 
 ### 本地中文 OPML 示例
 
@@ -369,6 +394,7 @@ python3 -m pip install playwright
 python3 -m playwright install --with-deps chromium
 python3 -m feedloom smoke
 python3 scripts/smoke_feedloom_opml_export.py
+python3 scripts/smoke_feedloom_opml_import.py
 python3 scripts/smoke_reading_queue.py
 python3 scripts/smoke_reading_list_markdown.py
 python3 scripts/smoke_reading_list.py
@@ -397,6 +423,12 @@ python3 scripts/smoke_feedloom_current_ci_recovery.py
 ```
 
 脚本使用临时 RSS 服务、独立数据库和真实 Chromium；结束时输出网页运行地址及产物目录，并保留文章详情/下载完成截图、实际下载的 `offline-reading.html`、网页日志和状态快照。可传入 `--artifacts-dir <目录>` 指定产物位置。若本机已安装 Playwright 与其兼容的 Chromium，可省略浏览器安装命令。
+
+独立验证 CLI 导入只需 Python 标准库。脚本使用真实的 `import-opml` 和 `opml import` 命令，在临时数据库导入上面的脱敏示例，核对四种逐条结果、订阅列表和中文分组，并确认重复导入时新增数量为零。
+
+```sh
+python3 scripts/smoke_feedloom_opml_import.py
+```
 
 要独立验证网页 OPML 导入与抓取链路，可运行：
 
