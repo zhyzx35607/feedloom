@@ -133,7 +133,7 @@ def parse_feed(data: bytes, source_url: str) -> tuple[str, str, list[dict]]:
     return _plain(feed_title), site_url, entries
 
 
-def refresh(store, url: str | None = None) -> dict:
+def refresh(store, url: str | None = None, timeout: float = 20.0) -> dict:
     """Fetch selected subscriptions and save new articles locally."""
     if url:
         feed = store.get_feed(url)
@@ -161,7 +161,7 @@ def refresh(store, url: str | None = None) -> dict:
                 feed["url"],
                 headers={"User-Agent": "Feedloom/1.0 (+https://github.com/zhyzx35607/feedloom)"},
             )
-            with urllib.request.urlopen(request, timeout=20) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 final_url = response.geturl()
                 data = response.read(5_000_001)
             if len(data) > 5_000_000:
@@ -199,7 +199,11 @@ def refresh(store, url: str | None = None) -> dict:
                 feed_result["redirect_url"] = final_url
             result["feeds"].append(feed_result)
         except Exception as exc:
-            error = str(exc)
+            reason = getattr(exc, "reason", None)
+            if isinstance(exc, TimeoutError) or isinstance(reason, TimeoutError):
+                error = f"请求超时（超过 {timeout:g} 秒）"
+            else:
+                error = str(exc)
             if hasattr(exc, "geturl"):
                 final_url = exc.geturl()
             recorded = store.record_feed_failure(

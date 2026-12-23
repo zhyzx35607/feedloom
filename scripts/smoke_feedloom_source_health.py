@@ -22,7 +22,10 @@ def require(condition: bool, message: str) -> None:
 
 
 def run_cli(
-    database: Path, *arguments: str, expected_returncode: int = 0
+    database: Path,
+    *arguments: str,
+    expected_returncode: int = 0,
+    process_timeout: float = 30,
 ) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(
         [sys.executable, "-m", "feedloom", "--db", str(database), *arguments],
@@ -30,7 +33,7 @@ def run_cli(
         capture_output=True,
         text=True,
         encoding="utf-8",
-        timeout=30,
+        timeout=process_timeout,
     )
     if result.returncode != expected_returncode:
         output = "\n".join(part for part in (result.stdout, result.stderr) if part).strip()
@@ -44,7 +47,7 @@ def run_cli(
 def run() -> None:
     # Keep the database outside the repository so this check leaves no state behind.
     temporary_root = os.environ.get("TMPDIR") or None
-    with running_server() as fixture:
+    with running_server(timeout_delay=1.0) as fixture:
         with tempfile.TemporaryDirectory(
             prefix="feedloom-source-health-", dir=temporary_root
         ) as directory:
@@ -55,22 +58,39 @@ def run() -> None:
             invalid_url = fixture.urls["invalid"]
             recovering_url = fixture.urls["recovering"]
 
-            for url in (
-                healthy_url,
-                unavailable_url,
-                timeout_url,
-                invalid_url,
-                recovering_url,
-            ):
-                run_cli(database, "add", url)
+            named_sources = (
+                (healthy_url, "Feedloom 脱敏健康源"),
+                (unavailable_url, "本地不可用源"),
+                (timeout_url, "本地超时源"),
+                (invalid_url, "本地无效订阅"),
+                (recovering_url, "本地恢复源"),
+            )
+            for url, title in named_sources:
+                run_cli(database, "add", url, "--title", title)
 
-            updated = run_cli(database, "update", expected_returncode=1)
-            require(updated.stdout.count("更新成功：") == 1, "健康源未成功更新")
-            require(updated.stderr.count("更新失败：") == 4, "失败源数量不符合预期")
-            require("503" in updated.stderr, "更新结果未报告 HTTP 503")
-            require("504" in updated.stderr, "更新结果未报告 HTTP 504")
-            require("不是有效的 RSS/Atom XML" in updated.stderr, "更新结果未报告无效 XML")
-
+            for url, title in named_sources:
+                timeout_options = ("--timeout", "0.1") if url == timeout_url else ()
+                result = run_cli(
+                    database,
+                    "source-health",
+                    "retry",
+                    url,
+                    *timeout_options,
+                    expected_returncode=0 if url == healthy_url else 1,
+                    process_timeout=10,
+                )
+                combined = "\n".join((result.stdout, result.stderr))
+                require(title in combined, f"正式重试结果未展示源名称：{title}")
+                require(
+                    ("抓取成功：" in combined) == (url == healthy_url),
+                    f"正式重试结果未正确报告成功或失败：{title}",
+                )
+                if url == timeout_url:
+                    require("请求超时" in combined, "正式重试未说明请求超时")
+                elif url == invalid_url:
+                    require("不是有效的 RSS/Atom XML" in combined, "正式重试未说明订阅内容无效")
+                elif url == unavailable_url or url == recovering_url:
+                    require("503" in combined, f"正式重试未报告 HTTP 503：{title}")
             health_by_url = {
                 row["url"]: row for row in Store(database).feed_health()
             }
@@ -88,7 +108,7 @@ def run() -> None:
             require(listed.stdout.count("失败（待重试）") == 4, "状态列表未展示四个待重试源")
             require("最近错误：" in listed.stdout, "状态列表未展示最近错误")
             require("503" in listed.stdout, "状态列表未展示 HTTP 503")
-            require("504" in listed.stdout, "状态列表未展示 HTTP 504")
+            require("请求超时" in listed.stdout, "状态列表未展示请求超时原因")
             require("不是有效的 RSS/Atom XML" in listed.stdout, "状态列表未展示无效 XML")
 
             abnormal = run_cli(database, "source-health", "list", "--abnormal")
@@ -101,12 +121,33 @@ def run() -> None:
                 )
 
             duplicate_refresh = run_cli(database, "source-health", "retry", healthy_url)
-            require("抓取成功：" in duplicate_refresh.stdout, "健康源重复刷新未成功")
-            require("新增：0 篇" in duplicate_refresh.stdout, "健康源重复刷新产生重复文章")
+            require("Feedloom 脱敏健康源" in duplicate_refresh.stdout, "再次检查未展示健康源名称")
+            require("抓取成功：" in duplicate_refresh.stdout, "健康源再次检查未成功")
+            require("新增：0 篇" in duplicate_refresh.stdout, "健康源再次检查产生重复文章")
             healthy_after_retry = {
                 row["url"]: row for row in Store(database).feed_health()
             }[healthy_url]
             require(healthy_after_retry["article_count"] == 2, "健康源重复刷新后文章数量不正确")
+
+            for url, title in ((timeout_url, "本地超时源"), (invalid_url, "本地无效订阅")):
+                timeout_options = ("--timeout", "0.1") if url == timeout_url else ()
+                retried_failure = run_cli(
+                    database,
+                    "source-health",
+                    "retry",
+                    url,
+                    *timeout_options,
+                    expected_returncode=1,
+                    process_timeout=10,
+                )
+                combined = "\n".join((retried_failure.stdout, retried_failure.stderr))
+                require(title in combined, f"失败源再次检查未展示名称：{title}")
+                require("抓取失败：" in combined, f"失败源再次检查未报告失败：{title}")
+                require(
+                    ("请求超时" in combined) if url == timeout_url else
+                    ("不是有效的 RSS/Atom XML" in combined),
+                    f"失败源再次检查未保留可理解的原因：{title}",
+                )
 
             fixture.set_recovery_available(True)
             retried = run_cli(database, "source-health", "retry", recovering_url)
@@ -150,6 +191,10 @@ def run() -> None:
                     after_retry_by_url[url]["id"] in abnormal_after_retry.stdout,
                     f"持续失败源 {url} 从异常列表消失",
                 )
+
+            rechecked = {row["url"]: row for row in Store(database).feed_health()}
+            require(rechecked[timeout_url]["consecutive_failures"] == 2, "超时源再次检查未累计失败次数")
+            require(rechecked[invalid_url]["consecutive_failures"] == 2, "无效源再次检查未累计失败次数")
 
     print("Feedloom source-health smoke test passed.")
 
