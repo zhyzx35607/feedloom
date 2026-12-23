@@ -5,7 +5,7 @@ ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$ROOT"
 : "${TMPDIR:?请先设置 TMPDIR；所有临时文件必须位于指定目录中。}"
 
-exec python3 - "$ROOT" <<'PY'
+exec "${FEEDLOOM_SMOKE_PYTHON:-python3}" - "$ROOT" <<'PY'
 from __future__ import annotations
 
 import base64
