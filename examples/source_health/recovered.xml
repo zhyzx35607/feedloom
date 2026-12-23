@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Feedloom 脱敏恢复源</title>
+    <link>/source-health</link>
+    <description>恢复后返回的确定性 RSS 响应。</description>
+    <item>
+      <title>恢复源的既有文章</title>
+      <link>/source-health/articles/recovery-existing</link>
+      <guid>/source-health/articles/recovery-existing</guid>
+      <description>该文章在恢复前后都存在，用于验证重试不会重复保存。</description>
+      <pubDate>Tue, 22 Dec 2026 07:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>恢复源重新上线后的文章</title>
+      <link>/source-health/articles/recovery-new</link>
+      <guid>/source-health/articles/recovery-new</guid>
+      <description>该文章只在恢复后的响应中出现，用于验证重复检查能够保存新增文章。</description>
+      <pubDate>Tue, 22 Dec 2026 06:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -43,6 +44,16 @@ class _ChineseArgumentParser(argparse.ArgumentParser):
         )
 
 
+def _positive_timeout(value: str) -> float:
+    try:
+        timeout = float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("超时秒数必须是正数") from exc
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise argparse.ArgumentTypeError("超时秒数必须是正数")
+    return timeout
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = _ChineseArgumentParser(
         prog="feedloom",
@@ -77,6 +88,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     health_retry = health_commands.add_parser("retry", help="立即重试单个订阅源")
     health_retry.add_argument("identifier", help="订阅源网址或 ID（可用 list 查看）")
+    health_retry.add_argument(
+        "--timeout",
+        type=_positive_timeout,
+        default=20.0,
+        help="单源抓取超时秒数（默认 20）",
+    )
 
     import_opml = commands.add_parser(
         "import-opml", help="预览并导入 OPML 订阅清单"
@@ -895,13 +912,13 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"  跳转候选地址：{feed['redirect_candidate_url']}")
             return 0
 
-        result = refresh(store, args.identifier)
+        current_feed = store.get_feed(args.identifier) or {}
+        result = refresh(store, args.identifier, timeout=args.timeout)
         errors = result.get("errors", [])
         feed_result = next(iter(result.get("feeds", [])), {})
         redirect_error = next(
             (error for error in errors if error.get("redirect_url")), {}
         )
-        current_feed = store.get_feed(args.identifier) or {}
         redirect_url = (
             feed_result.get("redirect_url")
             or redirect_error.get("redirect_url")
@@ -914,8 +931,11 @@ def main(argv: list[str] | None = None) -> int:
         )
         if errors:
             for error in errors:
+                title = current_feed.get("title") or error.get("url") or args.identifier
+                feed_id = current_feed.get("id")
+                source_label = f"{title} [{feed_id}]" if feed_id else str(title)
                 print(
-                    f"抓取失败：{error.get('url') or args.identifier}："
+                    f"抓取失败：{source_label}；错误："
                     f"{error.get('error', '未知错误')}"
                 )
         if redirect_url:

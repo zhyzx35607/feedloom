@@ -4,16 +4,61 @@ Feedloom 是一个本地运行的 RSS/Atom 阅读器：抓取订阅文章，按�
 
 ## 开始使用
 
-需要 Python 3.11 或更高版本。项目没有第三方 Python 运行依赖；在仓库根目录可直接运行 `python3 -m feedloom`，无需先安装。若已安装项目，也可以使用 `feedloom` 命令。`uv` 为可选工具。
+需要 Python 3.11 或更高版本。项目没有第三方 Python 运行依赖。在仓库根目录可直接运行 `python3 -m feedloom`，无需先安装；安装项目后也可以使用 `feedloom` 命令。`uv` 为可选工具。
 
-本地开发如需安装命令行入口，先设置临时目录，再在仓库根目录创建并激活虚拟环境，以可编辑模式安装：
+### 安装
+
+先设置临时目录。虚拟环境、pip 缓存和其他安装临时文件都放在 `$TMPDIR` 下，仓库目录不会创建虚拟环境：
 
 ```sh
 : "${TMPDIR:?请先设置 TMPDIR}"
-python3 -m venv "$TMPDIR/feedloom-venv"
-. "$TMPDIR/feedloom-venv/bin/activate"
+export XDG_CACHE_HOME="$TMPDIR/feedloom-cache"
+export PIP_CACHE_DIR="$XDG_CACHE_HOME/pip"
+export PYTHONPYCACHEPREFIX="$TMPDIR/feedloom-pycache"
+feedloom_venv="$TMPDIR/feedloom-venv"
+python3 -m venv "$feedloom_venv"
+. "$feedloom_venv/bin/activate"
 python3 -m pip install -e .
 ```
+
+### 一键验证
+
+内置冒烟命令会在临时目录中启动本地样例并检查订阅刷新、网页接口、OPML 和清单导出。它不需要 Playwright 或浏览器：
+
+```sh
+python3 -m feedloom smoke
+```
+
+### 一键启动本地演示
+
+下面整段命令会在后台启动样例 RSS 服务，使用临时数据库添加并刷新样例订阅，显示订阅源状态，然后启动网页应用。复制整段到仓库根目录执行即可：
+
+```sh
+set -eu
+: "${TMPDIR:?请先设置 TMPDIR}"
+export PYTHONPYCACHEPREFIX="$TMPDIR/feedloom-pycache"
+feedloom_demo_dir="$(mktemp -d "$TMPDIR/feedloom-demo.XXXXXX")"
+feedloom_feed_pid=""
+cleanup() {
+  if [ -n "$feedloom_feed_pid" ]; then
+    kill "$feedloom_feed_pid" 2>/dev/null || true
+    wait "$feedloom_feed_pid" 2>/dev/null || true
+  fi
+  rm -rf "$feedloom_demo_dir"
+}
+trap cleanup EXIT INT TERM
+
+export FEEDLOOM_DB="$feedloom_demo_dir/feedloom.json"
+python3 -m http.server --bind 127.0.0.1 --directory examples 8766 &
+feedloom_feed_pid="$!"
+feed_url="http://127.0.0.1:8766/sample-feed.xml"
+python3 -m feedloom add "$feed_url"
+python3 -m feedloom update
+python3 -m feedloom source-health list
+python3 -m feedloom web
+```
+
+网页启动后在浏览器打开 <http://127.0.0.1:8000>。按 `Ctrl+C` 停止网页应用，脚本会同时停止样例 RSS 服务并删除临时数据库。
 
 ### 用本地样例启动
 
@@ -383,31 +428,51 @@ python3 -m feedloom opml export --group "本地示例 / 中文阅读" \
 
 ## 订阅源状态与重试
 
-用 `health list` 查看每个订阅源的状态、最近成功时间、最近尝试时间、连续失败次数、已收录文章总数，以及最近错误摘要；检测到重定向时还会显示候选新地址。订阅概览另外区分「最近成功获取」的篇数和「累计文章」数。状态含义如下：`成功` 表示最近一次尝试未失败且距最近成功抓取不足 7 天；`待抓取` 表示还没有成功抓取记录且最近尝试未失败；`失败` 表示最近一次尝试未成功；`长期未更新` 表示距最近一次成功抓取已有 7 天或更久。失败会显示「待重试」；若上次成功也已久远，仍会同时提示长期未更新。`--abnormal` 会筛出待抓取、失败、长期未更新的来源，以及等待确认新地址的来源：
+### 检查订阅源状态
+
+使用 `source-health list` 查看所有订阅源的状态、最近成功时间、最近尝试时间、连续失败次数、已收录文章总数和最近错误摘要。`source-health` 也可以写成别名 `health`。检测到重定向时，输出会附带候选新地址；订阅概览另外区分「最近成功获取」的篇数和「累计文章」数：
 
 ```sh
+python3 -m feedloom source-health list
+python3 -m feedloom source-health list --abnormal
+# 等价的简写
 python3 -m feedloom health list
-python3 -m feedloom health list --abnormal
 ```
 
-可按订阅源网址或 ID 立即抓取单个来源，无须刷新其他来源。成功后会更新最近成功时间并清除失败计数和错误；失败会保留已有文章、已读状态、收藏及稍后阅读队列，只记录最近尝试、错误原因和连续失败次数。网页的「订阅源状态」页支持筛选异常来源并逐个重试；若来源跳转到新地址，CLI 会提示确认，输入 `y` 后才更新订阅地址；网页则可点「确认并更新地址」。
+`--abnormal` 只显示状态异常或有待确认重定向地址的订阅源。网页的「订阅源状态」页也支持切换到「仅显示异常订阅」并逐个重试。
+
+### 状态结果含义
+
+- `成功` 表示最近一次抓取成功，且距最近成功时间不足 7 天。
+- `待抓取` 表示尚未成功抓取过，最近一次尝试也没有记录失败。
+- `失败` 表示最近一次尝试失败。输出中的「待重试」表示需要再次执行抓取；如果最近成功时间也已超过 7 天，状态会同时显示「长期未更新」。
+- `长期未更新` 表示距最近一次成功抓取已满 7 天。该状态会在下一次成功抓取后恢复为 `成功`。
+
+### 重试单个订阅源
+
+按订阅源网址或 ID 立即抓取单个来源，不会刷新其他来源：
 
 ```sh
-python3 -m feedloom health retry <订阅源网址或ID>
+python3 -m feedloom source-health retry <订阅源网址或 ID>
+python3 -m feedloom source-health retry <订阅源网址或 ID> --timeout 5
 ```
 
-前文的本地样例可用于手动验证。保持终端一中的本地 RSS 服务运行，在终端二中沿用 `$feed_url` 和 `$FEEDLOOM_DB`：初次抓取后，`health list` 应显示成功；停止终端一的服务，再执行以下命令，预期会报告连接失败并以状态码 1 退出，同时异常列表显示该来源待重试：
+成功时命令以退出码 0 结束，展示订阅源名称、更新最近成功时间并清除失败计数与错误摘要，同时列出本次抓取文章数和新增文章。失败时以退出码 1 结束，展示订阅源名称和失败原因，保留已有文章、已读状态、收藏及稍后阅读队列，只记录最近尝试时间、错误原因和连续失败次数。CLI 默认请求超时为 20 秒，可用 `--timeout` 调整；网页单源重试使用默认超时，并遵循相同的状态记录规则。
+
+来源跳转到新地址时，CLI 会询问是否更新订阅地址，输入 `y`、`yes` 或 `是` 才会更新，其他输入会保留原地址；网页中点击「确认并更新地址」才会保存候选地址。
+
+前文的一键演示也可用于手动验证。保持样例 RSS 服务运行，在另一个终端中沿用 `$feed_url` 和 `$FEEDLOOM_DB`。初次抓取后，`source-health list` 应显示 `成功`。停止 RSS 服务，再执行以下命令，预期会报告连接失败并以退出码 1 结束，同时异常列表显示该来源待重试：
 
 ```sh
-python3 -m feedloom health retry "$feed_url"
-python3 -m feedloom health list --abnormal
+python3 -m feedloom source-health retry "$feed_url"
+python3 -m feedloom source-health list --abnormal
 ```
 
-在终端一重新启动本地 RSS 服务后，在终端二再次重试并检查状态：
+重新启动本地 RSS 服务后，再次重试并检查状态：
 
 ```sh
-python3 -m feedloom health retry "$feed_url"
-python3 -m feedloom health list
+python3 -m feedloom source-health retry "$feed_url"
+python3 -m feedloom source-health list
 ```
 
 自动回放可运行 `python3 scripts/smoke_feed_health_retry.py`，无需 Playwright 或浏览器，覆盖范围见「数据与验证」。CLI/网页路由测试可运行 `python3 -m unittest discover -s tests -p 'test_source_health_smoke.py'`。
@@ -515,6 +580,7 @@ python scripts/smoke_feedloom_offline_reading.py
 要验证订阅源状态和单源重试，可运行以下冒烟脚本。它使用临时数据库和本地 HTTP RSS 服务，通过真实 CLI 与运行中的网页 HTTP API 回放成功 → HTTP 503 失败 → 恢复；检查状态、错误原因、异常筛选、单源重试不影响其他来源、恢复后新增文章和列表更新，以及失败、恢复和再次刷新后已有文章的 ID、已读时间与收藏保持不变。无需 Playwright 或浏览器：
 
 ```sh
+python3 scripts/smoke_feedloom_source_health.py
 python3 scripts/smoke_feed_health_retry.py
 ```
 
