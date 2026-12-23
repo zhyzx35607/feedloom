@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Feedloom 脱敏健康源</title>
+    <link>/source-health</link>
+    <description>用于本地健康状态演示的确定性 RSS 响应。</description>
+    <item>
+      <title>健康源的第一篇本地文章</title>
+      <link>/source-health/articles/healthy-1</link>
+      <guid>/source-health/articles/healthy-1</guid>
+      <description>这篇合成文章用于验证成功抓取和文章数量。</description>
+      <pubDate>Tue, 22 Dec 2026 09:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>健康源的第二篇本地文章</title>
+      <link>/source-health/articles/healthy-2</link>
+      <guid>/source-health/articles/healthy-2</guid>
+      <description>这篇合成文章用于验证重复检查不会产生重复记录。</description>
+      <pubDate>Tue, 22 Dec 2026 08:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Feedloom 脱敏损坏源</title>
+    <description>此响应故意缺少 XML 结束标签。</description>
+    <item>
+      <title>无法解析的本地文章
+      <link>/source-health/articles/invalid</link>
+    </item>
+  </channel>
+</rss>
