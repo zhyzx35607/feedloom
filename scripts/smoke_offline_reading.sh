@@ -240,7 +240,7 @@ try:
     online.add_init_script(f"window.{MALICIOUS_SCRIPT_MARKER} = false;")
     page = online.new_page()
     downloads = []
-    page.on("download", downloads.append)
+    page.on("download", lambda download: downloads.append(download))
     capture_browser_errors(page, browser_errors["online"])
     page.route(base_url + "/favicon.ico", lambda route: route.fulfill(status=204, body=""))
     page.goto(base_url + "/", wait_until="networkidle")
