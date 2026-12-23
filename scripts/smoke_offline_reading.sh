@@ -5,7 +5,7 @@ ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 cd "$ROOT"
 : "${TMPDIR:?请先设置 TMPDIR；所有临时文件必须位于指定目录中。}"
 
-exec python3 - "$ROOT" <<'PY'
+exec "${FEEDLOOM_SMOKE_PYTHON:-python3}" - "$ROOT" <<'PY'
 from __future__ import annotations
 
 import base64
@@ -240,7 +240,7 @@ try:
     online.add_init_script(f"window.{MALICIOUS_SCRIPT_MARKER} = false;")
     page = online.new_page()
     downloads = []
-    page.on("download", downloads.append)
+    page.on("download", lambda download: downloads.append(download))
     capture_browser_errors(page, browser_errors["online"])
     page.route(base_url + "/favicon.ico", lambda route: route.fulfill(status=204, body=""))
     page.goto(base_url + "/", wait_until="networkidle")
