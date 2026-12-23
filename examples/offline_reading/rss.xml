@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>本地 RSS · 中文正文</title>
+    <link>https://articles.example.com/</link>
+    <description>仅供本地离线阅读冒烟使用的合成样例。</description>
+    <item>
+      <title>离线正文：中文标题 &amp; 标点「优先」</title>
+      <link>https://articles.example.com/fulltext</link>
+      <guid>offline-reading-fulltext</guid>
+      <author>中文作者 · 林</author>
+      <pubDate>Tue, 22 Dec 2026 08:00:00 GMT</pubDate>
+      <description>重新抓取 RSS 的摘要内容不应覆盖已保存全文。</description>
+      <content:encoded><![CDATA[__ARTICLE_HTML__]]></content:encoded>
+    </item>
+    <item>
+      <title>未选择文章：不得出现在阅读包</title>
+      <link>https://articles.example.com/unselected</link>
+      <guid>offline-reading-unselected</guid>
+      <author>哨兵作者</author>
+      <pubDate>Mon, 21 Dec 2026 08:00:00 GMT</pubDate>
+      <description>未选哨兵正文：该文章不应导出。</description>
+    </item>
+  </channel>
+</rss>

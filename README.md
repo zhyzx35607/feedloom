@@ -569,13 +569,15 @@ python3 scripts/smoke_ci_recovery.py
 
 Markdown 清单脚本通过真实 CLI 和网页入口验证本地 RSS、队列重排、默认及发布日期范围导出、文件回读、导出前后状态和数据库内容不变，以及日期无匹配和空清单。
 
-离线 HTML 阅读包烟测会在 `$TMPDIR` 下创建隔离 Python 环境与本地 RSS 样例，用 Chromium 从网页导入订阅、选择文章并下载；随后停止应用和订阅源，在断网浏览器中打开文件。它检查正文与摘要标注、中文目录跳转、未选文章排除、原文链接、无外部请求及阅读状态不变，并保留下载文件、截图和执行记录。运行：
+离线 HTML 阅读包烟测会在 `$TMPDIR` 下创建隔离 Python 环境，使用 `examples/offline_reading/` 中的本地 RSS、Atom 和中文正文样例，通过正式 `python3 -m feedloom … web` 入口启动应用。Chromium 从网页导入订阅并刷新，重启确认中文订阅正文已保存，再搜索筛选并下载；这个链路不预置数据库，也不启用内部全文测试钩子。另一个明确分开的缓存回归场景检查已保存全文优先、未缓存图片占位、仅摘要导出与跳过摘要后的中文空结果提示（不生成空包）。随后停止应用和订阅源，在全新断网浏览器中打开三个下载文件，检查目录跳转、未选文章排除、无自动远程加载、不泄漏凭据或内部地址，以及已读和收藏状态不变；下载文件、截图和执行记录会保留。运行：
 
 ```sh
-python scripts/smoke_feedloom_offline_reading.py
+python3 scripts/smoke_feedloom_offline_reading.py
 ```
 
 脚本复用已有的 Playwright Chromium，不会下载浏览器；若浏览器位于其他位置，可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定可执行文件。所有临时产物均保留在 `$TMPDIR` 下。
+
+中文订阅正文通过 RSS `content:encoded` 获取，与抓取原文网页的“获取全文”不同。正式入口仍拒绝私网/环回原文地址；`tests/test_fulltext_reading_smoke.py` 使用已有、仅限精确本地源的内部测试钩子，独立验证原文全文获取、保存、失败回退和重启离线阅读，不将该钩子当作正式启动方式。HTML 净化、缺图安全链接、无联网及数据库字节不变的测试位于 `tests/test_offline_reading.py`。
 
 EPUB 导出由专用单元烟测验证，覆盖阅读包结构、章节顺序、中文内容、摘要跳过及网页下载接口；运行：
 

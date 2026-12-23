@@ -8,6 +8,7 @@ cd "$ROOT"
 exec python3 - "$ROOT" <<'PY'
 from __future__ import annotations
 
+import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -47,6 +48,9 @@ FULL_PARAGRAPHS = [
 FULL_SUMMARY = "重新抓取 RSS 的摘要内容不应覆盖已保存全文。"
 SUMMARY_TEXT = "仅保存的订阅摘要：这是可读内容，但不是全文。"
 SENTINEL_TEXT = "未选哨兵正文：该文章不应导出。"
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aB9sAAAAASUVORK5CYII="
+)
 
 
 def require(condition: bool, message: str) -> None:
@@ -73,9 +77,9 @@ def make_feed_server(filename: str, sample: str, feed_format: str, article_sampl
                     if feed_format == "atom"
                     else "application/rss+xml; charset=utf-8"
                 )
-            elif self.path == "/articles/fulltext" and article_sample is not None:
-                document = (ARTIFACTS / article_sample).read_bytes()
-                content_type = "text/html; charset=utf-8"
+            elif self.path == "/uncached-image.png":
+                document = PNG
+                content_type = "image/png"
             elif self.path == "/malicious.js?credential=" + SYNTHETIC_CREDENTIAL_CANARY:
                 document = f"window.{MALICIOUS_SCRIPT_MARKER} = true;".encode("utf-8")
                 content_type = "application/javascript; charset=utf-8"
@@ -96,7 +100,6 @@ def make_feed_server(filename: str, sample: str, feed_format: str, article_sampl
     origin = f"http://127.0.0.1:{server.server_port}"
     replacements = {
         "__FEED_ORIGIN__": origin,
-        "__ARTICLE_URL__": origin + "/articles/fulltext",
         "__CREDENTIAL_CANARY__": SYNTHETIC_CREDENTIAL_CANARY,
     }
 
@@ -106,9 +109,11 @@ def make_feed_server(filename: str, sample: str, feed_format: str, article_sampl
             content = content.replace(placeholder, value)
         return content.encode("utf-8")
 
-    fixture.write_bytes(load_sample(sample))
     if article_sample is not None:
-        (ARTIFACTS / article_sample).write_bytes(load_sample(article_sample))
+        article_html = load_sample(article_sample)
+        (ARTIFACTS / article_sample).write_bytes(article_html)
+        replacements["__ARTICLE_HTML__"] = article_html.decode("utf-8")
+    fixture.write_bytes(load_sample(sample))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     return server, thread, requests
@@ -132,13 +137,10 @@ def request_json(base_url: str, path: str, method: str = "GET", payload: dict | 
         raise RuntimeError(f"{method} {path} 返回 HTTP {error.code}：{body}") from error
 
 
-def start_web(database: Path, port: int, source_port: int, log) -> subprocess.Popen:
+def start_web(database: Path, port: int, log) -> subprocess.Popen:
     return subprocess.Popen(
-        [sys.executable, "-u", "-c",
-         "from feedloom.web import serve; import sys; "
-         "serve('127.0.0.1', int(sys.argv[1]), sys.argv[2], "
-         "_allowed_local_origin=('127.0.0.1', int(sys.argv[3])))",
-         str(port), str(database), str(source_port)],
+        [sys.executable, "-u", "-m", "feedloom", "--db", str(database),
+         "web", "--host", "127.0.0.1", "--port", str(port)],
         cwd=ROOT,
         stdout=log,
         stderr=subprocess.STDOUT,
@@ -227,7 +229,7 @@ try:
     database = ARTIFACTS / "feedloom.json"
     port = free_port()
     base_url = f"http://127.0.0.1:{port}"
-    web_process = start_web(database, port, feed_servers[0][0].server_port, log)
+    web_process = start_web(database, port, log)
     wait_for_web(web_process, base_url)
 
     playwright = sync_playwright().start()
@@ -237,6 +239,8 @@ try:
     online = browser.new_context(accept_downloads=True, viewport={"width": 1365, "height": 1000})
     online.add_init_script(f"window.{MALICIOUS_SCRIPT_MARKER} = false;")
     page = online.new_page()
+    downloads = []
+    page.on("download", downloads.append)
     capture_browser_errors(page, browser_errors["online"])
     page.route(base_url + "/favicon.ico", lambda route: route.fulfill(status=204, body=""))
     page.goto(base_url + "/", wait_until="networkidle")
@@ -287,7 +291,79 @@ try:
         "source-a.xml": ["/feed.xml"], "source-b.atom": ["/feed.atom"],
     }, f"未通过本地 RSS 与 Atom 源各抓取一次：{feed_request_logs}")
     require_browser_clean(browser_errors)
-    print("通过：真实界面 OPML 导入及刷新获取一个本地 RSS 和一个 Atom 源；恶意脚本未请求或执行。", flush=True)
+    print("通过：正式 CLI 启动；真实界面 OPML 导入及刷新获取一个本地 RSS 和一个 Atom 源；恶意脚本未请求或执行。", flush=True)
+
+    fetched = request_json(base_url, "/api/articles")["articles"]
+    fetched_by_title = {article["title"]: article for article in fetched}
+    require(set(fetched_by_title) == {FULL_TITLE, SUMMARY_TITLE, SENTINEL_TITLE},
+            "正式入口未获取全部 RSS、Atom 样例")
+    subscription_article = fetched_by_title[FULL_TITLE]
+    require(subscription_article["reading_status"]["kind"] == "订阅正文"
+            and all(paragraph in subscription_article["content"] for paragraph in FULL_PARAGRAPHS)
+            and not subscription_article.get("fulltext_text"),
+            "中文订阅正文不是从 RSS 获取，或被缓存全文预置替代")
+    initial_states = article_states(fetched)
+    write_json(ARTIFACTS / "subscription-states-before.json", initial_states)
+    page.goto("about:blank", wait_until="load")
+    stop_web(web_process)
+    persisted = Store(database).get_article(subscription_article["id"])
+    require(persisted["content"] == subscription_article["content"], "RSS 中文正文未持久化保存")
+    web_process = start_web(database, port, log)
+    wait_for_web(web_process, base_url)
+    page.goto(base_url + "/", wait_until="networkidle")
+    page.locator("#articlesTab").click()
+    with page.expect_response(lambda response: "/api/articles?" in response.url
+                              and "q=" in response.url) as filter_response_info:
+        page.locator("#search").fill("离线正文")
+    filtered = filter_response_info.value.json()["articles"]
+    require([article["id"] for article in filtered] == [subscription_article["id"]],
+            "正式界面搜索未将 RSS 中文正文筛选为唯一结果")
+    page.wait_for_function("document.querySelectorAll('#articles .article').length === 1")
+    require(FULL_TITLE in page.locator("#articles .article").inner_text(), "筛选后的页面不是中文正文")
+    page.locator("#selectEpubResults").click()
+    require(page.locator("#epubSelectionCount").inner_text() == "已选 1 篇", "未仅选中当前筛选结果")
+    page.locator("#epubTitle").fill(PACK_TITLE + " · 订阅正文")
+    source_requests_before = {name: list(paths) for name, paths in feed_request_logs.items()}
+    database_before = database.read_bytes()
+    with page.expect_response(lambda response: response.url == base_url + "/api/reading-html"
+                              and response.request.method == "POST") as subscription_response_info:
+        with page.expect_download() as subscription_download_info:
+            page.locator("#downloadReadingHtml").click()
+    subscription_response = subscription_response_info.value
+    require(subscription_response.status == 200 and subscription_response.request.post_data_json == {
+        "article_ids": [subscription_article["id"]], "title": PACK_TITLE + " · 订阅正文",
+        "summary_policy": "keep",
+    }, "正式筛选结果未通过网页导出入口下载")
+    subscription_download = subscription_download_info.value
+    subscription_html_path = ARTIFACTS / "subscription-reading.html"
+    subscription_download.save_as(subscription_html_path)
+    subscription_html = subscription_html_path.read_text(encoding="utf-8")
+    require(subscription_download.failure() is None and subscription_html.count("<article ") == 1
+            and all(paragraph.replace("&", "&amp;") in subscription_html for paragraph in FULL_PARAGRAPHS)
+            and "订阅正文" in subscription_html and SENTINEL_TITLE not in subscription_html,
+            "正式入口导出的中文订阅正文内容不正确")
+    subscription_after = article_states(request_json(base_url, "/api/articles")["articles"])
+    write_json(ARTIFACTS / "subscription-states-after.json", subscription_after)
+    require(subscription_after == initial_states and database.read_bytes() == database_before,
+            "正式订阅正文导出改变了阅读、收藏或数据库内容")
+    require(feed_request_logs == source_requests_before, "订阅正文导出请求了远程资源")
+    page.screenshot(path=str(ARTIFACTS / "filtered-subscription.png"), full_page=True)
+    page.locator("#clearEpubSelection").click()
+    with page.expect_response(lambda response: "/api/articles?" in response.url
+                              and "q=" in response.url):
+        page.locator("#search").fill("不匹配任何文章的合成关键词")
+    page.locator("#articles .empty").wait_for(state="visible")
+    require("没有找到文章。可以更新订阅源，或调整搜索词。" in page.locator("#articles .empty").inner_text(),
+            "无匹配筛选没有中文提示")
+    page.locator("#selectEpubResults").click()
+    require(page.locator("#epubSelectionCount").inner_text() == "已选 0 篇"
+            and page.locator("#downloadReadingHtml").is_disabled(), "空筛选结果仍可导出空包")
+    write_json(ARTIFACTS / "filter-results.json", {
+        "keyword": "离线正文", "article_ids": [article["id"] for article in filtered],
+        "empty_message": page.locator("#articles .empty").inner_text(),
+        "entrypoint": "python3 -m feedloom --db <database> web --host 127.0.0.1 --port <port>",
+    })
+    print("通过：未预置数据库，经正式入口获取、重启保存、中文搜索筛选并下载订阅正文；空筛选显示中文提示且禁用导出。", flush=True)
 
     page.goto("about:blank", wait_until="load")
     stop_web(web_process)
@@ -295,6 +371,16 @@ try:
     by_title = {article["title"]: article for article in store.articles(limit=None)}
     require(set(by_title) == {FULL_TITLE, SUMMARY_TITLE, SENTINEL_TITLE},
             f"测试样本文章不符合预期：{list(by_title)}")
+    image_url = f"http://127.0.0.1:{feed_servers[0][0].server_port}/uncached-image.png"
+    require(store.save_fulltext(
+        by_title[FULL_TITLE]["id"], FULL_TITLE,
+        f'<p>{FULL_PARAGRAPHS[0]}</p><img src="{image_url}" alt="Uncached field diagram">'
+        f'<p>{FULL_PARAGRAPHS[1]}</p>'
+        f'<a href="https://reader:{SYNTHETIC_CREDENTIAL_CANARY}@articles.example.com/more?'
+        f'auth={SYNTHETIC_CREDENTIAL_CANARY}&amp;topic=offline">安全原文跳转</a>'
+        '<a href="http://catalog.service.internal/private">内部链接占位</a>',
+        "\n\n".join(FULL_PARAGRAPHS),
+    ), "无法预置已有全文与缺图回归样例")
     require(store.mark_article_read(by_title[FULL_TITLE]["id"]), "无法预置全文文章的已读状态")
     require(store.toggle_article_favorite(by_title[FULL_TITLE]["id"]), "无法预置收藏状态")
     require(store.mark_article_read(by_title[SENTINEL_TITLE]["id"]), "无法预置未选文章的已读状态")
@@ -302,45 +388,21 @@ try:
     write_json(ARTIFACTS / "states-before.json", before)
     selected_ids = [by_title[title]["id"] for title in (FULL_TITLE, SUMMARY_TITLE)]
 
-    web_process = start_web(database, port, feed_servers[0][0].server_port, log)
+    web_process = start_web(database, port, log)
     wait_for_web(web_process, base_url)
     articles = request_json(base_url, "/api/articles")["articles"]
     require(article_states(articles) == before, "重启后预置的已读或收藏状态发生变化")
     statuses = {article["title"]: article["reading_status"]["kind"] for article in articles}
-    require(statuses[FULL_TITLE] == "摘要" and statuses[SUMMARY_TITLE] == "摘要",
-            f"抓取全文前测试样本未回退到订阅摘要：{statuses}")
-
-    page.goto(base_url + "/", wait_until="networkidle")
-    page.locator("#articlesTab").click()
-    fulltext_card = page.locator(f'#articles .article[data-article-id="{by_title[FULL_TITLE]["id"]}"]')
-    fulltext_card.locator("details.article-detail > summary").click()
-    with page.expect_response(lambda response: response.url == (
-            base_url + "/api/articles/" + by_title[FULL_TITLE]["id"] + "/fulltext")
-                              and response.request.method == "POST") as fulltext_response_info:
-        fulltext_card.get_by_role("button", name="获取全文").click()
-    fulltext_response = fulltext_response_info.value
-    fulltext_result = fulltext_response.json()
-    require(fulltext_response.status == 200 and fulltext_result.get("ok"),
-            f"界面获取全文失败：HTTP {fulltext_response.status} {fulltext_result}")
-    page.wait_for_function(
-        "document.querySelector('.fulltext-body')?.innerText.includes(arguments[0])",
-        arg=FULL_PARAGRAPHS[0],
-    )
-    full_body = fulltext_card.locator(".fulltext-body").inner_text()
-    require(all(paragraph in full_body for paragraph in FULL_PARAGRAPHS),
-            f"界面提取的正文缺少预期段落：{full_body}")
-    require("全文已保存在本地，可离线阅读。" in fulltext_card.locator(".fulltext-status").inner_text(),
-            "获取全文后未显示本地保存状态")
-    statuses = {article["title"]: article["reading_status"]["kind"]
-                for article in request_json(base_url, "/api/articles")["articles"]}
     require(statuses[FULL_TITLE] == "全文" and statuses[SUMMARY_TITLE] == "摘要",
             f"测试样本未覆盖全文优先及摘要回退：{statuses}")
-    require(feed_request_logs["source-a.xml"] == ["/feed.xml", "/articles/fulltext"],
-            f"全文不是从本地原文链接提取：{feed_request_logs['source-a.xml']}")
     selected = [store.get_article(article_id) for article_id in selected_ids]
     require(all(article is not None for article in selected), "无法重新读取导出文章")
     require(article_states(request_json(base_url, "/api/articles")["articles"]) == before,
-            "获取全文改变了文章已读或收藏状态")
+            "载入缓存全文改变了文章已读或收藏状态")
+    print("通过：独立缓存回归样例覆盖全文优先、未缓存图片和混合已读/收藏状态；不冒充正文获取链路。", flush=True)
+
+    page.goto(base_url + "/", wait_until="networkidle")
+    page.locator("#articlesTab").click()
 
     summary_id = by_title[SUMMARY_TITLE]["id"]
     page.locator(f'.epub-select input[value="{summary_id}"]').check()
@@ -377,6 +439,11 @@ try:
             "跳过摘要时的无匹配预览不正确")
     require(page.locator("#downloadReadingHtml").is_disabled(),
             "没有可导出的文章时网页下载按钮仍可用")
+    require("预计纳入 0 篇" in page.locator("#epubPreviewStatus").inner_text()
+            and "按设置跳过摘要" in page.locator("#epubSkippedPreview").inner_text(),
+            "跳过摘要的空结果没有中文说明")
+    downloads_before = len(downloads)
+    files_before = sorted(path.name for path in ARTIFACTS.glob("*.html"))
     no_match_request = Request(
         base_url + "/api/reading-html",
         data=json.dumps({
@@ -388,12 +455,26 @@ try:
     try:
         with urlopen(no_match_request, timeout=10) as response:
             no_match_status = response.status
+            no_match_headers = dict(response.headers)
             no_match_payload = json.loads(response.read().decode("utf-8"))
     except HTTPError as error:
         no_match_status = error.code
+        no_match_headers = dict(error.headers)
         no_match_payload = json.loads(error.read().decode("utf-8"))
     require(no_match_status == 400 and "没有可导出的已保存正文" in no_match_payload.get("error", ""),
             f"摘要跳过后的空结果未由导出 API 明确拒绝：{no_match_status} {no_match_payload}")
+    require(not any(key.lower() == "content-disposition" for key in no_match_headers)
+            and any(key.lower() == "content-type" and value.startswith("application/json")
+                    for key, value in no_match_headers.items())
+            and len(downloads) == downloads_before
+            and sorted(path.name for path in ARTIFACTS.glob("*.html")) == files_before,
+            "空结果返回了下载附件或生成了空包")
+    write_json(ARTIFACTS / "empty-export.json", {
+        "status": no_match_status, "headers": no_match_headers, "payload": no_match_payload,
+        "downloads_before": downloads_before, "downloads_after": len(downloads),
+        "html_files_before": files_before,
+        "html_files_after": sorted(path.name for path in ARTIFACTS.glob("*.html")),
+    })
     require(article_states(request_json(base_url, "/api/articles")["articles"]) == before,
             "摘要跳过且无匹配时改变了文章已读或收藏状态")
     page.locator(f'.epub-select input[value="{summary_id}"]').uncheck()
@@ -426,7 +507,7 @@ try:
     downloaded_html = ARTIFACTS / "offline-reading.html"
     download.save_as(downloaded_html)
     require(download.failure() is None and downloaded_html.stat().st_size > 0, "HTML 下载失败")
-    require(feed_request_logs == requests_before, "导出意外请求了订阅源")
+    require(feed_request_logs == requests_before, "导出意外请求了订阅源或未缓存图片")
     after = article_states(request_json(base_url, "/api/articles")["articles"])
     write_json(ARTIFACTS / "states-after.json", after)
     require(after == before, "界面导出改变了文章的已读或收藏状态")
@@ -446,6 +527,11 @@ try:
     capture_browser_errors(page, browser_errors["offline"])
     page.on("request", lambda request: external_requests.append(request.url)
             if urlsplit(request.url).scheme in ("http", "https", "ws", "wss") else None)
+    for path, expected_text in ((subscription_html_path, FULL_PARAGRAPHS[0]),
+                                (summary_html_path, "以下内容为订阅摘要，并非全文")):
+        page.goto(path.resolve().as_uri(), wait_until="load")
+        require(expected_text in page.locator("main").inner_text(), f"离线无法阅读 {path.name}")
+        require(not external_requests, f"{path.name} 尝试自动加载远程资源：{external_requests}")
     page.goto(downloaded_html.resolve().as_uri(), wait_until="load")
     require(page.title() == PACK_TITLE and page.locator("h1").inner_text() == PACK_TITLE,
             "离线文档标题不正确")
@@ -472,11 +558,23 @@ try:
     require("订阅摘要（非全文）" in page.locator("#toc").inner_text(), "目录未标明订阅摘要")
     require("以下内容为订阅摘要，并非全文" in page.locator("#article-2 .notice").inner_text(),
             "摘要与全文未明确区分")
+    require("部分图片未保存在本地，离线无法显示；文字内容已保留。" in page.locator("#article-1 .notice").inner_text(),
+            "未缓存图片缺少离线说明")
+    require("Uncached field diagram" in page.locator("#article-1 .missing-image").inner_text(),
+            "未缓存图片缺少可读占位提示")
     html = downloaded_html.read_text(encoding="utf-8")
-    for excluded in (SENTINEL_TITLE, SENTINEL_TEXT, FULL_SUMMARY):
+    for excluded in (SENTINEL_TITLE, SENTINEL_TEXT, FULL_SUMMARY, image_url):
         require(excluded not in html, f"下载的 HTML 包含不应纳入的内容：{excluded}")
     require(SYNTHETIC_CREDENTIAL_CANARY not in html,
             "下载的 HTML 泄漏了合成凭据 canary")
+    for path in (subscription_html_path, summary_html_path, downloaded_html):
+        document = path.read_text(encoding="utf-8")
+        require(all(value not in document for value in (
+            SYNTHETIC_CREDENTIAL_CANARY, "127.0.0.1", "localhost", "catalog.service.internal",
+            "access_token=", "auth=", "reader:",
+        )), f"{path.name} 泄漏了凭据或内部地址")
+    require(page.locator('a[href="https://articles.example.com/more?topic=offline"]').count() == 1,
+            "含凭据链接没有被净化为安全的用户点击链接")
     require(page.locator("script, link[rel=stylesheet], iframe, object, embed").count() == 0,
             "离线阅读文档包含可执行内容或外部依赖")
     require(not page.evaluate(f"window.{MALICIOUS_SCRIPT_MARKER}"),
@@ -488,7 +586,7 @@ try:
     require_browser_clean(browser_errors)
     require(not external_requests, f"离线截图尝试发起网络请求：{external_requests}")
     print("通过：全新离线浏览器可读取本地 HTML、元数据、目录与返回链接、全文及摘要。", flush=True)
-    print("通过：未选文章未纳入，无网络请求及浏览器错误。", flush=True)
+    print("通过：未缓存图片提示可见，未选文章未纳入，三个下载文件均无凭据或内部地址，无网络请求及浏览器错误。", flush=True)
     print(f"下载的 HTML：{downloaded_html}")
     print(f"离线截图：{screenshot}")
     print(f"应用日志：{ARTIFACTS / 'web.log'}")
