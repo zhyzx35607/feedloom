@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import base64
 from html import escape
+import ipaddress
 from pathlib import Path
 from typing import Iterable
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from ..epub_reading_pack import (
     _article_body,
     _image_resources,
-    _safe_http_link,
     _single_line,
     _xml_safe,
     article_reading_status,
@@ -18,6 +19,15 @@ from ..epub_reading_pack import (
 
 
 _DEFAULT_TITLE = "Feedloom 离线阅读包"
+_SENSITIVE_QUERY_KEYS = frozenset(
+    {
+        "token", "accesstoken", "apikey", "auth", "authorization", "password", "passwd",
+        "pwd", "secret", "clientsecret", "refreshtoken", "credential", "credentials",
+        "session", "sessionid", "jwt", "signature", "sig", "key", "bearer",
+    }
+)
+_SENSITIVE_QUERY_SUFFIXES = ("token", "apikey", "password", "passwd", "secret", "credential", "signature")
+_INTERNAL_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa", ".lan", ".test", ".invalid")
 _STYLESHEET = (
     ":root{color-scheme:light dark}"
     "*{box-sizing:border-box}"
@@ -50,6 +60,48 @@ _STYLESHEET = (
     ".pack-header,.toc,article{border:0;border-radius:0;padding:0}article{break-before:page}"
     ".back-to-toc{display:none}a{color:inherit}.article-body img{max-height:90vh;object-fit:contain}}"
 )
+
+
+def _safe_offline_http_link(value: object) -> str:
+    link = str(value or "").strip()
+    if not link or any(ord(char) < 32 or char.isspace() for char in link):
+        return ""
+    try:
+        parsed = urlsplit(link)
+        if parsed.scheme.casefold() not in {"http", "https"} or not parsed.hostname:
+            return ""
+        port = parsed.port
+        hostname = parsed.hostname
+        normalized_host = hostname.rstrip(".").casefold()
+        try:
+            address = ipaddress.ip_address(normalized_host)
+        except ValueError:
+            if not normalized_host or "." not in normalized_host or normalized_host.endswith(_INTERNAL_HOST_SUFFIXES):
+                return ""
+            try:
+                normalized_host.encode("idna")
+            except UnicodeError:
+                return ""
+        else:
+            if not address.is_global:
+                return ""
+        if ":" in hostname:
+            safe_netloc = f"[{hostname}]"
+        else:
+            safe_netloc = hostname
+        if port is not None:
+            safe_netloc += f":{port}"
+        query_items = []
+        for key, query_value in parse_qsl(parsed.query, keep_blank_values=True):
+            normalized_key = "".join(character for character in key.casefold() if character.isalnum())
+            if normalized_key in _SENSITIVE_QUERY_KEYS or any(
+                normalized_key.endswith(suffix) for suffix in _SENSITIVE_QUERY_SUFFIXES
+            ):
+                continue
+            query_items.append((key, query_value))
+    except (UnicodeError, ValueError):
+        return ""
+    return urlunsplit((parsed.scheme.casefold(), safe_netloc, parsed.path, urlencode(query_items), parsed.fragment))
 
 
 def _summary_policy(value: str) -> str:
@@ -101,7 +153,12 @@ def generate_html(
             for source, href in saved_images.items()
             if href in inline_images
         }
-        body, has_missing_images = _article_body(article, image_map)
+        body, has_missing_images = _article_body(
+            article,
+            image_map,
+            link_sanitizer=_safe_offline_http_link,
+            link_missing_images=True,
+        )
         if not body.strip():
             skipped_empty += 1
             continue
@@ -110,7 +167,7 @@ def generate_html(
         source_title = _single_line(article.get("feed_title"), "未知来源") or "未知来源"
         author = _single_line(article.get("author")) or "未知作者"
         published = _single_line(article.get("published")) or "日期未知"
-        original_link = _safe_http_link(article.get("link"))
+        original_link = _safe_offline_http_link(article.get("link"))
         kind = "订阅摘要（非全文）" if status["kind"] == "摘要" else str(status["kind"])
         details = [
             f'<p class="metadata">来源：{escape(source_title)} · 作者：{escape(author)}</p>',

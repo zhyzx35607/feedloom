@@ -12,7 +12,7 @@ from html import escape
 from html.parser import HTMLParser
 from io import BytesIO
 from pathlib import Path
-from typing import Iterable
+from typing import Callable, Iterable
 from urllib.parse import unquote, urlsplit
 
 
@@ -81,12 +81,19 @@ def _date_only(value: object) -> str:
 class _XHTMLBody(HTMLParser):
     """Convert saved article markup to a small, safe XHTML fragment."""
 
-    def __init__(self, image_map: dict[str, str]):
+    def __init__(
+        self,
+        image_map: dict[str, str],
+        link_sanitizer: Callable[[object], str] = _safe_http_link,
+        link_missing_images: bool = False,
+    ):
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
         self.stack: list[str] = []
         self.dropped: list[str] = []
         self.image_map = image_map
+        self.link_sanitizer = link_sanitizer
+        self.link_missing_images = link_missing_images
         self.missing_images = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -110,10 +117,17 @@ class _XHTMLBody(HTMLParser):
             else:
                 self.missing_images += 1
                 description = f"{alt}（图片来源未保存在本地，离线无法显示）" if alt else "图片来源未保存在本地，离线无法显示"
-                self.parts.append(f'<span class="missing-image">{escape(description)}</span>')
+                link = self.link_sanitizer(source) if self.link_missing_images else ""
+                if link:
+                    self.parts.append(
+                        f'<span class="missing-image">{escape(description)} '
+                        f'<a href="{escape(link, quote=True)}" rel="noreferrer">查看原图（需要联网）</a></span>'
+                    )
+                else:
+                    self.parts.append(f'<span class="missing-image">{escape(description)}</span>')
             return
         if tag == "a":
-            href = _safe_http_link(values.get("href"))
+            href = self.link_sanitizer(values.get("href"))
             if href:
                 self.parts.append(f'<a href="{escape(href, quote=True)}">')
                 self.stack.append(tag)
@@ -279,7 +293,13 @@ def _image_resources(
     return image_map, resources
 
 
-def _article_body(article: dict, image_map: dict[str, str]) -> tuple[str, bool]:
+def _article_body(
+    article: dict,
+    image_map: dict[str, str],
+    *,
+    link_sanitizer: Callable[[object], str] = _safe_http_link,
+    link_missing_images: bool = False,
+) -> tuple[str, bool]:
     status = article_reading_status(article)
     if status["kind"] == "全文":
         source = str(article.get("fulltext_html") or "").strip()
@@ -294,7 +314,7 @@ def _article_body(article: dict, image_map: dict[str, str]) -> tuple[str, bool]:
         if not source:
             return "", False
         source = f"<p>{escape(source)}</p>"
-    parser = _XHTMLBody(image_map)
+    parser = _XHTMLBody(image_map, link_sanitizer, link_missing_images)
     parser.feed(source)
     parser.close()
     return parser.finish(), bool(parser.missing_images)
