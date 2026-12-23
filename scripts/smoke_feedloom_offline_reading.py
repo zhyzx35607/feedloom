@@ -13,7 +13,7 @@ import venv
 
 ROOT = Path(__file__).resolve().parents[1]
 SMOKE_SCRIPT = ROOT / "scripts" / "smoke_offline_reading.sh"
-DEFAULT_BROWSER_CACHE = Path("/root/.cache/ms-playwright")
+DEFAULT_BROWSER_CACHE = Path.home() / ".cache" / "ms-playwright"
 MAX_BROWSER_TMPDIR_BYTES = 48
 
 

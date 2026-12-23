@@ -225,6 +225,38 @@ class OfflineReadingTest(unittest.TestCase):
             missing = [attrs for tag, attrs in document.elements if attrs.get("class") == "missing-image"]
             self.assertEqual(len(missing), 3)
 
+    def test_missing_remote_images_are_safe_user_activated_links(self) -> None:
+        article = {
+            "title": "缺失图片安全链接",
+            "link": "https://reader:password@news.example.com/story?auth=top-secret&topic=offline",
+            "fulltext_html": (
+                '<a href="https://reader:password@news.example.com/story?api_key=top-secret&amp;topic=offline">'
+                "原文链接</a>"
+                '<img src="https://reader:password@images.example.com/cover.png?access_token=top-secret&amp;width=640" '
+                'alt="未保存封面">'
+                '<img src="http://127.0.0.1/private.png" alt="环回图片">'
+                '<img src="http://10.0.0.12/private.png" alt="内网图片">'
+                '<img src="http://catalog.service.internal/secret.png" alt="内部图片">'
+                '<img src="http://[::1]/private.png" alt="IPv6环回图片">'
+            ),
+        }
+        payload = generate_html([article])
+        document = ReadingDocument(payload)
+        html = payload.decode("utf-8")
+        links = [attrs.get("href") for tag, attrs in document.elements if tag == "a"]
+
+        self.assertIn("https://news.example.com/story?topic=offline", links)
+        self.assertIn("https://images.example.com/cover.png?width=640", links)
+        self.assertNotIn("top-secret", html)
+        self.assertNotIn("reader:password", html)
+        self.assertNotIn("127.0.0.1", html)
+        self.assertNotIn("10.0.0.12", html)
+        self.assertNotIn("catalog.service.internal", html)
+        self.assertNotIn("[::1]", html)
+        self.assertEqual([tag for tag, _attrs in document.elements if tag == "img"], [])
+        for alt in ("未保存封面", "环回图片", "内网图片", "内部图片", "IPv6环回图片"):
+            self.assertIn(alt, document.chapters[0]["text"])
+
     def test_generator_rejects_invalid_options_and_empty_content(self) -> None:
         article = {"title": "有效文章", "content": "有效正文。"}
         for title, articles, options in (
