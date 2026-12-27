@@ -4,11 +4,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
-import venv
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -108,55 +106,21 @@ def main() -> int:
         run_directory = Path(
             tempfile.mkdtemp(prefix="feedloom-offline-reading-run-", dir=temporary_root)
         )
-        staged_source = run_directory / "source"
-        staged_source.mkdir()
-        shutil.copy2(ROOT / "pyproject.toml", staged_source / "pyproject.toml")
-        shutil.copy2(ROOT / "README.md", staged_source / "README.md")
-        shutil.copytree(ROOT / "feedloom", staged_source / "feedloom")
-        venv_path = run_directory / "venv"
-        venv.EnvBuilder(with_pip=True).create(venv_path)
-        python = venv_path / "bin" / "python"
-
         environment = os.environ.copy()
         environment.update(
             {
-                "PATH": str(venv_path / "bin") + os.pathsep + os.environ.get("PATH", ""),
-                "VIRTUAL_ENV": str(venv_path),
+                "FEEDLOOM_SMOKE_PYTHON": sys.executable,
                 "TMPDIR": chromium_tmpdir,
                 "FEEDLOOM_SMOKE_ARTIFACT_ROOT": str(temporary_root),
                 "PLAYWRIGHT_BROWSERS_PATH": str(browser_cache),
                 "PLAYWRIGHT_CHROMIUM_EXECUTABLE": str(chromium),
                 "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD": "1",
-                "PIP_CACHE_DIR": str(run_directory / "pip-cache"),
-                "PIP_DISABLE_PIP_VERSION_CHECK": "1",
-                "PIP_PROGRESS_BAR": "off",
             }
         )
 
-        print(f"隔离 Python 环境：{venv_path}", flush=True)
+        print(f"复用当前 Python 环境：{sys.executable}", flush=True)
         print(f"使用现有 Chromium：{chromium}", flush=True)
-        print("正在安装 Python 依赖；不会下载浏览器。", flush=True)
-        install_status = run_logged(
-            [
-                str(python),
-                "-m",
-                "pip",
-                "install",
-                "--no-input",
-                "playwright",
-                str(staged_source),
-            ],
-            environment,
-            run_directory / "install.log",
-        )
-        if install_status:
-            print(
-                f"Playwright 安装失败；详细记录保留在 {run_directory / 'install.log'}",
-                file=sys.stderr,
-            )
-            return install_status
-
-        print("正在运行真实浏览器离线阅读包烟测。", flush=True)
+        print("正在运行真实浏览器离线阅读包烟测；不会安装依赖或访问软件包源。", flush=True)
         smoke_status = run_logged(
             ["bash", str(SMOKE_SCRIPT)],
             environment,

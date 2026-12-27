@@ -91,6 +91,10 @@ python3 -m feedloom web
 
 已保存在本地的图片会嵌入阅读包；未保存的图片不会被下载，HTML 阅读包会提示图片离线不可见并保留文字。HTML 内含样式和已保存图片，打开时不会请求外部资源；两种格式都保留原文链接，点击后需要联网访问。
 
+若文章未出现在导出预览中，请先查看预览列出的排除原因：没有本地正文或摘要的文章不可导出；仅有摘要的文章会在选择「跳过摘要」时排除。可在文章详情中尝试「获取全文」，成功保存后再重新选择并导出。若点击下载后失败，请确认 Feedloom 网页应用仍在运行并重试；若 HTML 提示图片离线不可见，说明图片未保存在本地，阅读包不会联网补下载。
+
+断网后，已下载的 HTML 或 EPUB 可直接用浏览器或兼容的电子书阅读器打开，不必启动 Feedloom。尚未下载时，只要本机 Feedloom 网页和原数据库可用，也可导出已有内容；若按钮不可用，检查文章是否已选中、是否有本地正文或摘要。缺少内容时，恢复联网后刷新订阅，或在文章阅读页获取并保存全文，再重新导出。原文链接和未保存图片仍无法离线访问。
+
 ## 筛选文章并加入队列
 
 也可以在命令行中查看文章。文章列表会显示每篇文章的 ID；后续队列和导出命令都使用该 ID。
@@ -488,7 +492,7 @@ python3 -m feedloom queue --help
 
 订阅、文章和阅读队列保存在本机 JSON 文件中。默认路径为 `${XDG_DATA_HOME:-~/.local/share}/feedloom/feedloom.json`；设置 `FEEDLOOM_DB`，或在子命令前添加全局 `--db <路径>`，可改用其他数据库文件。刷新订阅时，Feedloom 会访问对应的 RSS/Atom 地址。
 
-GitHub Actions 使用 Python 3.12，并按以下顺序安装浏览器依赖、运行冒烟检查、功能测试、语法检查和 JavaScript 测试。网页浏览器冒烟依赖 Playwright 与 Chromium；本地复现 CI 时可运行：
+GitHub Actions 使用 Python 3.12，并按以下顺序安装浏览器依赖、运行冒烟检查、功能测试、语法检查和 JavaScript 测试。网页浏览器冒烟依赖 Playwright 与 Chromium；本地复现 CI 时先将 `TMPDIR` 设为可写目录（例如 `export TMPDIR=$(mktemp -d)`），再运行：
 
 ```sh
 python3 -m pip install playwright
@@ -498,6 +502,7 @@ python3 scripts/smoke_feedloom_opml_export.py
 python3 scripts/smoke_feedloom_opml_import.py
 python3 scripts/smoke_feedloom_opml.py
 python3 scripts/smoke_feedloom_reading_queue.py
+python3 scripts/smoke_feedloom_offline_reading.py
 python3 scripts/smoke_reading_list_markdown.py
 python3 scripts/smoke_reading_list.py
 python3 scripts/smoke_saved_articles.py
@@ -507,10 +512,12 @@ python3 scripts/smoke_feed_import_ci_recovery.py
 python3 scripts/smoke_opml_export.py
 python3 scripts/smoke_unread_articles.py
 python3 scripts/smoke_feed_health_retry.py
+python3 scripts/smoke_feedloom_source_health.py
 python3 scripts/smoke_topic_digest.py
 python3 scripts/smoke_daily_reading_digest.py
+python3 scripts/smoke_feedloom_daily_digest.py
 python3 -m unittest discover -s tests -v
-python3 -m compileall -q feedloom tests
+python3 -m compileall -q feedloom scripts tests examples/source_health
 node --test tests/test_keyboard_reading.js tests/test_article_highlights_anchors.js
 ```
 
@@ -569,13 +576,20 @@ python3 scripts/smoke_ci_recovery.py
 
 Markdown 清单脚本通过真实 CLI 和网页入口验证本地 RSS、队列重排、默认及发布日期范围导出、文件回读、导出前后状态和数据库内容不变，以及日期无匹配和空清单。
 
-离线 HTML 阅读包烟测会在 `$TMPDIR` 下创建隔离 Python 环境，使用 `examples/offline_reading/` 中的本地 RSS、Atom 和中文正文样例，通过正式 `python3 -m feedloom … web` 入口启动应用。Chromium 从网页导入订阅并刷新，重启确认中文订阅正文已保存，再搜索筛选并下载；这个链路不预置数据库，也不启用内部全文测试钩子。另一个明确分开的缓存回归场景检查已保存全文优先、未缓存图片占位、仅摘要导出与跳过摘要后的中文空结果提示（不生成空包）。随后停止应用和订阅源，在全新断网浏览器中打开三个下载文件，检查目录跳转、未选文章排除、无自动远程加载、不泄漏凭据或内部地址，以及已读和收藏状态不变；下载文件、截图和执行记录会保留。运行：
+离线 HTML 阅读包烟测会在 `$TMPDIR` 下创建独立运行目录和产物，复用当前 Python 解释器及其依赖，使用 `examples/offline_reading/` 中的本地 RSS、Atom 和中文正文样例，通过正式 `python3 -m feedloom … web` 入口启动应用。Chromium 从网页导入订阅并刷新，重启确认中文订阅正文已保存，再搜索筛选并下载；这个链路不预置数据库，也不启用内部全文测试钩子。另一个明确分开的缓存回归场景检查已保存全文优先、未缓存图片占位、仅摘要导出与跳过摘要后的中文空结果提示（不生成空包）。随后停止应用和订阅源，在全新断网浏览器中打开三个下载文件，检查目录跳转、未选文章排除、无自动远程加载、不泄漏凭据或内部地址，以及已读和收藏状态不变；下载文件、截图和执行记录会保留。运行：
 
 ```sh
 python3 scripts/smoke_feedloom_offline_reading.py
 ```
 
-脚本复用已有的 Playwright Chromium，不会下载浏览器；若浏览器位于其他位置，可通过 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 指定可执行文件。所有临时产物均保留在 `$TMPDIR` 下。
+脚本要求设置 `$TMPDIR`，并复用当前 Python 环境中已安装的 Playwright 和已有 Chromium；它不会安装 Python 依赖、访问软件包源或下载浏览器。若 `import playwright` 失败，请在联网时用运行烟测的同一解释器执行 `python3 -m pip install playwright`，完成后再重试；若提示浏览器缓存缺失或指定文件不可执行，请将 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 设为本机已有、可执行且与 Playwright 兼容的 Chromium 路径后重试。包装脚本与底层烟测使用相同的 Python 解释器，因此只要这些依赖已预装，就可断网运行。这些依赖仅用于回放烟测；直接打开已下载的 HTML 或 EPUB 无需安装。也可直接运行底层烟测：
+
+```sh
+: "${TMPDIR:?请先设置 TMPDIR}"
+bash scripts/smoke_offline_reading.sh
+```
+
+烟测日志保留在 `$TMPDIR` 下的运行目录中的 `smoke.log`；浏览器未找到等预检失败会直接显示在终端。所有烟测产物也保留在 `$TMPDIR` 下。
 
 中文订阅正文通过 RSS `content:encoded` 获取，与抓取原文网页的“获取全文”不同。正式入口仍拒绝私网/环回原文地址；`tests/test_fulltext_reading_smoke.py` 使用已有、仅限精确本地源的内部测试钩子，独立验证原文全文获取、保存、失败回退和重启离线阅读，不将该钩子当作正式启动方式。HTML 净化、缺图安全链接、无联网及数据库字节不变的测试位于 `tests/test_offline_reading.py`。
 
